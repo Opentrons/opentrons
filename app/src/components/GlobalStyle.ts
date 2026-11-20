@@ -6,6 +6,7 @@ import '@fontsource/public-sans'
 import '@fontsource/public-sans/600.css'
 import '@fontsource/public-sans/700.css'
 import '@fontsource-variable/reddit-mono'
+import '@fontsource/press-start-2p'
 
 import { COLORS, PRODUCT } from '@opentrons/components'
 

@@ -318,6 +318,9 @@ importers:
       '@fontsource/dejavu-sans':
         specifier: 5.0.3
         version: 5.0.3
+      '@fontsource/press-start-2p':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@fontsource/public-sans':
         specifier: 5.0.3
         version: 5.0.3
@@ -2215,6 +2218,9 @@ packages:
 
   '@fontsource/dejavu-sans@5.0.3':
     resolution: {integrity: sha512-VW88zyjoaxAqypEL6TqX2fcPIsCyxj+TPO6Usrine+i5tmJxnSBkh5NJ1dhczy+2ieC2tCHpKygZggw3k6qgUA==}
+
+  '@fontsource/press-start-2p@5.3.0':
+    resolution: {integrity: sha512-gxWFxdeDglPhEYSwEeooomcaFK8kSQYLQwVxfnOJeYRj2sPEHXjpVtFgEaYfqzOjuAJGrIcJOipu2KY5YkbyuQ==}
 
   '@fontsource/public-sans@5.0.3':
     resolution: {integrity: sha512-qoP6K/rmKIe6TP31kV9ImR73u/R1opPA3sx+4NLH4wQWbxTOQNLbH9nDzKF2PN7IQ9xLpu5e6XnQLgwlPpjeTQ==}
@@ -11922,6 +11928,8 @@ snapshots:
   '@fontsource-variable/reddit-mono@5.2.8': {}
 
   '@fontsource/dejavu-sans@5.0.3': {}
+
+  '@fontsource/press-start-2p@5.3.0': {}
 
   '@fontsource/public-sans@5.0.3': {}
 
