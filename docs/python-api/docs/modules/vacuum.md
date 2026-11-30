@@ -52,8 +52,8 @@ Collars support filter plates during vacuum extraction. The Vacuum Module includ
 
 | Collar height | Load name |
 |:----|:----|
-| **42 mm** | `opentrons_vacuum_manifold_collar_short` |
-| **72 mm** | `opentrons_vacuum_manifold_collar_tall` |
+| **45 mm** | `opentrons_vacuum_manifold_collar_short` |
+| **74 mm** | `opentrons_vacuum_manifold_collar_tall` |
 
 For complete JSON definitions and dimensions, see the [collar definition files](https://github.com/Opentrons/opentrons/tree/edge/shared-data/labware/definitions/2) on GitHub.
 
