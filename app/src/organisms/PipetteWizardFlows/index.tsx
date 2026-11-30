@@ -114,12 +114,19 @@ export const PipetteWizardFlows = (
   } = props
   const isOnDevice = useSelector(getIsOnDevice)
   const { t } = useTranslation('pipette_wizard_flows')
-  const attachedPipettes = useAttachedPipettesFromInstrumentsQuery()
+  // Live data from the query
+  const liveAttachedPipettes = useAttachedPipettesFromInstrumentsQuery()
+
+  // Memoized to prevent changing flows mid detach flow
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const memoizedAttachedPipettes = useMemo(() => liveAttachedPipettes, [])
   // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const memoizedPipetteInfo = useMemo(() => props.pipetteInfo ?? null, [])
   const isGantryEmpty = useMemo(
-    () => attachedPipettes[LEFT] == null && attachedPipettes[RIGHT] == null,
+    () =>
+      memoizedAttachedPipettes[LEFT] == null &&
+      memoizedAttachedPipettes[RIGHT] == null,
     // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -130,8 +137,8 @@ export const PipetteWizardFlows = (
   const { data: deckConfig = [] } = useNotifyDeckConfigurationQuery()
   const is96Channel =
     selectedPipette === NINETY_SIX_CHANNEL ||
-    attachedPipettes[mount]?.data.channels === 96 ||
-    attachedPipettes[LEFT]?.data.channels === 96 ||
+    memoizedAttachedPipettes[mount]?.data.channels === 96 ||
+    memoizedAttachedPipettes[LEFT]?.data.channels === 96 ||
     (memoizedPipetteInfo?.some(
       pipette =>
         pipette.pipetteName === 'p1000_96' || pipette.pipetteName === 'p200_96'
@@ -159,7 +166,7 @@ export const PipetteWizardFlows = (
             !forceB2
           )
         : getPipetteWizardStepsForProtocol(
-            attachedPipettes,
+            memoizedAttachedPipettes,
             memoizedPipetteInfo,
             mount,
             !forceB2
@@ -177,9 +184,6 @@ export const PipetteWizardFlows = (
     pipetteWizardSteps != null ? pipetteWizardSteps.length - 1 : 0
   const currentStep = pipetteWizardSteps?.[currentStepIndex] ?? null
   const [isFetchingPipettes, setIsFetchingPipettes] = useState<boolean>(false)
-  // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const memoizedAttachedPipettes = useMemo(() => attachedPipettes, [])
   const hasCalData =
     memoizedAttachedPipettes[mount]?.data.calibratedOffset?.last_modified !=
     null
@@ -296,10 +300,10 @@ export const PipetteWizardFlows = (
       mount,
       flowType,
       pipette: selectedPipette,
-      pipetteInfo: attachedPipettes[mount] ?? null,
+      pipetteInfo: memoizedAttachedPipettes[mount] ?? null,
       step: 'start',
     }
-  }, [mount, flowType, selectedPipette, attachedPipettes])
+  }, [mount, flowType, selectedPipette, memoizedAttachedPipettes])
 
   const deleteRunAction: DocumentedAction = useMemo(() => {
     return {
@@ -307,10 +311,10 @@ export const PipetteWizardFlows = (
       mount,
       flowType,
       pipette: selectedPipette,
-      pipetteInfo: attachedPipettes[mount] ?? null,
+      pipetteInfo: memoizedAttachedPipettes[mount] ?? null,
       step: 'end',
     }
-  }, [mount, flowType, selectedPipette, attachedPipettes])
+  }, [mount, flowType, selectedPipette, memoizedAttachedPipettes])
 
   const {
     commandDocState,
@@ -485,7 +489,7 @@ export const PipetteWizardFlows = (
     proceed,
     maintenanceRunId,
     goBack,
-    attachedPipettes,
+    attachedPipettes: liveAttachedPipettes,
     errorMessage,
     selectedPipette,
     isOnDevice,
@@ -495,7 +499,7 @@ export const PipetteWizardFlows = (
 
   const startCalibration = startCalibrationOnClick(
     { ...calibrateBaseProps, ...currentStep },
-    attachedPipettes[mount]?.serialNumber ?? ''
+    liveAttachedPipettes[mount]?.serialNumber ?? ''
   )
 
   let onExit: () => void
@@ -575,6 +579,7 @@ export const PipetteWizardFlows = (
       <BeforeBeginning
         {...currentStep}
         {...calibrateBaseProps}
+        attachedPipettes={memoizedAttachedPipettes}
         createMaintenanceRun={createTargetedMaintenanceRun}
         createdMaintenanceRunId={createdMaintenanceRunId}
         isCreateLoading={isCreateLoading}
