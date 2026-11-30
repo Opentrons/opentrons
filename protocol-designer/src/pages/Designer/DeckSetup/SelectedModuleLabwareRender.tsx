@@ -1,29 +1,77 @@
-import { LabwareOnDeck as LabwareOnDeckComponent } from '../../../components/organisms'
-import { LabwareRenderOnDeck } from './LabwareRenderOnDeck'
+import {
+  CenterLabwareInModuleChildSlot,
+  LabwareRender,
+} from '@opentrons/components'
+import { getModuleDef } from '@opentrons/shared-data'
 
-import type { LabwareDefinition2, ModuleModel } from '@opentrons/shared-data'
+import { ModuleChildLabware } from './ModuleChildLabware'
+
+import type { ReactNode } from 'react'
+import type {
+  DeckDefinition,
+  LabwareDefinition2,
+  ModuleModel,
+} from '@opentrons/shared-data'
 import type { LabwareOnDeck } from '../../../step-forms'
 
 interface SelectedModuleLabwareRenderProps {
   adapterDef: LabwareDefinition2 | null
   moduleModel: ModuleModel | null
+  deckDef: DeckDefinition
+  slotId: string | null
   topLabwareOnDeck?: LabwareOnDeck
   lidOnDeck?: LabwareOnDeck
 }
+
 export function SelectedModuleLabwareRender(
   props: SelectedModuleLabwareRenderProps
-): JSX.Element | null {
-  const { topLabwareOnDeck, moduleModel, adapterDef, lidOnDeck } = props
+): ReactNode {
+  const {
+    topLabwareOnDeck,
+    moduleModel,
+    adapterDef,
+    lidOnDeck,
+    deckDef,
+    slotId,
+  } = props
+
+  if (moduleModel == null) {
+    return null
+  }
+
+  const moduleDefinition = getModuleDef(moduleModel)
+  const deckId = deckDef.otId
+
   return (
     <>
-      {adapterDef != null && moduleModel != null ? (
-        <LabwareRenderOnDeck labwareDef={adapterDef} x={0} y={0} />
+      {adapterDef != null ? (
+        <CenterLabwareInModuleChildSlot
+          deckId={deckId}
+          slotId={slotId}
+          moduleDefinition={moduleDefinition}
+          labwareDefinition={adapterDef}
+        >
+          <LabwareRender
+            definition={adapterDef}
+            positioningMode="passThrough"
+          />
+        </CenterLabwareInModuleChildSlot>
       ) : null}
-      {topLabwareOnDeck != null && moduleModel != null ? (
-        <LabwareOnDeckComponent labwareOnDeck={topLabwareOnDeck} x={0} y={0} />
+      {topLabwareOnDeck != null ? (
+        <ModuleChildLabware
+          labwareOnDeck={topLabwareOnDeck}
+          moduleDefinition={moduleDefinition}
+          deckId={deckId}
+          slotId={slotId}
+        />
       ) : null}
-      {lidOnDeck != null && moduleModel != null ? (
-        <LabwareOnDeckComponent labwareOnDeck={lidOnDeck} x={0} y={0} />
+      {lidOnDeck != null ? (
+        <ModuleChildLabware
+          labwareOnDeck={lidOnDeck}
+          moduleDefinition={moduleDefinition}
+          deckId={deckId}
+          slotId={slotId}
+        />
       ) : null}
     </>
   )
