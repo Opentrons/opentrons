@@ -89,7 +89,9 @@ export function LabwareSlotContainer(
     item => moduleEntities[item]?.type === VACUUM_MODULE_TYPE
   )
   const displaySlot =
-    slot === 'offDeck' ? t('off_deck') : getModuleLocationSlot(slot)
+    slot === 'offDeck'
+      ? t('off_deck').toUpperCase()
+      : getModuleLocationSlot(slot)
   const vacuumModuleDisplayName =
     vacuumModuleId != null
       ? getModuleDisplayName(moduleEntities[vacuumModuleId].model)
