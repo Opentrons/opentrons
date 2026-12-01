@@ -33,9 +33,7 @@ const TestFormProviderComponent = ({
   )
 }
 
-const render = (
-  robotType?: string
-): ReturnType<typeof renderWithProviders> => {
+const render = (robotType?: string): ReturnType<typeof renderWithProviders> => {
   return renderWithProviders(
     <TestFormProviderComponent robotType={robotType} />,
     {
