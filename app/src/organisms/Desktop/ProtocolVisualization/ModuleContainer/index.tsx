@@ -10,6 +10,7 @@ import {
   MAGNETIC_MODULE_TYPE,
   TEMPERATURE_MODULE_TYPE,
   THERMOCYCLER_MODULE_TYPE,
+  VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
 
 import { ModuleStatusContainer } from '../ModuleStatusContainer'
@@ -215,7 +216,8 @@ export function ModuleContainer({
       )
       break
     }
-    case MAGNETIC_BLOCK_TYPE: {
+    case MAGNETIC_BLOCK_TYPE:
+    case VACUUM_MODULE_TYPE: {
       //  no state to show
       break
     }

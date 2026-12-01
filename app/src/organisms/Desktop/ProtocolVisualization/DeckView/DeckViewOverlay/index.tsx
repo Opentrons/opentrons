@@ -18,7 +18,9 @@ import {
   getDeckDefFromRobotType,
   getFlexHoverDimensions,
   getOT2HoverDimensions,
+  getSlotFromAddressableAreaName,
   THERMOCYCLER_MODULE_TYPE,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
 } from '@opentrons/shared-data'
 import {
   FAKE_HOPPER_LOCATION_MAP,
@@ -81,7 +83,9 @@ export function DeckViewOverlay(
   const deckDef = useMemo(() => getDeckDefFromRobotType(robotType), [robotType])
   const slotMapped = HOPPER_FAKE_LOCATIONS.includes(slotId)
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
-    : slotId
+    : slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+      ? getSlotFromAddressableAreaName(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      : slotId
   const hasTCOnSlot = Object.entries(modules).some(([id, module]) => {
     const entity = moduleEntities[id]
     return (
