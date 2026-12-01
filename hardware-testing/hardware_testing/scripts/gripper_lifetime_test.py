@@ -4,6 +4,11 @@ Repeatedly picks, holds, and drops with the OT-3 gripper while logging jaw state
 and displacement to CSV. Optionally calibrates the gripper against a deck slot
 before the cycle loop ("robot" mode).
 
+Use --mode rig for a fixed fixture with only G (jaw) and Z_G (lift) motors.
+The rig still uses the standard robot electronics, Head tool detection, rear
+panel and emergency stop. It does not require X/Y or pipette motors. Rig height
+is machine-axis travel down from home, without deck calibration compensation.
+
 Pass --progress 1_4 to append the test progress label and gripper SN to the
 original CSV filename. The CSV contents and test cycle behavior are unchanged.
 """
@@ -11,14 +16,17 @@ original CSV filename. The CSV contents and test cycle behavior are unchanged.
 import argparse
 import asyncio
 import logging
+import math
 import re
 import time
 from logging.config import dictConfig
-from typing import Dict, Optional
+from typing import Dict, Optional, cast
 
 from hardware_testing import data
 from hardware_testing.opentrons_api import helpers_ot3
 from hardware_testing.opentrons_api.helpers_ot3 import build_async_ot3_hardware_api
+from opentrons.hardware_control.backends.ot3controller import OT3Controller
+from opentrons.hardware_control.backends.types import HWStopCondition
 from opentrons.hardware_control.motion_utilities import target_position_from_relative
 from opentrons.hardware_control.ot3_calibration import (
     calibrate_gripper,
@@ -195,8 +203,7 @@ def _record_test_details(
         [TEST_DETAILS_HEADER[3], str(hold_time)],
         [TEST_DETAILS_HEADER[4], str(slot)],
         [TEST_DETAILS_HEADER[5], str(grip_height_mm)],
-        [TEST_DETAILS_HEADER[6]]
-        + [str(Axis.to_kind(axis)) for axis in MOTION_AXES],
+        [TEST_DETAILS_HEADER[6]] + [str(Axis.to_kind(axis)) for axis in MOTION_AXES],
         [TEST_DETAILS_HEADER[7]] + [str(v) for v in motion["max_speed"]],
         [TEST_DETAILS_HEADER[8]] + [str(v) for v in motion["accel"]],
         [TEST_DETAILS_HEADER[9]] + [str(v) for v in motion["hold_current"]],
@@ -233,8 +240,9 @@ def _record_data(
 ) -> None:
     """Append one pick/hold/drop (or stall) sample row to the CSV."""
     try:
-        jaw_state = str(api._gripper_handler.gripper.state).split(".")[1]
-        jaw_disp = str(api._gripper_handler.gripper.current_jaw_displacement)
+        gripper = api._gripper_handler.get_gripper()
+        jaw_state = str(gripper.state).split(".")[1]
+        jaw_disp = str(gripper.current_jaw_displacement)
     except Exception:
         jaw_state = "UNKNOWN"
         jaw_disp = "UNKNOWN"
@@ -252,8 +260,10 @@ def _record_data(
     data.append_data_to_file(test_name, test_id, test_file, ",".join(row) + "\n")
 
 
-async def _recover_from_stall(api: OT3API, total_stalls: int) -> None:
-    """Home after a stall so the next cycle can continue. Does not re-raise."""
+async def _recover_from_stall(
+    api: OT3API, total_stalls: int, mode: str = "robot"
+) -> None:
+    """Recover for the next cycle; abort if a rig cannot home its gripper."""
     print("--STALL DETECTED--\n")
     print("------HOMING------\n")
     try:
@@ -261,6 +271,9 @@ async def _recover_from_stall(api: OT3API, total_stalls: int) -> None:
         if total_stalls > 3:
             raise Exception("Total stalls exceeded 3")
     except StallOrCollisionDetectedError:
+        if mode == "rig":
+            # Never fall back to homing disconnected fixture motors.
+            raise
         print("--STALL DURING HOME; retrying full home--\n")
         try:
             await api.home()
@@ -280,41 +293,98 @@ async def _move_above_slot(api: OT3API, mount: OT3Mount, slot: int) -> None:
     await api.move_to(mount, nominal_center._replace(z=current_position.z))
 
 
+async def _get_test_z(api: OT3API, mode: str) -> float:
+    """Read lift position without checking absent X/Y motors on a rig."""
+    if mode == "rig":
+        await api.refresh_positions()
+        api._assert_motor_ok([Axis.Z_G])
+        return (await api._backend.update_position())[Axis.Z_G]
+    pos = await api.current_position_ot3(OT3Mount.GRIPPER, refresh=True)
+    return pos[Axis.Z_G]
+
+
+async def _move_rig_z(api: OT3API, target_z: float) -> None:
+    """Move only the lift in machine coordinates, retaining backend protections."""
+    low, high = api._backend.axis_bounds[Axis.Z_G]
+    if not math.isfinite(target_z) or not low <= target_z <= high:
+        raise ValueError(f"Rig Z_G target {target_z} is outside [{low}, {high}] mm")
+    # The generic move APIs require X/Y or apply deck attitude compensation.
+    # A fixture must never issue X/Y motion, even when their boards are present.
+    async with api._motion_lock:
+        await api.refresh_positions(acquire_lock=False)
+        api._assert_motor_ok([Axis.Z_G])
+        if not api._backend.check_encoder_status([Axis.Z_G]):
+            raise RuntimeError("Rig Z_G must be homed before moving")
+        position = await api._backend.update_position()
+        origin = {Axis.Z_G: position[Axis.Z_G]}
+        try:
+            await api._backend.move(
+                origin, {Axis.Z_G: target_z}, 400.0, HWStopCondition.none
+            )
+        except BaseException:
+            api._current_position.clear()
+            raise
+        await api.refresh_positions(acquire_lock=False)
+
+
 async def _pick(
     api: OT3API,
     mount: OT3Mount,
     grip_height: Point,
     grip_force: float,
     fast: bool,
+    mode: str = "robot",
 ) -> None:
     """Descend to grip height and close jaws."""
-    target = target_position_from_relative(mount, grip_height, api._current_position)
-    await api._move(target)
+    if mode == "rig":
+        await _move_rig_z(api, await _get_test_z(api, mode) - grip_height.z)
+    else:
+        target = target_position_from_relative(
+            mount, grip_height, api._current_position
+        )
+        await api._move(target)
     if not fast:
         time.sleep(1.0)
     await api.grip(grip_force)
 
 
 async def _hold(
-    api: OT3API, mount: OT3Mount, hold_time: float, fast: bool, home_z: float
+    api: OT3API,
+    mount: OT3Mount,
+    hold_time: float,
+    fast: bool,
+    home_z: float,
+    mode: str = "robot",
 ) -> None:
     """Lift Z to the pre-pick home height while gripping, then optionally wait.
 
-    Uses move_to (not home_z) so the jaws stay closed under load without a
-    hardware home that can stall.
+    Move without homing so the jaws stay closed under load. A rig uses only
+    the lift's machine coordinate; robot mode uses deck coordinates.
     """
-    pos = await api.current_position_ot3(mount, refresh=True)
-    await api.move_to(mount, Point(pos[Axis.X], pos[Axis.Y], home_z))
+    if mode == "rig":
+        await _move_rig_z(api, home_z)
+    else:
+        pos = await api.current_position_ot3(mount, refresh=True)
+        await api.move_to(mount, Point(pos[Axis.X], pos[Axis.Y], home_z))
     if not fast:
         time.sleep(hold_time)
 
 
 async def _drop(
-    api: OT3API, mount: OT3Mount, grip_height: Point, fast: bool
+    api: OT3API,
+    mount: OT3Mount,
+    grip_height: Point,
+    fast: bool,
+    mode: str = "robot",
 ) -> None:
     """Descend to grip height and open jaws."""
-    target = target_position_from_relative(mount, grip_height, api._current_position)
-    await api._move(target)
+    if mode == "rig":
+        await _move_rig_z(api, await _get_test_z(api, mode) - grip_height.z)
+    else:
+        target = target_position_from_relative(
+            mount, grip_height, api._current_position
+        )
+        await api._move(target)
     if not fast:
         time.sleep(1.0)
     await api.ungrip()
@@ -326,10 +396,14 @@ async def _calibrate_slot(api: OT3API, slot: int) -> None:
     offsets: Dict[str, Optional[Point]] = {"Front": None, "Rear": None}
     for position, probe in GRIPPER_PROBES.items():
         await api.home_z()
-        input(f"Add calibration probe to gripper {position.upper()}, then press ENTER: ")
+        input(
+            f"Add calibration probe to gripper {position.upper()}, then press ENTER: "
+        )
         offsets[position] = await calibrate_gripper_jaw(api, probe, slot)
 
-    offset = await calibrate_gripper(api, offsets["Front"], offsets["Rear"])
+    front, rear = offsets["Front"], offsets["Rear"]
+    assert front is not None and rear is not None
+    offset = await calibrate_gripper(api, front, rear)
     print(f"New Gripper Offset: {offset}")
     await api.home_z()
     input("Remove calibration probe, then press ENTER: ")
@@ -337,6 +411,36 @@ async def _calibrate_slot(api: OT3API, slot: int) -> None:
 
 async def _home_gripper(api: OT3API) -> None:
     await api.home(GRIPPER_AXES)
+
+
+def _validate_gripper_setup(api: OT3API, mode: str, grip_height: Point) -> None:
+    """Reject missing fixture motors and excessive travel before any motion."""
+    if not api.has_gripper():
+        raise RuntimeError("No gripper detected; check Head and gripper connections")
+    if mode == "rig":
+        missing = [axis.name for axis in GRIPPER_AXES if not api.axis_is_present(axis)]
+        if missing:
+            raise RuntimeError(f"Rig requires motors: {', '.join(missing)}")
+        low, high = api._backend.axis_bounds[Axis.Z_G]
+        home_z = api._backend.home_position()[Axis.Z_G]
+        if not low <= home_z - grip_height.z <= high:
+            raise ValueError(
+                f"Rig height exceeds Z_G machine travel [{low}, {high}] mm"
+            )
+
+
+async def _finish(api: OT3API, mode: str, ready: bool) -> None:
+    """Home only validated hardware, and always close the controller."""
+    try:
+        if ready:
+            try:
+                await _home_gripper(api)
+            except StallOrCollisionDetectedError:
+                if mode == "rig":
+                    raise
+                await api.home()
+    finally:
+        await api.clean_up()
 
 
 async def _main(
@@ -354,31 +458,36 @@ async def _main(
     """Set up HW API / CSV, optionally calibrate, then run pick→hold→drop cycles."""
     api: Optional[OT3API] = None
     total_stalls = 0
+    ready = False
+
+    if mode == "rig" and calibrate:
+        raise ValueError("Deck calibration is only supported in robot mode")
+    if height < 0:
+        raise ValueError("Height must be zero (mode default) or positive")
 
     try:
         api = await build_async_ot3_hardware_api(
             is_simulating=simulate,
             use_defaults=True,
             stall_detection_enable=True,
+            gripper="GRPV1120230327A01" if simulate else None,
         )
         mount = OT3Mount.GRIPPER
-        await set_error_tolerance(api._backend._messenger, 15, 15)
+        default_height = 125 if mode == "robot" else 100
+        grip_height = Point(0, 0, -(height or default_height))
+        _validate_gripper_setup(api, mode, grip_height)
+        if not simulate:
+            await set_error_tolerance(
+                cast(OT3Controller, api._backend)._messenger, 15, 15
+            )
 
         gripper_id = (
-            "SIMULATION"
-            if simulate
-            else api._gripper_handler.get_gripper().gripper_id
+            "SIMULATION" if simulate else api._gripper_handler.get_gripper().gripper_id
         )
 
         test_name, test_id, test_file = _file_setup(force, gripper_id, progress)
 
-        # Default grip height depends on mode; CLI --height overrides when > 0
-        if mode == "robot":
-            grip_height = Point(0, 0, -125)
-        else:
-            grip_height = Point(0, 0, -100)
-        if height > 0:
-            grip_height = Point(0, 0, -height)
+        ready = True
 
         # Test-details preamble (run params + Z_G motion), then cycle column header
         motion = _get_gripper_motion_parameters(api)
@@ -394,9 +503,7 @@ async def _main(
             grip_height_mm=abs(grip_height.z),
             motion=motion,
         )
-        data.append_data_to_file(
-            test_name, test_id, test_file, ",".join(HEADER) + "\n"
-        )
+        data.append_data_to_file(test_name, test_id, test_file, ",".join(HEADER) + "\n")
 
         print("\nStarting Gripper Lifetime Test!\n")
         start_time = time.time()
@@ -409,7 +516,7 @@ async def _main(
             except StallOrCollisionDetectedError:
                 total_stalls += 1
                 print(f"--STALL moving above slot; total stalls: {total_stalls}--\n")
-                await _recover_from_stall(api, total_stalls)
+                await _recover_from_stall(api, total_stalls, mode)
                 await _move_above_slot(api, mount, slot)
 
         for cycle in range(1, cycles + 1):
@@ -417,11 +524,10 @@ async def _main(
             phase = "Home"
             try:
                 await _home_gripper(api)
-                home_pos = await api.current_position_ot3(mount, refresh=True)
-                home_z = home_pos[Axis.Z_G]
+                home_z = await _get_test_z(api, mode)
 
                 phase = "Picking"
-                await _pick(api, mount, grip_height, force, fast)
+                await _pick(api, mount, grip_height, force, fast, mode)
                 _record_data(
                     api,
                     test_name,
@@ -434,13 +540,13 @@ async def _main(
                     stall=0,
                     total_stalls=total_stalls,
                 )
-                await api.current_position_ot3(mount, refresh=True)
+                await api.refresh_positions()
                 pick_jaw_disp = (
                     api._gripper_handler.get_gripper().current_jaw_displacement
                 )
 
                 phase = "Holding"
-                await _hold(api, mount, hold_time, fast, home_z)
+                await _hold(api, mount, hold_time, fast, home_z, mode)
                 _record_data(
                     api,
                     test_name,
@@ -453,7 +559,7 @@ async def _main(
                     stall=0,
                     total_stalls=total_stalls,
                 )
-                await api.current_position_ot3(mount, refresh=True)
+                await api.refresh_positions()
                 hold_jaw_disp = (
                     api._gripper_handler.get_gripper().current_jaw_displacement
                 )
@@ -461,7 +567,7 @@ async def _main(
                     raise Exception("Gripper Labware Drop Error")
 
                 phase = "Dropping"
-                await _drop(api, mount, grip_height, fast)
+                await _drop(api, mount, grip_height, fast, mode)
                 _record_data(
                     api,
                     test_name,
@@ -492,7 +598,7 @@ async def _main(
                     stall=1,
                     total_stalls=total_stalls,
                 )
-                await _recover_from_stall(api, total_stalls)
+                await _recover_from_stall(api, total_stalls, mode)
                 # Skip remainder of this cycle; continue lifetime run
                 continue
     except KeyboardInterrupt:
@@ -500,23 +606,25 @@ async def _main(
     finally:
         print(f"\nExiting... (total stalls: {total_stalls})")
         if api is not None:
-            try:
-                await _home_gripper(api)
-            except StallOrCollisionDetectedError:
-                await api.home()
+            await _finish(api, mode, ready)
         print("Test Completed!")
 
 
 if __name__ == "__main__":
     print("\nOT-3 Gripper Lifetime Test\n")
-    dictConfig(LOG_CONFIG)
     parser = argparse.ArgumentParser(description="OT-3 Gripper Lifetime Test")
     parser.add_argument(
-        "--progress", type=_progress_label, required=True,
+        "--progress",
+        type=_progress_label,
+        required=True,
         help="Test progress label for the filename, for example 1_4",
     )
     parser.add_argument(
-        "-m", "--mode", choices=["robot", "rig"], default="robot", help="Test setup mode"
+        "-m",
+        "--mode",
+        choices=["robot", "rig"],
+        default="robot",
+        help="robot: deck positioning; rig: fixed fixture with G/Z_G motors only",
     )
     parser.add_argument(
         "-a", "--calibrate", action="store_true", help="Calibrate gripper before cycles"
@@ -529,12 +637,22 @@ if __name__ == "__main__":
         "-t", "--time", type=int, default=10, help="Hold time in seconds"
     )
     parser.add_argument(
-        "-g", "--height", type=int, default=0, help="Grip height override (mm down)"
+        "-g",
+        "--height",
+        type=int,
+        default=0,
+        help="Travel down from home in mm (rig default: 100; robot default: 125)",
     )
     parser.add_argument("-o", "--slot", type=int, default=6, help="Deck slot number")
-    parser.add_argument("-z", "--fast", action="store_true", help="Skip hold/settle sleeps")
+    parser.add_argument(
+        "-z", "--fast", action="store_true", help="Skip hold/settle sleeps"
+    )
     parser.add_argument("-s", "--simulate", action="store_true", help="Simulate")
     args = parser.parse_args()
+    if args.simulate:
+        logging.basicConfig(level=logging.WARNING)
+    else:
+        dictConfig(LOG_CONFIG)
 
     asyncio.run(
         _main(
