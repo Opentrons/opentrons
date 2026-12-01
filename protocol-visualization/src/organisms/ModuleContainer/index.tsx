@@ -238,13 +238,8 @@ export function ModuleContainer({
           </div>
         )
       } else {
-        const {
-          ventStatus,
-          modeType,
-          status,
-          targetPressure,
-          targetPower,
-        } = getVacuumModuleDataFromState(moduleState)
+        const { ventStatus, modeType, status, targetPressure, targetPower } =
+          getVacuumModuleDataFromState(moduleState)
         const isPumpActive = status !== 'idle'
 
         moduleDetails = (

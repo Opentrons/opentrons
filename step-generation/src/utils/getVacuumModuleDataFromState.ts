@@ -1,6 +1,6 @@
 import {
-  VACUUM_MODE_PRESSURE,
   VACUUM_MODE_POWER,
+  VACUUM_MODE_PRESSURE,
   VACUUM_VENT_OPEN,
 } from '../constants'
 
@@ -62,11 +62,6 @@ export function getVacuumModuleDataFromState(
     targetPower: null,
     modeType: VACUUM_MODE_PRESSURE,
     ventStatus: resolvedVentStatus,
-    status:
-      currentPumpActivity.type === 'profile' ||
-      currentPumpActivity.type === 'timedHold' ||
-      currentPumpActivity.type === 'indefiniteHold'
-        ? 'holding'
-        : 'idle',
+    status: currentPumpActivity.type === 'profile' ? 'holding' : 'idle',
   }
 }

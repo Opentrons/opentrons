@@ -14,7 +14,6 @@ import {
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
-
 import { getVacuumModuleDataFromState } from '@opentrons/step-generation'
 
 import { VacuumModuleData } from '/app/organisms/ModuleCard/VacuumModule/VacuumModuleData'
