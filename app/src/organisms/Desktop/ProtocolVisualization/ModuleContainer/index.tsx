@@ -5,13 +5,19 @@ import {
   ABSORBANCE_READER_TYPE,
   FLEX_STACKER_MODULE_TYPE,
   getModuleDisplayName,
+  getSlotFromAddressableAreaName,
   HEATERSHAKER_MODULE_TYPE,
   MAGNETIC_BLOCK_TYPE,
   MAGNETIC_MODULE_TYPE,
   TEMPERATURE_MODULE_TYPE,
   THERMOCYCLER_MODULE_TYPE,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
+
+import { getVacuumModuleDataFromState } from '@opentrons/step-generation'
+
+import { VacuumModuleData } from '/app/organisms/ModuleCard/VacuumModule/VacuumModuleData'
 
 import { ModuleStatusContainer } from '../ModuleStatusContainer'
 import styles from './modulecontainer.module.css'
@@ -35,6 +41,10 @@ export function ModuleContainer({
   const { t } = useTranslation('protocol_visualization')
   const { model } = moduleEntities[moduleId]
   const { moduleState } = moduleRobotState[moduleId]
+  const isVacuumDock =
+    slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA ||
+    slotId ===
+      getSlotFromAddressableAreaName(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
   const moduleDisplayName = getModuleDisplayName(model)
 
   let moduleDetails = null
@@ -216,8 +226,25 @@ export function ModuleContainer({
       )
       break
     }
-    case MAGNETIC_BLOCK_TYPE:
     case VACUUM_MODULE_TYPE: {
+      if (isVacuumDock) {
+        moduleDetails = (
+          <div className={styles.module_details_status_container}>
+            <StyledText desktopStyle="bodyDefaultRegular">
+              {t('collar_base')}
+            </StyledText>
+          </div>
+        )
+      } else {
+        moduleDetails = (
+          <VacuumModuleData
+            moduleData={getVacuumModuleDataFromState(moduleState)}
+          />
+        )
+      }
+      break
+    }
+    case MAGNETIC_BLOCK_TYPE: {
       //  no state to show
       break
     }

@@ -9,6 +9,8 @@
 
 .module_details_status {
   display: flex;
+  align-items: center;
+  align-self: stretch;
   justify-content: space-between;
 }
 
@@ -27,5 +29,30 @@
   width: 100%;
   flex-direction: column;
   justify-content: space-between;
+  gap: var(--spacing-4);
+}
+
+.vacuum_module_container {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--spacing-16);
+  gap: var(--spacing-8);
+}
+
+.vacuum_pump_container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+.vacuum_pressure_power_container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.vacuum_vent_container {
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-4);
 }

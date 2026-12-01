@@ -165,6 +165,7 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
             moduleId={moduleOnSlot[0]}
             moduleEntities={moduleEntities}
             moduleRobotState={modules}
+            slotId={slotId}
           />
         ) : null}
       </div>
