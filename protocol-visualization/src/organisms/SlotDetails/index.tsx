@@ -1,4 +1,5 @@
 import {
+  FLEX_ROBOT_TYPE,
   getAddressableAreaNamesFromLoadedModule,
   getDeckDefFromRobotType,
   getIsTiprack,
@@ -54,7 +55,7 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
     : slotId
-  const deckDef = getDeckDefFromRobotType(analysis.robotType)
+  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
   const moduleOnSlot =
     Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
     Object.entries(modules).find(([id, module]) => {

@@ -2,7 +2,7 @@ import { COLORS } from '@opentrons/components'
 import {
   FLEX_STAGING_AREA_SLOT_ADDRESSABLE_AREAS,
   getPositionFromSlotId,
-  getSlotFromAddressableAreaName,
+  getSlotDisplayNameFromAAWithFakes,
   isAddressableAreaStandardSlot,
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
@@ -64,7 +64,7 @@ export function DeckViewSlots(props: DeckViewSlotsProps): ReactNode {
           )
           const slotId =
             addressableArea.id ===
-              getSlotFromAddressableAreaName(
+              getSlotDisplayNameFromAAWithFakes(
                 VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
               ) && hasVacuumModule
               ? VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA

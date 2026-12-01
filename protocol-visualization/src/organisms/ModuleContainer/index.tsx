@@ -10,7 +10,7 @@ import {
   ABSORBANCE_READER_TYPE,
   FLEX_STACKER_MODULE_TYPE,
   getModuleDisplayName,
-  getSlotFromAddressableAreaName,
+  getSlotDisplayNameFromAAWithFakes,
   HEATERSHAKER_MODULE_TYPE,
   MAGNETIC_BLOCK_TYPE,
   MAGNETIC_MODULE_TYPE,
@@ -46,7 +46,7 @@ export function ModuleContainer({
   const isVacuumDock =
     slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA ||
     slotId ===
-      getSlotFromAddressableAreaName(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      getSlotDisplayNameFromAAWithFakes(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
   const moduleDisplayName = getModuleDisplayName(model)
 
   let moduleDetails = null

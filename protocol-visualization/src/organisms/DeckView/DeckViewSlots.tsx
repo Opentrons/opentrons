@@ -1,7 +1,7 @@
 import { COLORS } from '@opentrons/components'
 import {
   getPositionFromSlotId,
-  getSlotFromAddressableAreaName,
+  getSlotDisplayNameFromAAWithFakes,
   isAddressableAreaStandardSlot,
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
@@ -63,7 +63,7 @@ export function DeckViewSlots(props: DeckViewSlotsProps): ReactNode {
           // Same pattern as hopperA4: empty A4 under vacuum uses the real dock AA as click id.
           const slotId =
             addressableArea.id ===
-              getSlotFromAddressableAreaName(
+              getSlotDisplayNameFromAAWithFakes(
                 VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
               ) && hasVacuumModule
               ? VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA

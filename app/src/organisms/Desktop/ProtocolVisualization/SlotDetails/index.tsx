@@ -1,8 +1,9 @@
 import {
+  FLEX_ROBOT_TYPE,
   getAddressableAreaNamesFromLoadedModule,
   getDeckDefFromRobotType,
   getIsTiprack,
-  getSlotFromAddressableAreaName,
+  getSlotDisplayNameFromAAWithFakes,
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
 } from '@opentrons/shared-data'
 import {
@@ -57,7 +58,7 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
     : slotId
-  const deckDef = getDeckDefFromRobotType(analysis.robotType)
+  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
   const moduleOnSlot =
     Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
     Object.entries(modules).find(([id, module]) => {
@@ -74,7 +75,9 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const stackOfLabwareOnSlot = getFullStackFromLabwares(labware, slotId)
   const moduleDisplaySlot =
     slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
-      ? getSlotFromAddressableAreaName(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      ? getSlotDisplayNameFromAAWithFakes(
+          VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+        )
       : mappedSlot
   const labwareEntitiesExtended = Object.entries(labwareEntities).reduce(
     (acc: Record<string, LabwareEntityExtended>, [key, entity]) => {
