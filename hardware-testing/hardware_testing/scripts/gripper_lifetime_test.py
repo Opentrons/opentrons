@@ -122,7 +122,7 @@ def _file_setup(grip_force: float, gripper_id: str, progress: str) -> tuple:
     test_id = data.create_run_id()
     serial = re.sub(r"[^A-Za-z0-9_-]+", "-", gripper_id).strip("-_") or "UNKNOWN"
     test_file = data.create_file_name(
-        test_name, test_id, f"force_{grip_force}_SN-{serial}_progress-{progress}"
+        test_name, test_id, f"force_{grip_force}_SN-{serial}_progress-{progress}_life"
     )
     test_path = data.create_folder_for_test_data(test_name)
     print(f"FILE PATH = {test_path}")

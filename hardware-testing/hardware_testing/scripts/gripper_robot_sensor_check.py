@@ -119,7 +119,7 @@ class Gripper_Robot_Sensor_Check:
         serial = re.sub(r"[^A-Za-z0-9_-]+", "-", self.gripper_id or "UNKNOWN").strip("-_") or "UNKNOWN"
         self.test_file = data.create_file_name(
             self.test_name, self.test_id,
-            f"{self.test_tag}_SN-{serial}_progress-{self.progress}",
+            f"{self.test_tag}_SN-{serial}_progress-{self.progress}_cap",
         )
         test_path = data.append_data_to_file(
             self.test_name, self.test_id, self.test_file, self.test_header

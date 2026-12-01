@@ -122,7 +122,7 @@ class Gripper_Robot_Force_Check:
         self.test_id = data.create_run_id()
         serial_number = self.gripper_id or "UNKNOWN"
         self.test_file = data.create_file_name(
-            self.test_name, self.test_id, f"SN-{serial_number}_{self.test_tag}_progress-{self.progress}"
+            self.test_name, self.test_id, f"SN-{serial_number}_{self.test_tag}_progress-{self.progress}_force"
         )
         test_path = data.append_data_to_file(
             self.test_name, self.test_id, self.test_file, self.test_header
