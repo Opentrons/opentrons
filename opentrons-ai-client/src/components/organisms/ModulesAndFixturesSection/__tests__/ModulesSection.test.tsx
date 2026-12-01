@@ -3,14 +3,23 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { renderWithProviders } from '/ai-client/__testing-utils__'
+import {
+  OPENTRONS_FLEX,
+  ROBOT_FIELD_NAME,
+} from '/ai-client/components/organisms/InstrumentsSection'
 import { i18n } from '/ai-client/i18n'
 
 import { ModulesAndFixturesSection } from '..'
 
-const TestFormProviderComponent = () => {
+const TestFormProviderComponent = ({
+  robotType,
+}: {
+  robotType?: string
+} = {}) => {
   const methods = useForm({
     defaultValues: {
       modules: [],
+      ...(robotType != null ? { instruments: { robot: robotType } } : {}),
     },
   })
 
@@ -19,14 +28,20 @@ const TestFormProviderComponent = () => {
       <ModulesAndFixturesSection />
 
       <p>{`form is ${methods.formState.isValid ? 'valid' : 'invalid'}`}</p>
+      <p>{`robot: ${methods.watch(ROBOT_FIELD_NAME) ?? 'unset'}`}</p>
     </FormProvider>
   )
 }
 
-const render = (): ReturnType<typeof renderWithProviders> => {
-  return renderWithProviders(<TestFormProviderComponent />, {
-    i18nInstance: i18n,
-  })
+const render = (
+  robotType?: string
+): ReturnType<typeof renderWithProviders> => {
+  return renderWithProviders(
+    <TestFormProviderComponent robotType={robotType} />,
+    {
+      i18nInstance: i18n,
+    }
+  )
 }
 
 describe('ModulesSection', () => {
@@ -79,5 +94,15 @@ describe('ModulesSection', () => {
     await waitFor(() => {
       expect(screen.getByText('form is valid')).toBeInTheDocument()
     })
+  })
+
+  it('should render and select Vacuum Module GEN1 for Flex', () => {
+    render(OPENTRONS_FLEX)
+
+    const vacuumModuleButton = screen.getByText('Vacuum Module GEN1')
+    fireEvent.click(vacuumModuleButton)
+
+    expect(screen.getAllByText('Vacuum Module GEN1').length).toBe(2)
+    expect(screen.queryByText('No modules added yet')).not.toBeInTheDocument()
   })
 })
