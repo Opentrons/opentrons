@@ -31,12 +31,12 @@ Deck components install directly onto the Flex deck to support labware and diffe
 
 <figure markdown>
 ![Short vacuum collar](../images/collar-short.svg "Short vacuum collar")
-<figcaption>(1) Short collar, 42 mm</figcaption>
+<figcaption>(1) Short collar, 45 mm</figcaption>
 </figure>
 
 <figure markdown>
 ![Tall vacuum collar](../images/collar-tall.svg "Tall vacuum collar")
-<figcaption>(1) Tall collar, 72 mm</figcaption>
+<figcaption>(1) Tall collar, 74 mm</figcaption>
 </figure>
 
 </div>

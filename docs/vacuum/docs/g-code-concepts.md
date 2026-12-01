@@ -31,7 +31,7 @@ The following table explains these G-code command elements.
       <td>
         An optional key-value pair used to pass parameters to a command.
         <br><br>
-        Typically, the key is a single, uppercase letter followed by its value (usually an integer). For example, sending <code>M120 S1 P-400 \n</code> sets the module's gague pressure to -400 mbar. In this command:
+        Typically, the key is a single, uppercase letter followed by its value (usually an integer). For example, sending <code>M120 S1 P-400 \n</code> sets the module's gauge pressure to -400 mbar. In this command:
         <ul>
           <li><code>S</code> and <code>P</code> are the keys for "start pump" and set target pressure in mbar.</li>
           <li><code>1</code> and <code>-400</code> are the values for the pump state and setting the desired pressure.</li>

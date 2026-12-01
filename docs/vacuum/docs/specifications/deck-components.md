@@ -24,15 +24,15 @@ Collars sit directly on the vacuum base. They support filter plates used during 
 
 The Vacuum Module includes two collars to match different labware profiles:
 
-* **Short Collar (42 mm):** Optimized for filter plates that typically have working volume ranges between 50 μL and 250 μL.
-* **Tall Collar (72 mm):** Optimized for deep-well filter plates that typically have working volumes up to 1.8 mL.
+* **Short Collar (45 mm):** Optimized for filter plates that typically have working volume ranges between 50 μL and 250 μL.
+* **Tall Collar (74 mm):** Optimized for deep-well filter plates that typically have working volumes up to 1.8 mL.
 
 Both collars accommodate standard ANSI/SLAS compliant filter plates.
 
 <figure class="side-by-side" markdown>
-![Illustration of short collar, 42 mm](../images/collar-short.svg)
-![Illustration of tall collar, 72 mm](../images/collar-tall.svg)
-<figcaption>Short collar (42 mm) and tall collar (72 mm)</figcaption>
+![Illustration of short collar, 45 mm](../images/collar-short.svg)
+![Illustration of tall collar, 74 mm](../images/collar-tall.svg)
+<figcaption>Short collar and tall collar</figcaption>
 </figure>
 
 ## Support grids
