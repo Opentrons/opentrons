@@ -5,7 +5,7 @@
 @import url('../../styles/spacing.module.css');
 
 :root {
-  --link-btn: {
+  --ll-link-btn: {
     display: block;
     width: 100%;
     padding: 1rem;
@@ -22,12 +22,12 @@
 .card {
   display: block;
   width: 100%;
-  margin: 0 auto var(--spacing-7) auto;
-  box-shadow: var(--shadow-1);
+  margin: 0 auto var(--ll-spacing-7) auto;
+  box-shadow: var(--ll-shadow-1);
 }
 
 .top_bar {
-  padding: var(--spacing-2);
+  padding: var(--ll-spacing-2);
   background-color: var(--c-lightest-gray);
   color: var(--c-font-dark); /* from legacy --font-body-2-dark */
   font-size: var(--fs-body-2); /* from legacy --font-body-2-dark */
@@ -39,8 +39,8 @@
 .title {
   display: flex;
   align-items: center;
-  padding: var(--spacing-3) var(--spacing-5);
-  margin-bottom: var(--spacing-3);
+  padding: var(--ll-spacing-3) var(--ll-spacing-5);
+  margin-bottom: var(--ll-spacing-3);
   background-color: var(--c-white);
   color: var(--c-blue);
 
@@ -76,12 +76,12 @@
 
 .card_contents {
   width: 100%;
-  padding: 0 var(--spacing-5) var(--spacing-5);
+  padding: 0 var(--ll-spacing-5) var(--ll-spacing-5);
 }
 
 .well_count,
 .well_properties {
-  margin-top: var(--spacing-5);
+  margin-top: var(--ll-spacing-5);
 }
 
 .well_count {
@@ -97,16 +97,16 @@
 }
 
 .well_group_properties {
-  padding: var(--spacing-5);
+  padding: var(--ll-spacing-5);
   border: var(--bd-light);
-  margin-top: var(--spacing-5);
+  margin-top: var(--ll-spacing-5);
 }
 
 .custom_labware_card {
   display: block;
   width: 100%;
-  padding: var(--spacing-5);
-  margin: 0 auto var(--spacing-7) auto;
+  padding: var(--ll-spacing-5);
+  margin: 0 auto var(--ll-spacing-7) auto;
 }
 
 .custom_labware_text {
@@ -163,13 +163,13 @@
 @media (--small) {
   .gallery_container {
     display: inline-block;
-    width: var(--size-50p);
+    width: var(--ll-size-50p);
   }
 
   .stats {
     display: inline-block;
-    width: var(--size-50p);
-    padding-left: var(--spacing-5);
+    width: var(--ll-size-50p);
+    padding-left: var(--ll-spacing-5);
     vertical-align: top;
   }
 }
@@ -188,9 +188,9 @@
   .card,
   .custom_labware_card {
     display: inline-block;
-    width: calc(50% - 0.5 * var(--spacing-7));
-    margin-right: var(--spacing-7);
-    margin-bottom: var(--spacing-7);
+    width: calc(50% - 0.5 * var(--ll-spacing-7));
+    margin-right: var(--ll-spacing-7);
+    margin-bottom: var(--ll-spacing-7);
     vertical-align: top;
 
     &:nth-child(even) {

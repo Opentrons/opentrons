@@ -20,7 +20,7 @@
 
   /* from legacy --flex-start */
   justify-content: flex-start;
-  margin-top: var(--spacing-3);
+  margin-top: var(--ll-spacing-3);
   color: var(--c-blue);
   font-size: var(--fs-body-2);
   font-weight: var(--fw-semibold);
@@ -36,14 +36,14 @@
   }
 
   & .icon {
-    width: var(--size-1);
-    padding-left: var(--spacing-1);
+    width: var(--ll-size-1);
+    padding-left: var(--ll-spacing-1);
   }
 }
 
 .info_button {
   width: 2rem;
-  padding: var(--spacing-1);
+  padding: var(--ll-spacing-1);
   color: var(--c-med-gray);
 
   &.active,
@@ -62,7 +62,7 @@
 
   /* from legacy --flex-between */
   justify-content: space-between;
-  padding-bottom: var(--spacing-1);
+  padding-bottom: var(--ll-spacing-1);
   border-bottom: var(--bd-light);
 }
 
@@ -80,15 +80,15 @@
 
 .details_box {
   border: var(--bd-light);
-  margin-bottom: var(--spacing-5);
+  margin-bottom: var(--ll-spacing-5);
 }
 
 .details_box_contents {
-  padding: var(--spacing-5);
+  padding: var(--ll-spacing-5);
 }
 
 .details_box_aside {
-  padding: var(--spacing-5);
+  padding: var(--ll-spacing-5);
   background-color: var(--c-light-gray);
 }
 
@@ -106,11 +106,11 @@
   white-space: nowrap; /* from legacy --truncate */
 
   &.top {
-    margin-bottom: var(--spacing-2);
+    margin-bottom: var(--ll-spacing-2);
   }
 
   &.left {
-    margin-right: var(--spacing-3);
+    margin-right: var(--ll-spacing-3);
   }
 }
 
@@ -130,8 +130,8 @@
   width: 100%;
   align-items: baseline;
   justify-content: space-between;
-  padding: var(--spacing-2) 0;
-  padding-left: var(--spacing-5);
+  padding: var(--ll-spacing-2) 0;
+  padding-left: var(--ll-spacing-5);
 }
 
 .table {
@@ -152,15 +152,15 @@
 @media (--medium) {
   .details_box {
     display: flex;
-    margin-bottom: var(--spacing-7);
+    margin-bottom: var(--ll-spacing-7);
   }
 
   .details_box_contents {
-    width: var(--size-two-thirds);
+    width: var(--ll-size-two-thirds);
   }
 
   .details_box_aside {
-    width: var(--size-third);
+    width: var(--ll-size-third);
     align-self: stretch;
   }
 }
@@ -168,6 +168,6 @@
 @media (--large) {
   .details_box_contents,
   .details_box_aside {
-    padding: var(--spacing-5) var(--spacing-7);
+    padding: var(--ll-spacing-5) var(--ll-spacing-7);
   }
 }

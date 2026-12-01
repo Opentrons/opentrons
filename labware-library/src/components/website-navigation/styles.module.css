@@ -5,21 +5,21 @@
 @import url('../../styles/spacing.module.css');
 
 :root {
-  --c-nav-gray: #707070;
-  --spacing-subdomain: 2.5rem;
-  --spacing-nav: 1.75rem;
-  --spacing-submenu: 1.75rem;
-  --spacing-link: 1.75rem;
-  --spacing-mobile-heading: 4.5rem;
-  --font-menu-title: {
-    color: var(--c-nav-gray);
+  --ll-c-nav-gray: #707070;
+  --ll-spacing-subdomain: 2.5rem;
+  --ll-spacing-nav: 1.75rem;
+  --ll-spacing-submenu: 1.75rem;
+  --ll-spacing-link: 1.75rem;
+  --ll-spacing-mobile-heading: 4.5rem;
+  --ll-font-menu-title: {
+    color: var(--ll-c-nav-gray);
     font-family: 'AkkoPro-Regular', 'Ropa Sans', 'Open Sans', sans-serif;
     font-size: var(--fs-body-1);
     font-weight: var(--fw-light);
     letter-spacing: 0.7px;
   }
 
-  --dropdown-base: {
+  --ll-dropdown-base: {
     position: absolute;
     top: 4.25rem;
     border: var(--bd-light);
@@ -27,7 +27,7 @@
     background-color: var(--c-white);
   }
 
-  --dropdown-caret-after: {
+  --ll-dropdown-caret-after: {
     position: absolute;
     z-index: 10;
     bottom: 100%;
@@ -37,7 +37,7 @@
     content: '';
   }
 
-  --dropdown-caret-before: {
+  --ll-dropdown-caret-before: {
     position: absolute;
     z-index: 20;
     bottom: 100%;
@@ -47,20 +47,20 @@
     content: '';
   }
 
-  --link-text: {
+  --ll-link-text: {
     cursor: pointer;
     font-size: var(--fs-body-2);
     font-weight: var(--fw-semibold);
   }
 
-  --bottom-link: {
+  --ll-bottom-link: {
     height: 3.5rem;
     border-top: var(--bd-light);
     color: var(--c-blue);
     font-weight: var(--fw-semibold);
   }
 
-  --bd-button: var(--bd-width-default) solid var(--c-blue);
+  --ll-bd-button: var(--bd-width-default) solid var(--c-blue);
 }
 
 /* Subdomain Nav (wrapper and container responsive styles in Nav/) */
@@ -80,8 +80,8 @@
 }
 
 a.subdomain_link {
-  margin-left: var(--spacing-subdomain);
-  color: var(--c-nav-gray);
+  margin-left: var(--ll-spacing-subdomain);
+  color: var(--ll-c-nav-gray);
   cursor: pointer;
   font-size: var(--fs-body-1);
   font-weight: var(--fw-semibold);
@@ -92,7 +92,7 @@ a.subdomain_link {
   }
 
   &:visited {
-    color: var(--c-nav-gray);
+    color: var(--ll-c-nav-gray);
   }
 }
 
@@ -110,7 +110,7 @@ a.subdomain_link {
 
   /* from legacy --flex-between */
   justify-content: space-between;
-  padding: var(--spacing-3) 0;
+  padding: var(--ll-spacing-3) 0;
 }
 
 .logo {
@@ -123,8 +123,8 @@ a.subdomain_link {
 
 .nav_link {
   position: relative;
-  padding: 2rem var(--spacing-nav);
-  color: var(--c-nav-gray);
+  padding: 2rem var(--ll-spacing-nav);
+  color: var(--ll-c-nav-gray);
   cursor: pointer;
   font-size: var(--fs-body-2);
   font-weight: var(--fw-semibold);
@@ -248,19 +248,19 @@ a.subdomain_link {
 /* Dropdown Content */
 .dropdown_content {
   display: flex;
-  padding: var(--spacing-submenu);
-  padding-bottom: var(--spacing-1);
+  padding: var(--ll-spacing-submenu);
+  padding-bottom: var(--ll-spacing-1);
 }
 
 .dropdown_col {
-  flex: 1 1 var(--size-50p);
+  flex: 1 1 var(--ll-size-50p);
 }
 
 .submenu_title {
   width: 7rem;
   flex: none;
-  padding: 0 var(--spacing-5);
-  color: var(--c-nav-gray);
+  padding: 0 var(--ll-spacing-5);
+  color: var(--ll-c-nav-gray);
   font-family: AkkoPro-Regular, 'Ropa Sans', 'Open Sans', sans-serif;
   font-size: var(--fs-body-1);
   font-weight: var(--fw-light);
@@ -271,14 +271,14 @@ a.subdomain_link {
 
 /*  Support & Sales Submenu Desktop */
 .support_menu {
-  flex: 1 1 var(--size-two-thirds);
-  padding: var(--spacing-submenu);
-  padding-bottom: var(--spacing-1);
+  flex: 1 1 var(--ll-size-two-thirds);
+  padding: var(--ll-spacing-submenu);
+  padding-bottom: var(--ll-spacing-1);
 }
 
 .sales_menu {
-  flex: 1 1 var(--size-third);
-  padding: var(--spacing-submenu);
+  flex: 1 1 var(--ll-size-third);
+  padding: var(--ll-spacing-submenu);
   border-left: var(--bd-light);
 }
 
@@ -288,14 +288,14 @@ a.subdomain_link {
 
 /* NavLink */
 .link_group {
-  padding-bottom: var(--spacing-link);
+  padding-bottom: var(--ll-spacing-link);
   padding-left: 5rem;
   line-height: 1.25rem;
   text-align: left;
 
   &.support_nav_link,
   &.product_nav_link {
-    padding-bottom: var(--spacing-5);
+    padding-bottom: var(--ll-spacing-5);
     text-align: left;
   }
 
@@ -304,7 +304,7 @@ a.subdomain_link {
   }
 
   &.product_nav_link {
-    padding-left: var(--spacing-5);
+    padding-left: var(--ll-spacing-5);
   }
 }
 
@@ -328,7 +328,7 @@ a.subdomain_link {
 }
 
 .link_description {
-  color: var(--c-nav-gray);
+  color: var(--ll-c-nav-gray);
   font-size: var(--fs-body-1);
   font-weight: var(--fw-regular);
   text-transform: none;
@@ -348,7 +348,7 @@ a.subdomain_link {
 
   /* from legacy --center-children */
   justify-content: center;
-  border: var(--bd-button);
+  border: var(--ll-bd-button);
   border-radius: var(--bd-radius-default);
   color: var(--c-blue);
   cursor: pointer;
@@ -374,7 +374,7 @@ a.subdomain_link {
 
   /* from legacy --flex-start */
   justify-content: flex-start;
-  padding-left: var(--spacing-submenu);
+  padding-left: var(--ll-spacing-submenu);
   border-top: var(--bd-light);
   color: var(--c-blue);
   font-weight: var(--fw-semibold);
@@ -406,11 +406,11 @@ a.subdomain_link {
 .mobile_nav {
   position: fixed;
   z-index: 900;
-  top: var(--size-mobile-nav);
+  top: var(--ll-size-mobile-nav);
   right: 0;
   left: 0;
   width: 100%;
-  min-height: calc(100vh - var(--size-mobile-nav));
+  min-height: calc(100vh - var(--ll-size-mobile-nav));
   padding: 0;
   border-bottom: var(--bd-light);
   background-color: var(--c-white);
@@ -428,7 +428,7 @@ a.subdomain_link {
 
   /* from legacy --flex-start */
 
-  padding: var(--spacing-7);
+  padding: var(--ll-spacing-7);
   cursor: pointer;
   font-weight: var(--fw-semibold);
 
@@ -441,14 +441,14 @@ a.subdomain_link {
 .mobile_menu {
   position: fixed;
   z-index: 950;
-  top: var(--size-mobile-nav);
+  top: var(--ll-size-mobile-nav);
   right: 0;
   width: 100%;
-  height: calc(100% - var(--size-mobile-nav));
-  max-height: calc(100% - var(--size-mobile-nav));
+  height: calc(100% - var(--ll-size-mobile-nav));
+  max-height: calc(100% - var(--ll-size-mobile-nav));
   margin: 0 -105% 0 0;
   background-color: var(--c-white);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--ll-shadow-1);
   transition: margin 0.5s linear;
 
   &.active {
@@ -462,7 +462,7 @@ a.subdomain_link {
 
   /* from legacy --flex-start */
 
-  height: var(--spacing-mobile-heading);
+  height: var(--ll-spacing-mobile-heading);
 
   /* from legacy --flex-start */
   align-items: center;
@@ -475,7 +475,7 @@ a.subdomain_link {
 .mobile_menu_icon {
   position: absolute;
   left: 0;
-  width: var(--size-2);
+  width: var(--ll-size-2);
 }
 
 /* Top Mobile Menu text */
@@ -489,13 +489,13 @@ a.subdomain_link {
 
 .mobile_content {
   height: 100%;
-  padding: var(--spacing-5);
+  padding: var(--ll-spacing-5);
   padding-bottom: 0;
 }
 
 .scrollable_contents {
   max-height: calc(
-    100vh - var(--size-mobile-nav) - var(--spacing-mobile-heading)
+    100vh - var(--ll-size-mobile-nav) - var(--ll-spacing-mobile-heading)
   );
   overflow-y: auto;
 }
@@ -511,7 +511,7 @@ a.subdomain_link {
 .consumable_group {
   display: flex;
   flex-basis: 100%;
-  padding-top: var(--spacing-5);
+  padding-top: var(--ll-spacing-5);
 
   & ul {
     flex-grow: 1;
@@ -529,14 +529,14 @@ a.subdomain_link {
 .sales_group {
   display: flex;
   flex-basis: 100%;
-  padding-top: var(--spacing-6);
+  padding-top: var(--ll-spacing-6);
   border-bottom: var(--bd-light);
 }
 
 .support_group {
   display: flex;
   flex-basis: 100%;
-  padding-top: var(--spacing-6);
+  padding-top: var(--ll-spacing-6);
 }
 
 .support_submenu {
@@ -544,7 +544,7 @@ a.subdomain_link {
 }
 
 .sales_number {
-  margin-top: var(--spacing-5);
+  margin-top: var(--ll-spacing-5);
   color: #808080;
   font-size: var(--fs-body-2);
   font-weight: var(--fw-semibold);
@@ -570,7 +570,7 @@ a.subdomain_link {
   }
 
   .mobile_nav {
-    top: var(--size-main-nav);
+    top: var(--ll-size-main-nav);
     min-height: auto;
   }
 
@@ -584,7 +584,7 @@ a.subdomain_link {
   }
 
   .mobile_menu {
-    top: var(--size-main-nav);
+    top: var(--ll-size-main-nav);
     height: auto;
     min-height: 29.5rem;
   }
@@ -634,7 +634,7 @@ a.subdomain_link {
   }
 
   .link_group {
-    padding: 0 var(--spacing-link) var(--spacing-link) 0;
+    padding: 0 var(--ll-spacing-link) var(--ll-spacing-link) 0;
     line-height: 1.25rem;
     text-align: left;
   }
@@ -657,6 +657,6 @@ a.subdomain_link {
   .submenu_title {
     width: 100%;
     padding: 0;
-    margin-bottom: var(--spacing-2);
+    margin-bottom: var(--ll-spacing-2);
   }
 }

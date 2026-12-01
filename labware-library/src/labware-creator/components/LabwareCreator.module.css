@@ -26,7 +26,7 @@
   height: 100%;
 
   /* nav height plus breadcrumbs */
-  padding-top: calc(var(--size-mobile-nav) + var(--size-breadcrumb-nav));
+  padding-top: calc(var(--ll-size-mobile-nav) + var(--ll-size-breadcrumb-nav));
 
   & h2 {
     color: var(--c-font-dark); /* from legacy --font-header-dark */
@@ -37,12 +37,12 @@
 
 @media (--medium) {
   .page_wrapper {
-    padding-top: calc(var(--size-main-nav) + var(--size-breadcrumb-nav));
+    padding-top: calc(var(--ll-size-main-nav) + var(--ll-size-breadcrumb-nav));
   }
 }
 
 @media (--large) {
   .page_wrapper {
-    padding-top: calc(var(--size-total-nav) + var(--size-breadcrumb-nav));
+    padding-top: calc(var(--ll-size-total-nav) + var(--ll-size-breadcrumb-nav));
   }
 }
