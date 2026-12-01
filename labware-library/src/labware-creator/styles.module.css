@@ -3,7 +3,7 @@
 @import url('../styles/spacing.module.css');
 
 :root {
-  --link-btn-blue: {
+  --ll-link-btn-blue: {
     display: inline-block;
     width: auto;
     padding: 1rem 2rem;
@@ -187,7 +187,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--spacing-4);
+  gap: var(--ll-spacing-4);
 }
 
 .preview_view_label {
@@ -236,21 +236,21 @@
   .export_form_fields,
   .volume_instructions_column,
   .tip_fit_column {
-    flex-basis: var(--size-50p);
+    flex-basis: var(--ll-size-50p);
     flex-shrink: 1;
   }
 
   .instructions_column {
-    padding-right: var(--spacing-7);
+    padding-right: var(--ll-spacing-7);
   }
 
   .brand_column {
-    padding-right: var(--spacing-8);
+    padding-right: var(--ll-spacing-8);
   }
 
   .form_fields_column {
     max-width: 15rem;
-    padding-left: var(--spacing-7);
+    padding-left: var(--ll-spacing-7);
   }
 
   .preview_views {
@@ -268,7 +268,7 @@
   }
 
   .help_text {
-    max-width: var(--size-50p);
+    max-width: var(--ll-size-50p);
   }
 }
 
@@ -278,13 +278,13 @@
   .form_fields_column,
   .brand_column,
   .tip_fit_column {
-    flex-basis: var(--size-third);
+    flex-basis: var(--ll-size-third);
     flex-shrink: 1;
   }
 
   .export_form_fields,
   .brand_id_column {
-    flex-basis: var(--size-two-thirds);
+    flex-basis: var(--ll-size-two-thirds);
     flex-shrink: 1;
   }
 
