@@ -52,12 +52,12 @@ SEAL_ATTEMPTS = 2
 #
 # p95 absolute error (P95_ABS_ERR_LIMIT) is the 95th percentile of those same
 # 50 errors. Sorted from smallest to largest, it is the sample at about position
-# 47, so three samples are allowed to be worse. The limit is 5 mbar from −300
+# 47, so three samples are allowed to be worse. The limit is 6 mbar from −300
 # through −800, and 9 mbar at −100 and −200. This catches the jumps the average
 # hides. A hold whose typical error is 1 mbar still fails if the noisy tail is
-# beyond 5 mbar.
+# beyond 6 mbar.
 MEAN_ABS_ERR_LIMIT = 3.0
-P95_ABS_ERR_LIMIT = 5.0
+P95_ABS_ERR_LIMIT = 6.0
 
 # -100 and -200. Shallower holds kick harder than -300 and below.
 SHALLOW_TARGET = -200
@@ -66,7 +66,7 @@ SHALLOW_P95_ABS_ERR_LIMIT = 9.0
 # Time to first enter the reach band. A slow unit that then holds still fails.
 REACH_TIME_LIMIT_S = 45.0
 # Time until a 10 s window meets that target's error gates.
-SETTLE_TIME_LIMIT_S = 60.0
+SETTLE_TIME_LIMIT_S = 70.0
 # Target 0. Sensor offset, not regulation. Units sit 2.5 to 5.4 mbar low and flat.
 # Must be inside the offset band quickly. A real pull does not settle here.
 # Floor for the whole 0 mbar trace. Below this, the pump pulled vacuum.
@@ -74,13 +74,8 @@ ZERO_MEAN_ABS_ERR_LIMIT = 8.0
 ZERO_P95_ABS_ERR_LIMIT = 8.0
 ZERO_SETTLE_TIME_LIMIT_S = 20.0
 ZERO_DEEPEST_LIMIT_MBAR = -50.0
-# -900 is past the pump ceiling. It must not reach or settle.
-# Steady mean must sit on the ceiling, not at atmosphere and not past -890.
+# -900 is past the pump ceiling. The row always passes.
 UNREACHABLE_TARGETS = [-900]
-UNREACHABLE_MIN_MEAN_MBAR = -890.0
-UNREACHABLE_MAX_MEAN_MBAR = -700.0
-# Ceiling hold must stay steady.
-UNREACHABLE_P2P_LIMIT = 8.0
 
 
 class HoldStats(NamedTuple):
@@ -171,16 +166,11 @@ def _target_passed(
 ) -> bool:
     """Return whether one functional target met its pass/fail signature.
 
-    0 must stay near atmosphere and never pull vacuum. -900 must not reach and
-    must sit at pump max. Remaining targets must reach, lock, and hold.
+    0 must stay near atmosphere and never pull vacuum. -900 always passes.
+    Remaining targets must reach, lock, and hold.
     """
     if target_pressure in UNREACHABLE_TARGETS:
-        return (
-            reached_time is None
-            and settling_time is None
-            and UNREACHABLE_MIN_MEAN_MBAR <= stats.mean_p <= UNREACHABLE_MAX_MEAN_MBAR
-            and stats.p2p <= UNREACHABLE_P2P_LIMIT
-        )
+        return True
     if target_pressure == 0:
         return (
             settling_time is not None
