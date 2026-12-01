@@ -87,8 +87,8 @@ The following table lists the spacers by height and their API load names.
 
 For complete JSON definitions and dimensions, see the [spacer definition files](https://github.com/Opentrons/opentrons/tree/edge/shared-data/labware/definitions/2) on GitHub.
 
-!!! note
-    * **Gripper compatibility:** Spacers are not compatible with the Flex Gripper. You must manually place them on, and remove them from, the vacuum manifold base.
+!!! note "Gripper compatibility"
+    Spacers are not compatible with the Flex Gripper. You must manually place them on, and remove them from, the vacuum manifold base.
 
 Load spacers and internal collection labware directly onto the vacuum base in slot A3 using [`VacuumModuleContext.load_adapter()`][opentrons.protocol_api.VacuumModuleContext.load_adapter]:
 
