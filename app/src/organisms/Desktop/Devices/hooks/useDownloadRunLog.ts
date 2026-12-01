@@ -67,9 +67,9 @@ export function useDownloadRunLog(
                   commands,
                 }
                 const protocolId = response.data.data.protocolId ?? null
-                const createdAt = new Date(
-                  runRecord.data.createdAt
-                ).toISOString().replace(/:/g, '_')
+                const createdAt = new Date(runRecord.data.createdAt)
+                  .toISOString()
+                  .replace(/:/g, '_')
                 let fileName = `${robotName}_${
                   runRecord.data.protocolId ?? ''
                 }_${createdAt}.json`
