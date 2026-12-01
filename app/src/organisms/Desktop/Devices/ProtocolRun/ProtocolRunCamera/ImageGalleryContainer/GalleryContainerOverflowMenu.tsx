@@ -13,6 +13,7 @@ import {
 import { useHost } from '@opentrons/react-api-client'
 
 import { isFileSaveCanceledError } from '/app/local-resources/files/fileSaveCanceledError'
+import { sanitizeFilenameComponent } from '/app/local-resources/files/sanitizeFilenameComponent'
 import {
   SOURCE_RUN_RECORD,
   useCameraAnalytics,
@@ -63,7 +64,9 @@ export function GalleryContainerOverflowMenu({
     }
   })()
   const buildImagesZipName = (): string =>
-    `${robotName}_${protocolName}_${formattedRunTs}.zip`
+    `${robotName}_${sanitizeFilenameComponent(
+      protocolName
+    )}_${formattedRunTs}.zip`
 
   const onDownloadZip = (): void => {
     setShowOverflowMenu(false)
