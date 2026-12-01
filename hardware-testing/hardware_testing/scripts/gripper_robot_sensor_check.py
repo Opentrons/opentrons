@@ -1,6 +1,7 @@
 """Gripper-on-Robot Sensor Check."""
 import asyncio
 import argparse
+import re
 import time
 
 from opentrons_shared_data.deck import load
@@ -27,8 +28,19 @@ CAPACITANCE_SAMPLES_PER_ATTEMPT = 10
 CAPACITANCE_MAX_ATTEMPTS = 10
 CAPACITANCE_STABLE_RANGE_PF = 0.1
 
+def _progress_label(value: str) -> str:
+    """Accept a filename progress label such as 1_4."""
+    if not re.fullmatch(r"[0-9]+_[0-9]+", value):
+        raise argparse.ArgumentTypeError("Progress must use the format 1_4")
+    return value
+
+
 def build_arg_parser():
     arg_parser = argparse.ArgumentParser(description='OT-3 Gripper-on-Robot Sensor Check')
+    arg_parser.add_argument(
+        '--progress', type=_progress_label, required=True,
+        help='Test progress label for the filename, for example 1_4',
+    )
     arg_parser.add_argument('-m', '--mode', choices=['force','pwm'], required=False, help='Sets the test mode', default='force')
     arg_parser.add_argument('-c', '--cycles', type=int, required=False, help='Sets the number of testing cycles', default=10)
     arg_parser.add_argument('-f', '--force', type=int, required=False, help='Sets the gripper force in Newtons', default=20)
@@ -41,7 +53,7 @@ def build_arg_parser():
 
 class Gripper_Robot_Sensor_Check:
     def __init__(
-        self, simulate: bool, mode: str, cycles: int, force: int, pwm: int, time: float, part_number: str, slot: int
+        self, simulate: bool, mode: str, cycles: int, force: int, pwm: int, time: float, part_number: str, slot: int, progress: str
     ) -> None:
         self.simulate = simulate
         self.mode = mode
@@ -51,6 +63,7 @@ class Gripper_Robot_Sensor_Check:
         self.hold_time = time
         self.part_number = part_number
         self.slot = slot
+        self.progress = _progress_label(progress)
         self.api = None
         self.mount = None
         self.home = None
@@ -82,13 +95,13 @@ class Gripper_Robot_Sensor_Check:
         self.class_name = self.__class__.__name__
 
     async def test_setup(self):
-        self.file_setup()
         self.api = await build_async_ot3_hardware_api(
             is_simulating=self.simulate, use_defaults=True, gripper="GRPV1120230403A01"
         )
         self.mount = OT3Mount.GRIPPER
         await self.deck_setup()
         await self.instrument_setup()
+        self.file_setup()
         print(f"\nStarting Gripper-on-Robot Sensor Check!\n")
         self.start_time = time.time()
 
@@ -103,7 +116,11 @@ class Gripper_Robot_Sensor_Check:
             self.test_data["Input PWM"] = str(self.grip_pwm)
         self.test_header = self.dict_keys_to_line(self.test_data)
         self.test_id = data.create_run_id()
-        self.test_file = data.create_file_name(self.test_name, self.test_id, self.test_tag)
+        serial = re.sub(r"[^A-Za-z0-9_-]+", "-", self.gripper_id or "UNKNOWN").strip("-_") or "UNKNOWN"
+        self.test_file = data.create_file_name(
+            self.test_name, self.test_id,
+            f"{self.test_tag}_SN-{serial}_progress-{self.progress}",
+        )
         test_path = data.append_data_to_file(
             self.test_name, self.test_id, self.test_file, self.test_header
         )
@@ -250,5 +267,5 @@ if __name__ == '__main__':
     print("\nOT-3 Gripper-on-Robot Sensor Check\n")
     arg_parser = build_arg_parser()
     args = arg_parser.parse_args()
-    test = Gripper_Robot_Sensor_Check(args.simulate, args.mode, args.cycles, args.force, args.pwm, args.time, args.part_number, args.slot)
+    test = Gripper_Robot_Sensor_Check(args.simulate, args.mode, args.cycles, args.force, args.pwm, args.time, args.part_number, args.slot, args.progress)
     asyncio.run(test.run())

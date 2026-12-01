@@ -3,11 +3,15 @@
 Repeatedly picks, holds, and drops with the OT-3 gripper while logging jaw state
 and displacement to CSV. Optionally calibrates the gripper against a deck slot
 before the cycle loop ("robot" mode).
+
+Pass --progress 1_4 to append the test progress label and gripper SN to the
+original CSV filename. The CSV contents and test cycle behavior are unchanged.
 """
 
 import argparse
 import asyncio
 import logging
+import re
 import time
 from logging.config import dictConfig
 from typing import Dict, Optional
@@ -105,11 +109,21 @@ def get_robot_name() -> str:
         return "SIMULATION"
 
 
-def _file_setup(grip_force: float) -> tuple:
+def _progress_label(value: str) -> str:
+    """Accept a filename progress label such as 1_4."""
+    if not re.fullmatch(r"[0-9]+_[0-9]+", value):
+        raise argparse.ArgumentTypeError("Progress must use the format 1_4")
+    return value
+
+
+def _file_setup(grip_force: float, gripper_id: str, progress: str) -> tuple:
     """Create the CSV run folder/file (header written later after test details)."""
     test_name = "gripper_lifetime_test"
     test_id = data.create_run_id()
-    test_file = data.create_file_name(test_name, test_id, f"force_{grip_force}")
+    serial = re.sub(r"[^A-Za-z0-9_-]+", "-", gripper_id).strip("-_") or "UNKNOWN"
+    test_file = data.create_file_name(
+        test_name, test_id, f"force_{grip_force}_SN-{serial}_progress-{progress}"
+    )
     test_path = data.create_folder_for_test_data(test_name)
     print(f"FILE PATH = {test_path}")
     print(f"FILE NAME = {test_file}")
@@ -335,9 +349,9 @@ async def _main(
     hold_time: float,
     height: int,
     slot: int,
+    progress: str,
 ) -> None:
     """Set up HW API / CSV, optionally calibrate, then run pick→hold→drop cycles."""
-    test_name, test_id, test_file = _file_setup(force)
     api: Optional[OT3API] = None
     total_stalls = 0
 
@@ -355,6 +369,8 @@ async def _main(
             if simulate
             else api._gripper_handler.get_gripper().gripper_id
         )
+
+        test_name, test_id, test_file = _file_setup(force, gripper_id, progress)
 
         # Default grip height depends on mode; CLI --height overrides when > 0
         if mode == "robot":
@@ -496,6 +512,10 @@ if __name__ == "__main__":
     dictConfig(LOG_CONFIG)
     parser = argparse.ArgumentParser(description="OT-3 Gripper Lifetime Test")
     parser.add_argument(
+        "--progress", type=_progress_label, required=True,
+        help="Test progress label for the filename, for example 1_4",
+    )
+    parser.add_argument(
         "-m", "--mode", choices=["robot", "rig"], default="robot", help="Test setup mode"
     )
     parser.add_argument(
@@ -527,5 +547,6 @@ if __name__ == "__main__":
             hold_time=args.time,
             height=args.height,
             slot=args.slot,
+            progress=args.progress,
         )
     )

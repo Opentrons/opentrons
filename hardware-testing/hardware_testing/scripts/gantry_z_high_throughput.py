@@ -13,6 +13,7 @@ Expects a 96ch pipette on the left mount (right should be empty).
 
 import argparse
 import asyncio
+import re
 import time
 from typing import List, Dict, Union
 import sys
@@ -101,6 +102,13 @@ HOLD_CURRENT: List[float] = []
 RUN_CURRENT: List[float] = []
 MAX_DISCONTINUITY: List[float] = []
 DIRECTION_CHANGE_DISCONTINUITY: List[float] = []
+
+def _progress_label(value: str) -> str:
+    """Accept a filename progress label such as 1_4."""
+    if not re.fullmatch(r"[0-9]+_[0-9]+", value):
+        raise argparse.ArgumentTypeError("Progress must use the format 1_4")
+    return value
+
 
 def convert(seconds):
     """Format elapsed seconds as WW:DD:HH:MM:SS for the CSV time column."""
@@ -352,7 +360,9 @@ async def _bowtie_move(api) -> tuple:
         open_loop_pos,
     )
 
-async def _main(is_simulating: bool, cycles: int, mount: OT3Mount) -> None:
+async def _main(
+    is_simulating: bool, cycles: int, mount: OT3Mount, progress: str
+) -> None:
     """Set up HW API, log config, then run `cycles` bowtie loops writing CSV each cycle."""
     api = await helpers_ot3.build_async_ot3_hardware_api(
         is_simulating=is_simulating, stall_detection_enable=True
@@ -415,7 +425,12 @@ async def _main(is_simulating: bool, cycles: int, mount: OT3Mount) -> None:
         )
     print(f"MAX_SPEED: {MAX_SPEED}\nACCEL: {ACCEL}\nHOLD_CURRENT: {HOLD_CURRENT}\nRUN_CURRENT: {RUN_CURRENT}\nMAX_DISCONTINUITY: {MAX_DISCONTINUITY}\nDIRECTION_CHANGE_DISCONTINUITY: {DIRECTION_CHANGE_DISCONTINUITY}\n")
     run_id = data.create_run_id()
-    file_name = data.create_file_name(test_name=test_name, run_id=run_id, tag=test_tag)
+    robot_label = re.sub(r"[^\w-]+", "-", robot_name).strip("-_") or "UNKNOWN"
+    file_name = data.create_file_name(
+        test_name=test_name,
+        run_id=run_id,
+        tag=f"{test_tag}_robot-{robot_label}_progress-{progress}",
+    )
     record_test_details(
         test_name=test_name,
         run_id=run_id,
@@ -520,6 +535,10 @@ if __name__ == "__main__":
         "gripper": OT3Mount.GRIPPER,
     }
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--progress", type=_progress_label, required=True,
+        help="Test progress label for the filename, for example 1_4",
+    )
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument(
         "--mount", type=str, choices=list(mount_options.keys()), default="left"
@@ -528,4 +547,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     mount = mount_options[args.mount]
 
-    asyncio.run(_main(args.simulate, args.cycles, mount))
+    asyncio.run(_main(args.simulate, args.cycles, mount, args.progress))
