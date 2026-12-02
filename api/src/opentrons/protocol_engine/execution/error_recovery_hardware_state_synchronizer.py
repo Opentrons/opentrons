@@ -86,16 +86,13 @@ class ErrorRecoveryHardwareStateSynchronizer(ActionHandler):
         Call this before the failed command is finalized or recovery resumes. If the
         protocol resumes while ``ready_to_aspirate`` is false, the next liquid-class
         transfer queues its own ``prepareToAspirate`` and shifts every later command
-        key off analysis. If the plunger move fails, the pipette is left not ready
-        so the protocol can prepare it itself.
+        key off analysis. If it is a non-liquid class transfer then the protocol fails with
+        PipetteNotReady to aspirate.
         """
         tip_update = state_update.pipette_tip_state
-        ready_update = state_update.ready_to_aspirate
         if (
             tip_update == update_types.NO_CHANGE
             or tip_update.tip_geometry is None
-            or ready_update == update_types.NO_CHANGE
-            or not ready_update.ready_to_aspirate
         ):
             return
 
