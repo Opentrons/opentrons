@@ -410,7 +410,7 @@ When a tall or short collar is seated on the vacuum base in slot A3 or staged on
 
 To avoid this error, choose an option that your available deck space allows:
 
-* Work from a sloth with open adjacent slots. This requires the most deck space, but partial tip pickup and pipetting are safest when no other labware, modules, or adapters occupy surrounding slots.
+* Work from a slot with open adjacent slots. This requires the most deck space, but partial tip pickup and pipetting are safest when no other labware, modules, or adapters occupy surrounding slots.
 * When deck space is limited, move your tip rack, well plate, or collar so they are not directly adjacent (side by side or front to back). Labware in diagonal slots is unaffected.
 * If you must work in an adjacent slot, use a layout from the following table. These help prevent collar collisions because they keep the unused part of the pipette shifted away from the collar.
 
