@@ -261,6 +261,18 @@ class FinishTaskAction:
 
 
 @dataclasses.dataclass(frozen=True)
+class ApplyTaskStateUpdateAction:
+    """Apply engine state produced while a background task is running.
+
+    A ``start_*`` command returns before its task finishes, so the state update
+    on ``SucceedCommandAction`` is the state at task start. The task dispatches
+    this action when it later reaches a state the rest of the engine must see.
+    """
+
+    state_update: StateUpdate
+
+
+@dataclasses.dataclass(frozen=True)
 class AddLabwareOffsetAction:
     """Add a labware offset, to apply to subsequent `LoadLabwareCommand`s."""
 
@@ -396,4 +408,5 @@ Action = Union[
     CreateUserCommandAnnotation,
     StartTaskAction,
     FinishTaskAction,
+    ApplyTaskStateUpdateAction,
 ]
