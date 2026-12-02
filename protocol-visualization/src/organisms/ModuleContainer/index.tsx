@@ -1,11 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import {
-  Chip,
-  COLORS,
-  FLEX_MAX_CONTENT,
-  StyledText,
-} from '@opentrons/components'
+import { Chip, StyledText } from '@opentrons/components'
 import {
   ABSORBANCE_READER_TYPE,
   FLEX_STACKER_MODULE_TYPE,
@@ -19,10 +14,10 @@ import {
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
-import { getVacuumModuleDataFromState } from '@opentrons/step-generation'
 
 import { ModuleStatusContainer } from '../ModuleStatusContainer'
 import styles from './modulecontainer.module.css'
+import { VacuumModuleStatus } from './VacuumModuleStatus'
 
 import type { ReactNode } from 'react'
 import type { ModuleEntities, RobotState } from '@opentrons/step-generation'
@@ -238,69 +233,7 @@ export function ModuleContainer({
           </div>
         )
       } else {
-        const { ventStatus, modeType, status, targetPressure, targetPower } =
-          getVacuumModuleDataFromState(moduleState)
-        const isPumpActive = status !== 'idle'
-
-        moduleDetails = (
-          <div className={styles.vacuum_module_container}>
-            <div className={styles.vacuum_pump_container}>
-              <StyledText
-                desktopStyle="bodyDefaultRegular"
-                color={COLORS.grey60}
-              >
-                {t('vacuum_pump')}
-              </StyledText>
-              <Chip
-                type={isPumpActive ? 'info' : 'neutral'}
-                text={isPumpActive ? t('engaged') : t('idle')}
-                iconName="connection-status"
-                chipSize="small"
-                width={FLEX_MAX_CONTENT}
-              />
-              <div className={styles.vacuum_pressure_power_container}>
-                {modeType === 'pressure' ? (
-                  <>
-                    <StyledText desktopStyle="bodyDefaultRegular">
-                      {t('current_value', { value: t('n_a') })}
-                    </StyledText>
-                    <StyledText desktopStyle="bodyDefaultRegular">
-                      {targetPressure == null
-                        ? t('target_value', { value: t('n_a') })
-                        : t('target_pressure', { pressure: targetPressure })}
-                    </StyledText>
-                  </>
-                ) : (
-                  <>
-                    <StyledText desktopStyle="bodyDefaultRegular">
-                      {t('current_value', { value: t('n_a') })}
-                    </StyledText>
-                    <StyledText desktopStyle="bodyDefaultRegular">
-                      {targetPower == null
-                        ? t('target_value', { value: t('n_a') })
-                        : t('target_power', { power: targetPower })}
-                    </StyledText>
-                  </>
-                )}
-              </div>
-            </div>
-            <div className={styles.vacuum_vent_container}>
-              <StyledText
-                desktopStyle="bodyDefaultRegular"
-                color={COLORS.grey60}
-              >
-                {t('vent')}
-              </StyledText>
-              <Chip
-                type="neutral"
-                text={ventStatus === 'opened' ? t('open') : t('closed')}
-                iconName="connection-status"
-                chipSize="small"
-                width={FLEX_MAX_CONTENT}
-              />
-            </div>
-          </div>
-        )
+        moduleDetails = <VacuumModuleStatus moduleState={moduleState} />
       }
       break
     }

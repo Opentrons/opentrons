@@ -14,12 +14,10 @@ import {
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
-import { getVacuumModuleDataFromState } from '@opentrons/step-generation'
-
-import { VacuumModuleData } from '/app/organisms/ModuleCard/VacuumModule/VacuumModuleData'
 
 import { ModuleStatusContainer } from '../ModuleStatusContainer'
 import styles from './modulecontainer.module.css'
+import { VacuumModuleStatus } from './VacuumModuleStatus'
 
 import type { ReactNode } from 'react'
 import type { ModuleEntities, RobotState } from '@opentrons/step-generation'
@@ -235,11 +233,7 @@ export function ModuleContainer({
           </div>
         )
       } else {
-        moduleDetails = (
-          <VacuumModuleData
-            moduleData={getVacuumModuleDataFromState(moduleState)}
-          />
-        )
+        moduleDetails = <VacuumModuleStatus moduleState={moduleState} />
       }
       break
     }
