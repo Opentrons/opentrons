@@ -37,6 +37,7 @@ import {
   StackerStalledStoreSkip,
   VacuumCarboyFullRetry,
   VacuumCarboyFullSkip,
+  VacuumModuleUnderVacuumRetry,
   VacuumPressureNotReachedRetry,
 } from './RecoveryOptions'
 import { ShuttleFullRetry } from './RecoveryOptions/ShuttleFullRetry'
@@ -302,6 +303,9 @@ export function ErrorRecoveryContent(props: RecoveryContentProps): ReactNode {
   const buildVacuumPressureNotReachedRetry = (): JSX.Element => {
     return <VacuumPressureNotReachedRetry {...props} />
   }
+  const buildVacuumModuleUnderVacuumRetry = (): JSX.Element => {
+    return <VacuumModuleUnderVacuumRetry {...props} />
+  }
 
   switch (props.recoveryMap.route) {
     case RECOVERY_MAP.OPTION_SELECTION.ROUTE:
@@ -381,6 +385,8 @@ export function ErrorRecoveryContent(props: RecoveryContentProps): ReactNode {
       return buildVacuumCarboyFullSkip()
     case RECOVERY_MAP.VACUUM_PRESSURE_NOT_REACHED_RETRY.ROUTE:
       return buildVacuumPressureNotReachedRetry()
+    case RECOVERY_MAP.VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE:
+      return buildVacuumModuleUnderVacuumRetry()
     default:
       console.error('route: ' + props.recoveryMap.route + 'was not found')
       return buildSelectRecoveryOption()
