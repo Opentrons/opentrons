@@ -406,16 +406,13 @@ You would get a similar error trying to aspirate from or dispense into a well pl
 
 ## Vacuum Module conflicts
 
-When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, it can block a multi-channel pipette configured for partial tip pickup for pipetting in an adjacent slot. This raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
+When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, it can block a multi-channel pipette configured for partial tip pickup from an adjacent slot. This raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
 
-<figure class="screenshot" markdown>
-![Protocol analysis failure message for partial tip pickup problems with a vacuum collar](../img/vacuum-partial-tip-error.png){ width="80%" }
-<figcaption>Protocol analysis failure caused by a vacuum collar conflict.</figcaption>
-</figure>
+To avoid this error, choose an option that your available deck space allows:
 
-You can avoid this analysis error by setting the `start` nozzle to the side of the pipette facing the collar. This works because it keeps the unused part of the pipette away from the collar. Moving the collar or well plate so they are not adjacent (side by side or front to back) is also acceptable. Partial tip pickup with labware in diagonal slots is unaffected.
-
-The following table lists the allowed partial tip configurations by collar location.
+* Work from a sloth with open adjacent slots. This requires the most deck space, but partial tip pickup and pipetting are safest when no other labware, modules, or adapters occupy surrounding slots.
+* When deck space is limited, move your tip rack, well plate, or collar so they are not directly adjacent (side by side or front to back). Labware in diagonal slots is unaffected.
+* If you must work in an adjacent slot, use a layout from the following table. These help prevent collar collisions because they keep the unused part of the pipette shifted away from the collar.
 
 | Collar slot | Adjacent  slot | 8-channel pipette | 96-channel pipette |
 |-----------------|---------------|-------------------|--------------------|
