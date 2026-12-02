@@ -22,6 +22,7 @@ from opentrons.drivers.vacuum_module.driver import (
     MIN_GAUGE_PRESSURE_MBAR,
 )
 from opentrons.protocol_engine.commands.vacuum_module.common import (
+    defer_pump_off_until_joined,
     will_equalize_after_operation,
 )
 from opentrons.protocol_engine.resources import ModelUtils
@@ -107,9 +108,8 @@ class StartSetVacuumPressureImpl(
         )
 
         state_update = update_types.StateUpdate()
-        state_update.update_vacuum_module_pump_engaged(
-            params.moduleId, params.duration is None
-        )
+        # The command starts the pump. A duration turns it off later.
+        state_update.update_vacuum_module_pump_engaged(params.moduleId, True)
         state_update.update_vacuum_module_residual_vacuum(
             params.moduleId, not clears_residual
         )
@@ -166,9 +166,17 @@ class StartSetVacuumPressureImpl(
                     state_update.update_vacuum_module_pump_engaged(
                         params.moduleId, vm_hardware.pump_running
                     )
+                    task_handler.apply_state_update(state_update)
 
         task = await self._task_handler.create_task(
             task_function=start_set_vacuum_pressure, id=params.taskId
+        )
+        defer_pump_off_until_joined(
+            self._task_handler,
+            task.id,
+            params.moduleId,
+            hardware_attached=vm_hardware is not None,
+            pump_stays_on=params.duration is None,
         )
 
         return SuccessData(

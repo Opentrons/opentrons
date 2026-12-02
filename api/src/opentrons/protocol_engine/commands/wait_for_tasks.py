@@ -84,6 +84,7 @@ class WaitForTasksImplementation(
 
         failed_tasks = self._state_view.tasks.get_failed_tasks(params.task_ids)
         if not failed_tasks:
+            self._task_handler.apply_deferred_state_updates(params.task_ids)
             return SuccessData(public=WaitForTasksResult(task_ids=params.task_ids))
 
         # Fail-before-wait race only: start_* already owns recovery, so do not

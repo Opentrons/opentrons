@@ -6,6 +6,7 @@ import pytest
 from decoy import Decoy, matchers
 
 from opentrons.protocol_engine.actions import ActionDispatcher
+from opentrons.protocol_engine.actions.actions import ApplyTaskStateUpdateAction
 from opentrons.protocol_engine.commands.command import (
     CommandStatus,
     DefinedErrorData,
@@ -32,6 +33,7 @@ from opentrons.protocol_engine.errors.exceptions import TaskFailedError
 from opentrons.protocol_engine.execution import RunControlHandler
 from opentrons.protocol_engine.execution.task_handler import TaskHandler
 from opentrons.protocol_engine.resources import ModelUtils
+from opentrons.protocol_engine.state import update_types
 from opentrons.protocol_engine.state.module_substates.vacuum_module_substate import (
     VacuumModuleId,
     VacuumModuleSubState,
@@ -68,6 +70,37 @@ async def test_wait_for_tasks_implementation_no_error(
 
     decoy.verify(await run_control.wait_for_tasks(task_ids))
     assert result == SuccessData(public=WaitForTasksResult(task_ids=task_ids))
+
+
+async def test_wait_for_tasks_applies_deferred_state_update(
+    decoy: Decoy,
+    run_control: RunControlHandler,
+    real_task_handler: TaskHandler,
+    action_dispatcher: ActionDispatcher,
+    state_view: StateView,
+) -> None:
+    """A joined task publishes the state that analysis deferred until the wait."""
+    subject = WaitForTasksImplementation(
+        run_control=run_control,
+        task_handler=real_task_handler,
+        state_view=state_view,
+    )
+    task_ids = ["task-1"]
+    data = WaitForTasksParams(task_ids=task_ids)
+    finished_update = update_types.StateUpdate()
+    finished_update.update_vacuum_module_pump_engaged("vacuum-module-id", False)
+    real_task_handler.defer_state_update("task-1", finished_update)
+
+    decoy.when(state_view.tasks.get_failed_tasks(task_ids)).then_return([])
+
+    result = await subject.execute(data)
+
+    assert result == SuccessData(public=WaitForTasksResult(task_ids=task_ids))
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=finished_update)
+        )
+    )
 
 
 async def test_wait_for_tasks_implementation_with_error(
