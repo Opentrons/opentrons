@@ -135,10 +135,7 @@ DEFAULT_WASTE_CONFIG = WasteConfigParameters(
 
 def desired_waste_detection_enabled() -> bool:
     """Whether waste-full detection should be enabled on the device."""
-    return (
-        DEFAULT_WASTE_CONFIG.waste_detection_enabled
-        and not ff.vacuum_module_waste_detection_disabled()
-    )
+    return not ff.vacuum_module_waste_detection_disabled()
 
 
 class VacuumModule(mod_abc.AbstractModule):
@@ -1000,9 +997,18 @@ class VacuumModuleReader(Reader):
 
     async def _sync_waste_detection_enabled(self) -> None:
         """Apply the waste-detection feature flag if it differs from last host value."""
+        c = DEFAULT_WASTE_CONFIG
         desired = desired_waste_detection_enabled()
         if self._waste_config.waste_detection_enabled != desired:
-            await self._driver.set_waste_configs(desired)
+            await self._driver.set_waste_configs(
+                desired,
+                c.p_filter_alpha,
+                c.g_sealed_max,
+                c.flowing_dp_mbar,
+                c.stable_hold_ms,
+                c.stable_hold_deep_ms,
+                c.min_waste_depth_mbar,
+            )
             self._waste_config.waste_detection_enabled = desired
 
     def set_operation_mode(self, mode_type: VacuumOperationMode) -> None:
