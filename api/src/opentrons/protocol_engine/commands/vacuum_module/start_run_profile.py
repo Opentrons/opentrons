@@ -27,6 +27,7 @@ from opentrons.hardware_control.modules.types import (
     VacuumModuleProfileStep as hc_profile_step,
 )
 from opentrons.protocol_engine.commands.vacuum_module.common import (
+    defer_pump_off_until_joined,
     will_equalize_after_operation,
 )
 from opentrons.protocol_engine.resources import ModelUtils
@@ -112,6 +113,20 @@ StartRunProfileStepParams = Union[
 ]
 
 ProfileType = List[Union[StartRunProfileStepParams, VacuumModuleProfileCycle]]
+
+
+def _profile_engages_pump(profile: ProfileType) -> bool:
+    """Whether any step in the profile turns the pump on."""
+    for element in profile:
+        if isinstance(element, VacuumModuleProfileCycle):
+            if element.repetitions <= 0:
+                continue
+            steps: list[StartRunProfileStepParams] = element.steps
+        else:
+            steps = [element]
+        if any(step.enablePump for step in steps):
+            return True
+    return False
 
 
 def _pump_engaged_after_step(step: StartRunProfileStepParams) -> bool:
@@ -205,10 +220,11 @@ class StartRunProfileImpl(AbstractCommandImpl[StartRunProfileParams, _ExecuteRet
         for step in params.profile:
             profile.append(step.convert_element())
 
-        # A hold stops the pump when the step ends. No hold leaves it running.
-        # A real module replaces this with pump_running when the task finishes.
+        # Engaged for the whole task if any step runs the pump. Analysis keeps
+        # this until wait_for_tasks. A real module replaces it with pump_running
+        # when the task finishes.
         state_update.update_vacuum_module_pump_engaged(
-            params.moduleId, _pump_engaged_after_profile(params.profile)
+            params.moduleId, _profile_engages_pump(params.profile)
         )
         # Profiles apply vacuum unless the whole profile equalizes at the end.
         state_update.update_vacuum_module_residual_vacuum(
@@ -250,6 +266,13 @@ class StartRunProfileImpl(AbstractCommandImpl[StartRunProfileParams, _ExecuteRet
 
         task = await self._task_handler.create_task(
             task_function=start_run_profile, id=params.taskId
+        )
+        defer_pump_off_until_joined(
+            self._task_handler,
+            task.id,
+            params.moduleId,
+            hardware_attached=vm_hardware is not None,
+            pump_stays_on=_pump_engaged_after_profile(params.profile),
         )
 
         return SuccessData(
