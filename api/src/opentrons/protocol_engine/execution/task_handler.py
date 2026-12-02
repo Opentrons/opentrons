@@ -51,6 +51,7 @@ class TaskHandler:
         self._model_utils = model_utils or ModelUtils()
         self._concurrency_provider = concurrency_provider or ConcurrencyProvider()
         self._action_dispatcher = action_dispatcher
+        self._deferred_state_updates: dict[str, update_types.StateUpdate] = {}
 
     async def create_task(
         self, task_function: TaskFunction, id: str | None = None
@@ -121,6 +122,24 @@ class TaskHandler:
         self._action_dispatcher.dispatch(
             ApplyTaskStateUpdateAction(state_update=state_update)
         )
+
+    def defer_state_update(
+        self, task_id: str, state_update: update_types.StateUpdate
+    ) -> None:
+        """Hold a state update until the protocol waits for this task.
+
+        Analysis finishes the asyncio task before the next command. Callers
+        that need the in-progress state to last until ``wait_for_tasks`` store
+        the finished state here.
+        """
+        self._deferred_state_updates[task_id] = state_update
+
+    def apply_deferred_state_updates(self, task_ids: list[str]) -> None:
+        """Apply state updates deferred until these tasks were joined."""
+        for task_id in task_ids:
+            state_update = self._deferred_state_updates.pop(task_id, None)
+            if state_update is not None:
+                self.apply_state_update(state_update)
 
     @staticmethod
     def _empty_queue(

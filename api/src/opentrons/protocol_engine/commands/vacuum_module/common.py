@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Mapping, TypedDict, Union, cast
+from typing import TYPE_CHECKING, Literal, Mapping, TypedDict, Union, cast
 
 from opentrons_shared_data.errors import ErrorCodes
 from opentrons_shared_data.errors.exceptions import (
@@ -16,6 +16,9 @@ from ...errors.error_occurrence import ErrorOccurrence
 from ...resources import ModelUtils
 from ...state import update_types
 from opentrons.hardware_control.modules.types import VacuumOperationMode
+
+if TYPE_CHECKING:
+    from ...execution.task_handler import TaskHandler
 
 VACUUM_PRESSURE_NOT_REACHED_ERROR_CODE = (
     ErrorCodes.VACUUM_PRESSURE_NOT_REACHED.value.code
@@ -292,3 +295,24 @@ def will_equalize_after_operation(
     if require_duration and duration is None:
         return False
     return equalize_timeout > 0
+
+
+def defer_pump_off_until_joined(
+    task_handler: TaskHandler,
+    task_id: str,
+    module_id: str,
+    *,
+    hardware_attached: bool,
+    pump_stays_on: bool,
+) -> None:
+    """Defer clearing the pump until wait_for_tasks when analysis has no hardware.
+
+    A real module publishes pump_running from the task itself. Analysis
+    finishes that task before the next command, so the pump stays engaged
+    until the protocol joins it.
+    """
+    if hardware_attached or pump_stays_on:
+        return
+    finished_update = update_types.StateUpdate()
+    finished_update.update_vacuum_module_pump_engaged(module_id, False)
+    task_handler.defer_state_update(task_id, finished_update)
