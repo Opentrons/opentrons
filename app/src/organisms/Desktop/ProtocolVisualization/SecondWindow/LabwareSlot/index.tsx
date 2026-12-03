@@ -12,7 +12,10 @@ import {
   StyledText,
   Tag,
 } from '@opentrons/components'
-import { getLabwareViewBox } from '@opentrons/shared-data'
+import {
+  getLabwareViewBox,
+  getModuleDisplayName,
+} from '@opentrons/shared-data'
 import {
   getModuleLocationSlot,
   getSlotInLocationStack,
@@ -202,6 +205,11 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
           ) : null}
         </div>
         {/* header icon part */}
+        {moduleStackItems.map(item => (
+          <StyledText key={item} desktopStyle="bodyDefaultSemiBold">
+            {getModuleDisplayName(moduleEntities[item].model)}
+          </StyledText>
+        ))}
 
         {/* header text part */}
         <div className={styles.header_container}>

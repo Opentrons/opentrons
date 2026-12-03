@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import { Chip, RobotInfoLabel, StyledText } from '@opentrons/components'
+import { Chip, StyledText } from '@opentrons/components'
 import {
   ABSORBANCE_READER_TYPE,
   FLEX_STACKER_MODULE_TYPE,
@@ -250,7 +250,6 @@ export function ModuleContainer({
   return (
     <div className={styles.container}>
       <div className={styles.main_content}>
-        <RobotInfoLabel deckLabel={slotId} />
         <StyledText desktopStyle="bodyDefaultSemiBold">
           {moduleDisplayName}
         </StyledText>

@@ -1,4 +1,8 @@
 import {
+  MODULE_ICON_NAME_BY_TYPE,
+  RobotInfoLabel,
+} from '@opentrons/components'
+import {
   FLEX_ROBOT_TYPE,
   getAddressableAreaNamesFromLoadedModule,
   getDeckDefFromRobotType,
@@ -177,12 +181,26 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
           />
         ) : null}
         {moduleOnSlot != null ? (
-          <ModuleContainer
-            moduleId={moduleOnSlot[0]}
-            moduleEntities={moduleEntities}
-            moduleRobotState={modules}
-            slotId={moduleDisplaySlot}
-          />
+          <>
+            {topMostLabwareOnSlot == null ? (
+              <div className={styles.slot_info_container}>
+                <RobotInfoLabel deckLabel={moduleDisplaySlot} />
+                <RobotInfoLabel
+                  iconName={
+                    MODULE_ICON_NAME_BY_TYPE[
+                      moduleEntities[moduleOnSlot[0]].type
+                    ]
+                  }
+                />
+              </div>
+            ) : null}
+            <ModuleContainer
+              moduleId={moduleOnSlot[0]}
+              moduleEntities={moduleEntities}
+              moduleRobotState={modules}
+              slotId={moduleDisplaySlot}
+            />
+          </>
         ) : null}
       </div>
     </div>
