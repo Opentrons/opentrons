@@ -81,6 +81,7 @@ export function ErrorDetailsModal(props: ErrorDetailsModalProps): ReactNode {
       case ERROR_KINDS.STACKER_HOPPER_OR_SHUTTLE_EMPTY:
       case ERROR_KINDS.VACUUM_CARBOY_FULL:
       case ERROR_KINDS.VACUUM_PRESSURE_NOT_REACHED:
+      case ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM:
         return true
       default:
         return false
@@ -247,6 +248,8 @@ export function NotificationBanner({
         return <VacuumCarboyFullErrorBanner />
       case ERROR_KINDS.VACUUM_PRESSURE_NOT_REACHED:
         return <VacuumPressureNotReachedErrorBanner />
+      case ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM:
+        return <VacuumModuleUnderVacuumErrorBanner />
       default:
         console.error('Handle error kind notification banners explicitly.')
         return <div />
@@ -418,6 +421,17 @@ export function VacuumPressureNotReachedErrorBanner(): ReactNode {
     <InlineNotification
       type="alert"
       message={t('vacuum_did_not_reach_pressure')}
+    />
+  )
+}
+
+export function VacuumModuleUnderVacuumErrorBanner(): ReactNode {
+  const { t } = useTranslation('error_recovery')
+
+  return (
+    <InlineNotification
+      type="alert"
+      message={t('vacuum_module_under_vacuum')}
     />
   )
 }
