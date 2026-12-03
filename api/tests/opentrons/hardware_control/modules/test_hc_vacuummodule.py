@@ -853,7 +853,15 @@ async def test_execute_profile(
     async def _fake_wait_for_target() -> None:
         return
 
+    async def _fake_wait_for_command_duration(
+        _expected_duration_s: Optional[float] = None,
+    ) -> None:
+        return
+
     subject.wait_for_target = _fake_wait_for_target  # type: ignore[method-assign]
+    subject.wait_for_command_duration = (  # type: ignore[method-assign]
+        _fake_wait_for_command_duration
+    )
 
     await subject.execute_profile(profile)
 
@@ -1262,7 +1270,7 @@ async def test_execute_profile_aborts_when_stopped(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait() -> None:
+    async def stop_on_first_wait(_expected_duration_s: Optional[float] = None) -> None:
         # Host-requested stop (not firmware natural duration end).
         await subject.stop_vacuum()
 
@@ -1327,7 +1335,7 @@ async def test_execute_profile_aborts_on_stop_during_pump_disabled_step(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait() -> None:
+    async def stop_on_first_wait(_expected_duration_s: Optional[float] = None) -> None:
         await subject.stop_vacuum()
 
     subject._execute_cycle_step = counting_execute_cycle_step  # type: ignore[method-assign]
@@ -1415,7 +1423,12 @@ async def test_execute_profile_continues_after_natural_duration_end(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def _fake_wait_for_command_duration() -> None:
+    seen_durations: List[Optional[float]] = []
+
+    async def _fake_wait_for_command_duration(
+        expected_duration_s: Optional[float] = None,
+    ) -> None:
+        seen_durations.append(expected_duration_s)
         # Simulate natural duration end without host stop_vacuum.
         subject._reader.vacuum_state = VacuumState(
             target_gauge_pressure=0,
@@ -1444,6 +1457,7 @@ async def test_execute_profile_continues_after_natural_duration_end(
     await subject.execute_profile(profile, vent_after=False)
 
     assert execute_step_count == 3
+    assert seen_durations == [5, 5, 5]
     # Natural duration end leaves hardware idle, but does not set the host flag.
     assert subject._profile_stop_requested is False
     decoy.verify(

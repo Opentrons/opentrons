@@ -140,6 +140,22 @@ def desired_waste_detection_enabled() -> bool:
     return not ff.vacuum_module_waste_detection_disabled()
 
 
+def _profile_hold_seconds(step: VacuumModuleStep) -> Optional[int]:
+    """Total profile hold in seconds.
+
+    None when the step sets neither minutes nor seconds. That step runs
+    until the target is reached.
+    """
+    seconds = step["hold_time_seconds"]
+    minutes = step["hold_time_minutes"]
+    if seconds is None and minutes is None:
+        return None
+    total = seconds or 0
+    if minutes is not None:
+        total += minutes * 60
+    return total
+
+
 class VacuumModule(mod_abc.AbstractModule):
     """Hardware control interface for an attached Vacuum module."""
 
@@ -663,19 +679,10 @@ class VacuumModule(mod_abc.AbstractModule):
 
     async def _execute_cycle_step(self, step: VacuumModuleStep) -> None:
         enable_pump = step["enable_pump"]
-        hold_time_seconds = (
-            step["hold_time_seconds"] if step["hold_time_seconds"] else 0
-        )
-        hold_time_minutes = step["hold_time_minutes"]
+        hold_time_seconds = _profile_hold_seconds(step)
         ramp_rate = step["ramp_rate"]
         timeout_seconds = step["timeout_seconds"]
         vent_after = step["vent_after"]
-        # this gives users the ability to not specify a duration at all if
-        # they want the pump to run indefinitely
-        if hold_time_minutes is not None and hold_time_seconds is not None:
-            hold_time_seconds += hold_time_minutes * 60
-        elif hold_time_minutes is not None and hold_time_seconds is None:
-            hold_time_seconds = hold_time_minutes * 60
         if "percent_power" in step:
             percent_power = cast(VacuumModulePowerStep, step)["percent_power"]
             await self.set_pump_state(
@@ -704,11 +711,9 @@ class VacuumModule(mod_abc.AbstractModule):
 
         Returns True when the step was stopped externally via stopVacuum.
         """
-        if (
-            step["hold_time_minutes"] is not None
-            or step["hold_time_seconds"] is not None
-        ):
-            await self.wait_for_command_duration()
+        hold_time_seconds = _profile_hold_seconds(step)
+        if hold_time_seconds is not None:
+            await self.wait_for_command_duration(hold_time_seconds)
         else:
             await self.wait_for_target()
         return self._profile_stop_requested
