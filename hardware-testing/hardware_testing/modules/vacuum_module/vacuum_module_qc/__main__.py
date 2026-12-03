@@ -74,6 +74,22 @@ async def _main(cfg: TestConfig) -> None:
         for section, test_run in cfg.tests.items():
             ui.print_title(section.value)
             await test_run(vacuum_module, report, section.value)
+            sensor_sections = (
+                TestSection.PRESSURE_ABS_BASIC,
+                TestSection.PRESSURE_ATM_BASIC,
+            )
+            if section in sensor_sections:
+                remaining = list(cfg.tests)
+                later = remaining[remaining.index(section) + 1 :]
+                sensor_failed = any(
+                    s in cfg.tests and report[s.value].result_passed is False
+                    for s in sensor_sections
+                )
+                if sensor_failed and not any(s in later for s in sensor_sections):
+                    ui.print_error(
+                        "Pressure sensor test failed; skipping remaining tests."
+                    )
+                    break
     except Exception as e:
         ui.print_error(f"An error occurred: {e}")
 
