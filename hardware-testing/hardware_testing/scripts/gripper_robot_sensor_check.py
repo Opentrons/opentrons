@@ -30,8 +30,14 @@ CAPACITANCE_STABLE_RANGE_PF = 0.1
 
 def _progress_label(value: str) -> str:
     """Accept a filename progress label such as 1_4."""
-    if not re.fullmatch(r"[0-9]+_[0-9]+", value):
+    if value not in {"1", "2", "3"} and not re.fullmatch(r"[0-9]+_[0-9]+", value):
         raise argparse.ArgumentTypeError("Progress must use the format 1_4")
+    return value
+
+
+def _batch_id(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,32}", value):
+        raise argparse.ArgumentTypeError("Batch ID must contain 1–32 letters, digits or hyphens")
     return value
 
 
@@ -41,6 +47,7 @@ def build_arg_parser():
         '--progress', type=_progress_label, required=True,
         help='Test progress label for the filename, for example 1_4',
     )
+    arg_parser.add_argument('--batch-id', type=_batch_id, help='Shared life/cap/force batch ID')
     arg_parser.add_argument('-m', '--mode', choices=['force','pwm'], required=False, help='Sets the test mode', default='force')
     arg_parser.add_argument('-c', '--cycles', type=int, required=False, help='Sets the number of testing cycles', default=10)
     arg_parser.add_argument('-f', '--force', type=int, required=False, help='Sets the gripper force in Newtons', default=20)
@@ -53,7 +60,7 @@ def build_arg_parser():
 
 class Gripper_Robot_Sensor_Check:
     def __init__(
-        self, simulate: bool, mode: str, cycles: int, force: int, pwm: int, time: float, part_number: str, slot: int, progress: str
+        self, simulate: bool, mode: str, cycles: int, force: int, pwm: int, time: float, part_number: str, slot: int, progress: str, batch_id: str | None = None
     ) -> None:
         self.simulate = simulate
         self.mode = mode
@@ -64,6 +71,7 @@ class Gripper_Robot_Sensor_Check:
         self.part_number = part_number
         self.slot = slot
         self.progress = _progress_label(progress)
+        self.batch_id = _batch_id(batch_id) if batch_id is not None else None
         self.api = None
         self.mount = None
         self.home = None
@@ -117,9 +125,10 @@ class Gripper_Robot_Sensor_Check:
         self.test_header = self.dict_keys_to_line(self.test_data)
         self.test_id = data.create_run_id()
         serial = re.sub(r"[^A-Za-z0-9_-]+", "-", self.gripper_id or "UNKNOWN").strip("-_") or "UNKNOWN"
+        batch = f"_batch-{self.batch_id}" if self.batch_id else ""
         self.test_file = data.create_file_name(
             self.test_name, self.test_id,
-            f"{self.test_tag}_SN-{serial}_progress-{self.progress}_cap",
+            f"{self.test_tag}_SN-{serial}_progress-{self.progress}{batch}_cap",
         )
         test_path = data.append_data_to_file(
             self.test_name, self.test_id, self.test_file, self.test_header
@@ -267,5 +276,5 @@ if __name__ == '__main__':
     print("\nOT-3 Gripper-on-Robot Sensor Check\n")
     arg_parser = build_arg_parser()
     args = arg_parser.parse_args()
-    test = Gripper_Robot_Sensor_Check(args.simulate, args.mode, args.cycles, args.force, args.pwm, args.time, args.part_number, args.slot, args.progress)
+    test = Gripper_Robot_Sensor_Check(args.simulate, args.mode, args.cycles, args.force, args.pwm, args.time, args.part_number, args.slot, args.progress, args.batch_id)
     asyncio.run(test.run())

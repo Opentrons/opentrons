@@ -127,8 +127,14 @@ def _progress_label(value: str) -> str:
     return value
 
 
+def _batch_id(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,32}", value):
+        raise argparse.ArgumentTypeError("Batch ID must contain 1–32 letters, digits or hyphens")
+    return value
+
+
 def _file_setup(
-    grip_force: float, gripper_id: str, progress: str
+    grip_force: float, gripper_id: str, progress: str, batch_id: Optional[str] = None
 ) -> tuple[str, str, str, Path]:
     """Create the CSV run folder/file (header written later after test details)."""
     test_name = "gripper_lifetime_test"
@@ -136,8 +142,9 @@ def _file_setup(
     serial = gripper_id
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", serial):
         serial = re.sub(r"[^A-Za-z0-9._-]+", "-", serial).strip("-_.") or "UNKNOWN"
+    batch = f"_batch-{_batch_id(batch_id)}" if batch_id is not None else ""
     test_file = data.create_file_name(
-        test_name, test_id, f"force_{grip_force}_SN-{serial}_progress-{progress}_life"
+        test_name, test_id, f"force_{grip_force}_SN-{serial}_progress-{progress}{batch}_life"
     )
     test_path = data.create_folder_for_test_data(test_name)
     run_path = data.create_folder_for_test_data(test_path / test_id).resolve()
@@ -488,6 +495,7 @@ async def _main(
     progress: str,
     expected_sn: Optional[str] = None,
     result_manifest: Optional[Path] = None,
+    batch_id: Optional[str] = None,
 ) -> None:
     """Set up HW API / CSV, optionally calibrate, then run pick→hold→drop cycles."""
     api: Optional[OT3API] = None
@@ -524,7 +532,7 @@ async def _main(
                 cast(OT3Controller, api._backend)._messenger, 15, 15
             )
 
-        test_name, test_id, test_file, csv_path = _file_setup(force, gripper_id, progress)
+        test_name, test_id, test_file, csv_path = _file_setup(force, gripper_id, progress, batch_id)
 
         ready = True
 
@@ -663,6 +671,7 @@ if __name__ == "__main__":
         required=True,
         help="Test progress label for the filename, for example 1_4",
     )
+    parser.add_argument('--batch-id', type=_batch_id, help='Shared life/cap/force batch ID')
     parser.add_argument(
         "--expected-sn", help="Serial number expected on the mounted Gripper"
     )
@@ -718,5 +727,6 @@ if __name__ == "__main__":
             progress=args.progress,
             expected_sn=args.expected_sn,
             result_manifest=args.result_manifest,
+            batch_id=args.batch_id,
         )
     )
