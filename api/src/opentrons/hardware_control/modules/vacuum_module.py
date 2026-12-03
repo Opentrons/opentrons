@@ -92,6 +92,8 @@ _T = TypeVar("_T")
 POLL_PERIOD = 2.0
 SIMULATING_POLL_PERIOD = POLL_PERIOD / 20.0
 DEFAULT_EQUALIZE_TIMEOUT_S = 120.0
+LONG_DURATION_S = POLL_PERIOD * 2
+DURATION_START_POLLS = 3
 
 DFU_PID = "df11"
 
@@ -767,14 +769,52 @@ class VacuumModule(mod_abc.AbstractModule):
         self.make_cancellable(task)
         await task
 
-    async def _wait_for_command_duration(self) -> None:
+    async def _wait_for_command_duration(
+        self, expected_duration_s: Optional[float] = None
+    ) -> None:
+        """Wait until a timed vacuum command's firmware timer finishes.
+
+        A long hold cannot already be over on the first read. If that read is
+        still idle, wait until the timer shows up. Returning immediately there
+        reports success for a command firmware never started.
+        """
+        must_observe_start = (
+            expected_duration_s is not None and expected_duration_s > LONG_DURATION_S
+        )
+        seen_timer = False
+        missed_start_polls = 0
+
         await self._reader.update_vacuum_state()
-        while self.vacuum_state.vacuum_duration > 0:
+        while True:
+            if self.vacuum_state.vacuum_duration > 0:
+                seen_timer = True
+            elif seen_timer or not must_observe_start:
+                return
+            else:
+                missed_start_polls += 1
+                if (
+                    missed_start_polls > DURATION_START_POLLS
+                    and expected_duration_s is not None
+                ):
+                    raise VacuumModulePressureNotReachedError(
+                        self.serial_number or "",
+                        self.operation_mode.value,
+                        self.vacuum_state.target_gauge_pressure,
+                        self.current_gauge_pressure_mbar,
+                        message=(
+                            "Vacuum timer did not start. "
+                            f"Expected a {expected_duration_s}s command."
+                        ),
+                    )
             await self._poller.wait_next_poll()
 
-    async def wait_for_command_duration(self) -> None:
+    async def wait_for_command_duration(
+        self, expected_duration_s: Optional[float] = None
+    ) -> None:
         await self.wait_for_is_running()
-        task = self._loop.create_task(self._wait_for_command_duration())
+        task = self._loop.create_task(
+            self._wait_for_command_duration(expected_duration_s)
+        )
         self.make_cancellable(task)
         await self._map_err(task)
 

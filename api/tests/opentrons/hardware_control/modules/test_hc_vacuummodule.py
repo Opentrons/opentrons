@@ -1639,6 +1639,52 @@ async def sim_vacuum_with_injected_error(
         await vacuum.cleanup()
 
 
+async def test_long_vacuum_timer_waits_through_an_idle_first_read(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """A long command still idle on the first read has not finished.
+
+    Setup retry sends a new 35s pull while vacuum_duration is already 0 from
+    the previous attempt. Treating that 0 as completion skips the pull.
+    """
+    vacuum, _errors = sim_vacuum_with_injected_error
+    driver = vacuum._driver
+    assert isinstance(driver, SimulatingDriver)
+    driver.duration = 0
+
+    waiter = asyncio.create_task(vacuum.wait_for_command_duration(35))
+    await asyncio.sleep(SIMULATING_POLL_PERIOD / 2)
+    assert not waiter.done()
+
+    driver.duration = 35
+    await asyncio.sleep(SIMULATING_POLL_PERIOD * 2)
+    assert not waiter.done()
+
+    driver.duration = 0
+    await asyncio.wait_for(waiter, timeout=2)
+
+
+async def test_long_vacuum_timer_fails_when_firmware_stays_idle(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """A long command that never reports a timer is a failed verification."""
+    vacuum, _errors = sim_vacuum_with_injected_error
+    with pytest.raises(VacuumModulePressureNotReachedError):
+        await asyncio.wait_for(vacuum.wait_for_command_duration(35), timeout=2)
+
+
+async def test_short_vacuum_timer_treats_idle_duration_as_finished(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """Short holds can end before the next poll, so an idle timer still completes."""
+    vacuum, _errors = sim_vacuum_with_injected_error
+    driver = vacuum._driver
+    assert isinstance(driver, SimulatingDriver)
+    driver.duration = 0
+
+    await asyncio.wait_for(vacuum.wait_for_command_duration(1), timeout=1)
+
+
 async def test_wait_for_target_reraises_waste_full_as_enumerated_error(
     test_wait_for_target_subject: modules.VacuumModule,
     mock_driver: SimulatingDriver,
