@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   fixture96Plate,
+  getModuleDisplayName,
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
 
 import { renderWithProviders } from '/app/__testing-utils__'
@@ -142,6 +144,25 @@ describe('LabwareSlot', () => {
         `RobotInfoLabel_${VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA}`
       )
     ).not.toBeInTheDocument()
+  })
+
+  it('should show the vacuum module icon and name for labware on the vacuum dock', () => {
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: {
+          stack: [MOCK_LABWARE_ID, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA],
+        },
+      },
+    }
+    props.moduleEntities = {
+      vacuumId: { type: VACUUM_MODULE_TYPE, model: 'vacuumModuleV1' },
+    } as unknown as ModuleEntities
+    render(props)
+    expect(screen.getByTestId('RobotInfoLabel_ot-vacuum')).toBeInTheDocument()
+    expect(
+      screen.getByText(getModuleDisplayName('vacuumModuleV1'))
+    ).toBeInTheDocument()
   })
 
   it('should render labware nickname when provided', () => {

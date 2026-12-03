@@ -15,6 +15,8 @@ import {
 import {
   getLabwareViewBox,
   getModuleDisplayName,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
 import {
   getModuleLocationSlot,
@@ -173,9 +175,18 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
     labware[topLabwareOnSlotId]?.stack.filter(
       item => item !== topLabwareOnSlotId
     ) ?? []
-  const moduleStackItems = stackItems.filter(
-    item => moduleEntities[item] != null
-  )
+  const stackModuleIds = stackItems.filter(item => moduleEntities[item] != null)
+  // labware loaded on the vacuum dock has no module id in its stack
+  // TODO: remove this special case once getResultingTimelineFrameFromRunCommands
+  // builds the same dock stack as moveLabware:
+  // [..., VACUUM_DOCK_LOCATION, vacuumModuleId, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA]
+  const moduleStackItems =
+    stackModuleIds.length === 0 &&
+    stackItems.includes(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      ? Object.keys(moduleEntities).filter(
+          id => moduleEntities[id].type === VACUUM_MODULE_TYPE
+        )
+      : stackModuleIds
   const hasStackedLabware = stackItems.some(item => labware[item] != null)
   const hasHopper = stackItems.includes(HOPPER_STACKER_LOCATION)
   const showStackedIcon =

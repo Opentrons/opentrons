@@ -4,12 +4,18 @@ import { useTranslation } from 'react-i18next'
 import {
   COLORS,
   LabwareRender,
+  MODULE_ICON_NAME_BY_TYPE,
   RobotCoordsForeignObject,
   RobotInfoLabel,
   RobotWorkSpace,
   StyledText,
 } from '@opentrons/components'
-import { getLabwareViewBox } from '@opentrons/shared-data'
+import {
+  getLabwareViewBox,
+  getModuleDisplayName,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
 import {
   getSlotInLocationStack,
   HOPPER_STACKER_LOCATION,
@@ -30,6 +36,7 @@ import type {
 import type {
   FlexStackerModuleState,
   LabwareEntities,
+  ModuleEntities,
   RobotState,
 } from '@opentrons/step-generation'
 
@@ -39,11 +46,33 @@ interface LabwareSlotContainerProps {
   commands: RunTimeCommand[]
   liquids: Liquid[]
   robotState: RobotState
+  moduleEntities: ModuleEntities
 }
 export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
-  const { topLabwareOnSlotId, labwareEntities, commands, liquids, robotState } =
-    props
+  const {
+    topLabwareOnSlotId,
+    labwareEntities,
+    commands,
+    liquids,
+    robotState,
+    moduleEntities,
+  } = props
   const { labware, pipettes, liquidState, modules } = robotState
+  const { stack } = labware[topLabwareOnSlotId]
+  const stackModuleIds = stack.filter(
+    item => item !== topLabwareOnSlotId && moduleEntities[item] != null
+  )
+  // labware loaded on the vacuum dock has no module id in its stack
+  // FIXME: remove this special case once getResultingTimelineFrameFromRunCommands
+  // (step-generation) builds the same dock stack as moveLabware:
+  // [..., VACUUM_DOCK_LOCATION, vacuumModuleId, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA]
+  const moduleStackItems =
+    stackModuleIds.length === 0 &&
+    stack.includes(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      ? Object.keys(moduleEntities).filter(
+          id => moduleEntities[id].type === VACUUM_MODULE_TYPE
+        )
+      : stackModuleIds
   const { t } = useTranslation('protocol_visualization')
   const [hoveredWellName, setHoveredWellName] = useState<string | null>(null)
   const lidStackCommand = commands.find(
@@ -171,6 +200,16 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
 
   return (
     <div className={styles.container}>
+      {moduleStackItems.map(item => (
+        <div key={item} className={styles.module_summary}>
+          <RobotInfoLabel
+            iconName={MODULE_ICON_NAME_BY_TYPE[moduleEntities[item].type]}
+          />
+          <StyledText desktopStyle="bodyDefaultSemiBold">
+            {getModuleDisplayName(moduleEntities[item].model)}
+          </StyledText>
+        </div>
+      ))}
       <div className={styles.labware_summary}>
         {labwareNickname != null && (
           <StyledText desktopStyle="bodyDefaultSemiBold">

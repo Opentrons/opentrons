@@ -141,6 +141,7 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
             commands={commands}
             liquids={liquids}
             robotState={robotState}
+            moduleEntities={moduleEntities}
           />
         )
       default:

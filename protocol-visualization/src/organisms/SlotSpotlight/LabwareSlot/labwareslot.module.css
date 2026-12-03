@@ -5,6 +5,12 @@
   gap: var(--spacing-16);
 }
 
+.module_summary {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+
 .labware_summary {
   display: flex;
   min-width: 0;
