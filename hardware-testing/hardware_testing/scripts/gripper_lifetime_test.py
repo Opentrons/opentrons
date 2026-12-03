@@ -15,11 +15,14 @@ original CSV filename. The CSV contents and test cycle behavior are unchanged.
 
 import argparse
 import asyncio
+import hashlib
+import json
 import logging
 import math
 import re
 import time
 from logging.config import dictConfig
+from pathlib import Path
 from typing import Dict, Optional, cast
 
 from hardware_testing import data
@@ -119,23 +122,52 @@ def get_robot_name() -> str:
 
 def _progress_label(value: str) -> str:
     """Accept a filename progress label such as 1_4."""
-    if not re.fullmatch(r"[0-9]+_[0-9]+", value):
-        raise argparse.ArgumentTypeError("Progress must use the format 1_4")
+    if value not in {"1", "2", "3"} and not re.fullmatch(r"[0-9]+_[0-9]+", value):
+        raise argparse.ArgumentTypeError("Progress must be a label such as 1_4 or 1")
     return value
 
 
-def _file_setup(grip_force: float, gripper_id: str, progress: str) -> tuple:
+def _file_setup(
+    grip_force: float, gripper_id: str, progress: str
+) -> tuple[str, str, str, Path]:
     """Create the CSV run folder/file (header written later after test details)."""
     test_name = "gripper_lifetime_test"
     test_id = data.create_run_id()
-    serial = re.sub(r"[^A-Za-z0-9_-]+", "-", gripper_id).strip("-_") or "UNKNOWN"
+    serial = gripper_id
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", serial):
+        serial = re.sub(r"[^A-Za-z0-9._-]+", "-", serial).strip("-_.") or "UNKNOWN"
     test_file = data.create_file_name(
         test_name, test_id, f"force_{grip_force}_SN-{serial}_progress-{progress}_life"
     )
     test_path = data.create_folder_for_test_data(test_name)
-    print(f"FILE PATH = {test_path}")
+    run_path = data.create_folder_for_test_data(test_path / test_id).resolve()
+    print(f"FILE PATH = {run_path}")
     print(f"FILE NAME = {test_file}")
-    return test_name, test_id, test_file
+    return test_name, test_id, test_file, run_path / test_file
+
+
+def _write_result_manifest(
+    manifest: Path, csv_path: Path, run_id: str, gripper_id: str, progress: str, cycles: int
+) -> None:
+    """Publish the completed CSV and its checksum in one atomic update."""
+    digest = hashlib.sha256()
+    size = 0
+    with csv_path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            size += len(block)
+    result = {
+        "path": str(csv_path),
+        "run_id": run_id,
+        "sn": gripper_id,
+        "progress": progress,
+        "cycles": cycles,
+        "size": size,
+        "sha256": digest.hexdigest(),
+    }
+    temporary = manifest.with_name(manifest.name + ".tmp")
+    temporary.write_text(json.dumps(result), encoding="utf-8")
+    temporary.replace(manifest)
 
 
 def _get_gripper_motion_parameters(api: OT3API) -> Dict[str, list]:
@@ -454,6 +486,8 @@ async def _main(
     height: int,
     slot: int,
     progress: str,
+    expected_sn: Optional[str] = None,
+    result_manifest: Optional[Path] = None,
 ) -> None:
     """Set up HW API / CSV, optionally calibrate, then run pick→hold→drop cycles."""
     api: Optional[OT3API] = None
@@ -464,6 +498,8 @@ async def _main(
         raise ValueError("Deck calibration is only supported in robot mode")
     if height < 0:
         raise ValueError("Height must be zero (mode default) or positive")
+    if cycles < 1:
+        raise ValueError("Cycles must be positive")
 
     try:
         api = await build_async_ot3_hardware_api(
@@ -476,16 +512,19 @@ async def _main(
         default_height = 125 if mode == "robot" else 100
         grip_height = Point(0, 0, -(height or default_height))
         _validate_gripper_setup(api, mode, grip_height)
+        gripper_id = (
+            "SIMULATION" if simulate else api._gripper_handler.get_gripper().gripper_id
+        )
+        if expected_sn is not None and gripper_id != expected_sn:
+            raise ValueError(
+                f"Gripper SN mismatch: expected {expected_sn}, found {gripper_id}"
+            )
         if not simulate:
             await set_error_tolerance(
                 cast(OT3Controller, api._backend)._messenger, 15, 15
             )
 
-        gripper_id = (
-            "SIMULATION" if simulate else api._gripper_handler.get_gripper().gripper_id
-        )
-
-        test_name, test_id, test_file = _file_setup(force, gripper_id, progress)
+        test_name, test_id, test_file, csv_path = _file_setup(force, gripper_id, progress)
 
         ready = True
 
@@ -603,11 +642,16 @@ async def _main(
                 continue
     except KeyboardInterrupt:
         print("Test Cancelled!")
+        raise
     finally:
         print(f"\nExiting... (total stalls: {total_stalls})")
         if api is not None:
             await _finish(api, mode, ready)
-        print("Test Completed!")
+    if result_manifest is not None:
+        _write_result_manifest(
+            result_manifest, csv_path, test_id, gripper_id, progress, cycles
+        )
+    print("Test Completed!")
 
 
 if __name__ == "__main__":
@@ -618,6 +662,12 @@ if __name__ == "__main__":
         type=_progress_label,
         required=True,
         help="Test progress label for the filename, for example 1_4",
+    )
+    parser.add_argument(
+        "--expected-sn", help="Serial number expected on the mounted Gripper"
+    )
+    parser.add_argument(
+        "--result-manifest", type=Path, help="Write completed result metadata to this path"
     )
     parser.add_argument(
         "-m",
@@ -666,5 +716,7 @@ if __name__ == "__main__":
             height=args.height,
             slot=args.slot,
             progress=args.progress,
+            expected_sn=args.expected_sn,
+            result_manifest=args.result_manifest,
         )
     )
