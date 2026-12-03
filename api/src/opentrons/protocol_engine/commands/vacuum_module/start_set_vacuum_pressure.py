@@ -148,7 +148,7 @@ class StartSetVacuumPressureImpl(
                     )
 
                     if params.duration is not None:
-                        await vm_hardware.wait_for_command_duration()
+                        await vm_hardware.wait_for_command_duration(params.duration)
                     else:
                         await vm_hardware.wait_for_target()
 

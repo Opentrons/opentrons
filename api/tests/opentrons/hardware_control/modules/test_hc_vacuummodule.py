@@ -853,7 +853,15 @@ async def test_execute_profile(
     async def _fake_wait_for_target() -> None:
         return
 
+    async def _fake_wait_for_command_duration(
+        expected_duration_s: Optional[float] = None,
+    ) -> None:
+        return
+
     subject.wait_for_target = _fake_wait_for_target  # type: ignore[method-assign]
+    subject.wait_for_command_duration = (  # type: ignore[method-assign]
+        _fake_wait_for_command_duration
+    )
 
     await subject.execute_profile(profile)
 
@@ -1262,7 +1270,7 @@ async def test_execute_profile_aborts_when_stopped(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait() -> None:
+    async def stop_on_first_wait(expected_duration_s: Optional[float] = None) -> None:
         # Host-requested stop (not firmware natural duration end).
         await subject.stop_vacuum()
 
@@ -1327,7 +1335,7 @@ async def test_execute_profile_aborts_on_stop_during_pump_disabled_step(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait() -> None:
+    async def stop_on_first_wait(expected_duration_s: Optional[float] = None) -> None:
         await subject.stop_vacuum()
 
     subject._execute_cycle_step = counting_execute_cycle_step  # type: ignore[method-assign]
@@ -1415,7 +1423,12 @@ async def test_execute_profile_continues_after_natural_duration_end(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def _fake_wait_for_command_duration() -> None:
+    seen_durations: List[Optional[float]] = []
+
+    async def _fake_wait_for_command_duration(
+        expected_duration_s: Optional[float] = None,
+    ) -> None:
+        seen_durations.append(expected_duration_s)
         # Simulate natural duration end without host stop_vacuum.
         subject._reader.vacuum_state = VacuumState(
             target_gauge_pressure=0,
@@ -1444,6 +1457,7 @@ async def test_execute_profile_continues_after_natural_duration_end(
     await subject.execute_profile(profile, vent_after=False)
 
     assert execute_step_count == 3
+    assert seen_durations == [5, 5, 5]
     # Natural duration end leaves hardware idle, but does not set the host flag.
     assert subject._profile_stop_requested is False
     decoy.verify(
@@ -1637,6 +1651,52 @@ async def sim_vacuum_with_injected_error(
         yield vacuum, received_errors
     finally:
         await vacuum.cleanup()
+
+
+async def test_long_vacuum_timer_waits_through_an_idle_first_read(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """A long command still idle on the first read has not finished.
+
+    Setup retry sends a new 35s pull while vacuum_duration is already 0 from
+    the previous attempt. Treating that 0 as completion skips the pull.
+    """
+    vacuum, _errors = sim_vacuum_with_injected_error
+    driver = vacuum._driver
+    assert isinstance(driver, SimulatingDriver)
+    driver.duration = 0
+
+    waiter = asyncio.create_task(vacuum.wait_for_command_duration(35))
+    await asyncio.sleep(SIMULATING_POLL_PERIOD / 2)
+    assert not waiter.done()
+
+    driver.duration = 35
+    await asyncio.sleep(SIMULATING_POLL_PERIOD * 2)
+    assert not waiter.done()
+
+    driver.duration = 0
+    await asyncio.wait_for(waiter, timeout=2)
+
+
+async def test_long_vacuum_timer_fails_when_firmware_stays_idle(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """A long command that never reports a timer is a failed verification."""
+    vacuum, _errors = sim_vacuum_with_injected_error
+    with pytest.raises(VacuumModulePressureNotReachedError):
+        await asyncio.wait_for(vacuum.wait_for_command_duration(35), timeout=2)
+
+
+async def test_short_vacuum_timer_treats_idle_duration_as_finished(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """Short holds can end before the next poll, so an idle timer still completes."""
+    vacuum, _errors = sim_vacuum_with_injected_error
+    driver = vacuum._driver
+    assert isinstance(driver, SimulatingDriver)
+    driver.duration = 0
+
+    await asyncio.wait_for(vacuum.wait_for_command_duration(1), timeout=1)
 
 
 async def test_wait_for_target_reraises_waste_full_as_enumerated_error(
