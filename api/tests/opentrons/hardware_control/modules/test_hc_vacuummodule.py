@@ -854,7 +854,7 @@ async def test_execute_profile(
         return
 
     async def _fake_wait_for_command_duration(
-        _expected_duration_s: Optional[float] = None,
+        expected_duration_s: Optional[float] = None,
     ) -> None:
         return
 
@@ -1270,7 +1270,7 @@ async def test_execute_profile_aborts_when_stopped(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait(_expected_duration_s: Optional[float] = None) -> None:
+    async def stop_on_first_wait(expected_duration_s: Optional[float] = None) -> None:
         # Host-requested stop (not firmware natural duration end).
         await subject.stop_vacuum()
 
@@ -1335,7 +1335,7 @@ async def test_execute_profile_aborts_on_stop_during_pump_disabled_step(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait(_expected_duration_s: Optional[float] = None) -> None:
+    async def stop_on_first_wait(expected_duration_s: Optional[float] = None) -> None:
         await subject.stop_vacuum()
 
     subject._execute_cycle_step = counting_execute_cycle_step  # type: ignore[method-assign]
