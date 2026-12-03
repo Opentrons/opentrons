@@ -1,7 +1,4 @@
-import {
-  MODULE_ICON_NAME_BY_TYPE,
-  RobotInfoLabel,
-} from '@opentrons/components'
+import { MODULE_ICON_NAME_BY_TYPE, RobotInfoLabel } from '@opentrons/components'
 import {
   FLEX_ROBOT_TYPE,
   getAddressableAreaNamesFromLoadedModule,

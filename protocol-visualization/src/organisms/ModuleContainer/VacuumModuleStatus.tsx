@@ -26,7 +26,7 @@ export function VacuumModuleStatus({
       ? t('pressure_value', { pressure: targetPressure })
       : modeType === 'power' && targetPower != null
         ? t('power_value', { power: targetPower })
-        : t('n_a')
+        : 'N/A'
 
   return (
     <div className={styles.module_details_status_container}>
@@ -39,7 +39,7 @@ export function VacuumModuleStatus({
         />
       </ModuleStatusContainer>
       <ModuleStatusContainer title="current">
-        <StyledText desktopStyle="bodyDefaultRegular">{t('n_a')}</StyledText>
+        <StyledText desktopStyle="bodyDefaultRegular">{'N/A'}</StyledText>
       </ModuleStatusContainer>
       <ModuleStatusContainer title="target">
         <StyledText desktopStyle="bodyDefaultRegular">{targetText}</StyledText>
