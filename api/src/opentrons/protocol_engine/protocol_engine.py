@@ -216,7 +216,7 @@ class ProtocolEngine:
             state_update = (
                 self._state_store.commands.get_state_update_for_false_positive()
             )
-            await ErrorRecoveryHardwareStateSynchronizer(
+            state_update = await ErrorRecoveryHardwareStateSynchronizer(
                 hardware_api=self._hardware_api,
                 state_view=self.state_view,
             ).prepare_for_false_positive_tip_pickup(state_update)

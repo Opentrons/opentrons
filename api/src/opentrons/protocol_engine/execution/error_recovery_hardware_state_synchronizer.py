@@ -75,7 +75,7 @@ class ErrorRecoveryHardwareStateSynchronizer(ActionHandler):
 
     async def prepare_for_false_positive_tip_pickup(
         self, state_update: update_types.StateUpdate
-    ) -> None:
+    ) -> update_types.StateUpdate:
         """Finish a false-positive pickup before the protocol continues.
 
         A successful ``pickUpTip`` caches the tip and calls ``prepare_for_aspirate``
@@ -90,11 +90,8 @@ class ErrorRecoveryHardwareStateSynchronizer(ActionHandler):
         PipetteNotReady to aspirate.
         """
         tip_update = state_update.pipette_tip_state
-        if (
-            tip_update == update_types.NO_CHANGE
-            or tip_update.tip_geometry is None
-        ):
-            return
+        if tip_update == update_types.NO_CHANGE or tip_update.tip_geometry is None:
+            return state_update
 
         tip_handler = HardwareTipHandler(self._state_view, self._hardware_api)
         pipetting = HardwarePipettingHandler(self._state_view, self._hardware_api)
@@ -103,6 +100,9 @@ class ErrorRecoveryHardwareStateSynchronizer(ActionHandler):
                 pipette_id=tip_update.pipette_id, tip=tip_update.tip_geometry
             )
             await pipetting.prepare_for_aspirate(tip_update.pipette_id)
+            state_update.set_pipette_ready_to_aspirate(
+                pipette_id=tip_update.pipette_id, ready_to_aspirate=True
+            )
         except Exception:
             log.warning(
                 "Failed to prepare pipette %s after a false-positive tip pickup.",
@@ -112,6 +112,7 @@ class ErrorRecoveryHardwareStateSynchronizer(ActionHandler):
             state_update.set_pipette_ready_to_aspirate(
                 pipette_id=tip_update.pipette_id, ready_to_aspirate=False
             )
+        return state_update
 
     def _synchronize(self, state_update: update_types.StateUpdate) -> None:
         tip_handler = HardwareTipHandler(self._state_view, self._hardware_api)
