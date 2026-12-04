@@ -1,4 +1,9 @@
-import { getIsTiprack } from '@opentrons/shared-data'
+import {
+  FLEX_ROBOT_TYPE,
+  getAddressableAreaNamesFromLoadedModule,
+  getDeckDefFromRobotType,
+  getIsTiprack,
+} from '@opentrons/shared-data'
 import {
   FAKE_HOPPER_LOCATION_MAP,
   getFullStackFromLabwares,
@@ -14,6 +19,7 @@ import styles from './slotdetails.module.css'
 
 import type { ReactNode } from 'react'
 import type {
+  AddressableAreaName,
   Liquid,
   LoadLabwareRunTimeCommand,
   ProtocolAnalysisOutput,
@@ -31,17 +37,9 @@ interface SlotDetailsProps {
   invariantContext: InvariantContext
   analysis: ProtocolAnalysisOutput
   liquids: Liquid[]
-  headerPortalEl?: HTMLElement | null
 }
 export function SlotDetails(props: SlotDetailsProps): ReactNode {
-  const {
-    slotId,
-    robotState,
-    invariantContext,
-    analysis,
-    liquids,
-    headerPortalEl,
-  } = props
+  const { slotId, robotState, invariantContext, analysis, liquids } = props
   const { labware, modules } = robotState
   const {
     labwareEntities,
@@ -53,14 +51,25 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const loadLabwareCommands = commands.filter(
     command => command.commandType === 'loadLabware'
   )
-  const stackOfLabwareOnSlot = getFullStackFromLabwares(labware, slotId)
   const isHopperSlot = HOPPER_FAKE_LOCATIONS.includes(slotId)
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
     : slotId
-  const moduleOnSlot = Object.entries(modules).find(
-    ([id, module]) => module.slot === mappedSlot
-  )
+  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
+  const moduleOnSlot =
+    Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
+    Object.entries(modules).find(([id, module]) => {
+      const model = moduleEntities[id]?.model
+      if (model == null) {
+        return false
+      }
+      return getAddressableAreaNamesFromLoadedModule(
+        model,
+        module.slot,
+        deckDef
+      ).includes(slotId as AddressableAreaName)
+    })
+  const stackOfLabwareOnSlot = getFullStackFromLabwares(labware, slotId)
   const labwareEntitiesExtended = Object.entries(labwareEntities).reduce(
     (acc: Record<string, LabwareEntityExtended>, [key, entity]) => {
       const matchingCommand =
@@ -122,7 +131,6 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
           <TipPickupSlot
             tiprackEntity={labwareEntitiesExtended[topMostLabwareOnSlot]}
             robotState={robotState}
-            headerPortalEl={headerPortalEl}
           />
         )
       case 'labware':
@@ -134,7 +142,6 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
             liquids={liquids}
             robotState={robotState}
             moduleEntities={moduleEntities}
-            headerPortalEl={headerPortalEl}
           />
         )
       default:
@@ -142,43 +149,28 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
     }
   }
 
-  return (
-    <>
-      {isSlotEmpty ? (
-        <div className={styles.slot_detail_container}>
-          <SlotDetailsEmptyState
-            slotId={slotId}
-            headerPortalEl={headerPortalEl}
-          />
-        </div>
-      ) : null}
-      <div className={styles.slot_container}>
-        <div className={styles.slot_details}>
-          {renderLabwareContent()}
-          {disposalType != null ? (
-            <TipDisposalSlot
-              robotState={robotState}
-              disposalType={disposalType}
-              headerPortalEl={
-                topMostLabwareOnSlot == null ? headerPortalEl : undefined
-              }
-            />
-          ) : null}
-          {moduleOnSlot != null ? (
-            <ModuleContainer
-              moduleId={moduleOnSlot[0]}
-              moduleEntities={moduleEntities}
-              moduleRobotState={modules}
-              slotId={mappedSlot}
-              headerPortalEl={
-                topMostLabwareOnSlot == null && disposalType == null
-                  ? headerPortalEl
-                  : undefined
-              }
-            />
-          ) : null}
-        </div>
+  if (isSlotEmpty) {
+    return (
+      <div className={styles.slot_detail_container}>
+        <SlotDetailsEmptyState />
       </div>
-    </>
+    )
+  }
+
+  return (
+    <div className={styles.slot_container}>
+      <div className={styles.slot_details}>
+        {renderLabwareContent()}
+        {disposalType != null ? <TipDisposalSlot /> : null}
+        {moduleOnSlot != null ? (
+          <ModuleContainer
+            moduleId={moduleOnSlot[0]}
+            moduleEntities={moduleEntities}
+            moduleRobotState={modules}
+            slotId={slotId}
+          />
+        ) : null}
+      </div>
+    </div>
   )
 }

@@ -1,14 +1,31 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ModelessModal } from '@opentrons/components'
+import {
+  ModelessModal,
+  MODULE_ICON_NAME_BY_TYPE,
+  RobotInfoLabel,
+  StyledText,
+} from '@opentrons/components'
+import {
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
+import {
+  FAKE_HOPPER_LOCATION_MAP,
+  getModuleLocationSlot,
+  HOPPER_FAKE_LOCATIONS,
+} from '@opentrons/step-generation'
 
 import { SlotDetails } from '../SlotDetails'
 import styles from './slotspotlightviewer.module.css'
 
 import type { ReactNode } from 'react'
 import type { Liquid, ProtocolAnalysisOutput } from '@opentrons/shared-data'
-import type { InvariantContext, RobotState } from '@opentrons/step-generation'
+import type {
+  HopperLocationMapKey,
+  InvariantContext,
+  RobotState,
+} from '@opentrons/step-generation'
 import type { AppType } from '../../types'
 
 // Note: use the desktop app's sizes
@@ -40,17 +57,43 @@ export function SlotSpotlightViewer(
     onClose,
   } = props
   const { t } = useTranslation('protocol_visualization')
-  // the slot content renders its own header block into this element via portal
-  const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null)
 
   if (appType === 'desktop') {
     return null
   }
 
+  let deckLabel = getModuleLocationSlot(slotId)
+  if (HOPPER_FAKE_LOCATIONS.includes(slotId)) {
+    deckLabel = FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
+  }
+
+  // FIXME: remove this special case once getResultingTimelineFrameFromRunCommands builds
+  // the same dock stack as moveLabware.
+  // The vacuum module sits on A3 but its dock is shown as A4
+  const isVacuumDock = slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+  const moduleOnSlot = Object.entries(robotState.modules).find(
+    ([id, module]) =>
+      module.slot === deckLabel ||
+      (isVacuumDock &&
+        invariantContext.moduleEntities[id]?.type === VACUUM_MODULE_TYPE)
+  )
+  const moduleType =
+    moduleOnSlot != null
+      ? invariantContext.moduleEntities[moduleOnSlot[0]]?.type
+      : null
+
   return (
     <ModelessModal
       header={
-        <div ref={setHeaderEl} className={styles.header} id={HEADER_ID} />
+        <div className={styles.header} id={HEADER_ID}>
+          <RobotInfoLabel deckLabel={deckLabel} />
+          {moduleType != null ? (
+            <RobotInfoLabel iconName={MODULE_ICON_NAME_BY_TYPE[moduleType]} />
+          ) : null}
+          <StyledText desktopStyle="bodyLargeSemiBold">
+            {t('slot_spotlight')}
+          </StyledText>
+        </div>
       }
       aria-labelledby={HEADER_ID}
       aria-label={t('close_slot_spotlight')}
@@ -64,7 +107,6 @@ export function SlotSpotlightViewer(
         invariantContext={invariantContext}
         analysis={analysis}
         liquids={liquids}
-        headerPortalEl={headerEl}
       />
     </ModelessModal>
   )

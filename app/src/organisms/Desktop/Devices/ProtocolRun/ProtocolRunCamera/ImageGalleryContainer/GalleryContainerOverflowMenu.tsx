@@ -13,6 +13,7 @@ import {
 import { useHost } from '@opentrons/react-api-client'
 
 import { isFileSaveCanceledError } from '/app/local-resources/files/fileSaveCanceledError'
+import { sanitizeFilenameComponent } from '/app/local-resources/files/sanitizeFilenameComponent'
 import {
   SOURCE_RUN_RECORD,
   useCameraAnalytics,
@@ -21,6 +22,8 @@ import { useRobotType } from '/app/redux-resources/robots'
 import { saveFileFromUrl } from '/app/redux/shell/remote'
 
 import styles from './gallery.module.css'
+
+import type { ReactNode } from 'react'
 
 export interface GalleryContainerOverflowMenuProps {
   runId: string
@@ -34,7 +37,7 @@ export function GalleryContainerOverflowMenu({
   robotName,
   protocolName,
   runTimestamp,
-}: GalleryContainerOverflowMenuProps): JSX.Element {
+}: GalleryContainerOverflowMenuProps): ReactNode {
   const { t } = useTranslation('run_details')
   const {
     menuOverlay,
@@ -61,7 +64,9 @@ export function GalleryContainerOverflowMenu({
     }
   })()
   const buildImagesZipName = (): string =>
-    `${robotName}_${protocolName}_${formattedRunTs}.zip`
+    `${robotName}_${sanitizeFilenameComponent(
+      protocolName
+    )}_${formattedRunTs}.zip`
 
   const onDownloadZip = (): void => {
     setShowOverflowMenu(false)
