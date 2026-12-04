@@ -194,4 +194,34 @@ describe('LabwareSlot', () => {
     render(props)
     expect(screen.getByText('mock LabwareRender')).toBeInTheDocument()
   })
+
+  it('should list each stacked labware once when the stack repeats a parent id', () => {
+    const spacerId = 'spacerId'
+    props.labwareEntities = {
+      ...createMockLabwareEntities(),
+      [spacerId]: {
+        id: spacerId,
+        labwareDefURI: 'opentrons/opentrons_spacer/1',
+        def: {
+          ...fixture96Plate,
+          metadata: {
+            ...fixture96Plate.metadata,
+            displayName: 'Mock Spacer',
+          },
+        } as LabwareDefinition2,
+        pythonName: 'mock_spacer',
+      },
+    }
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: {
+          stack: [MOCK_LABWARE_ID, spacerId, spacerId, MOCK_SLOT],
+        },
+      },
+    }
+
+    render(props)
+    expect(screen.getAllByText('Mock Spacer')).toHaveLength(1)
+  })
 })

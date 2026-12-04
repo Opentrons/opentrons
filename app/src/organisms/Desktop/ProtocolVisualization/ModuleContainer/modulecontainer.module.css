@@ -7,6 +7,22 @@
   gap: var(--spacing-4);
 }
 
+.vacuum_status_container {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  padding-top: var(--spacing-12);
+  background-color: var(--white);
+  gap: var(--spacing-16);
+}
+
+.vacuum_status_group {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--spacing-8);
+}
+
 .module_details_status {
   display: flex;
   align-items: center;
@@ -18,7 +34,7 @@
   display: flex;
   width: 100%;
   flex-direction: column;
-  padding: var(--spacing-16);
+  padding: var(--spacing-16) var(--spacing-20);
   border-radius: var(--border-radius-8);
   background-color: var(--white);
   gap: var(--spacing-16);
