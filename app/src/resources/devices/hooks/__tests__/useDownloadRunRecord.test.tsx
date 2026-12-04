@@ -87,7 +87,7 @@ describe('useDownloadRunRecord', () => {
     )
 
     expect(saveFileFromUrl).toHaveBeenCalledWith({
-      name: 'My Protocol_2024-01-01T10_00_00.000Z.zip',
+      name: 'My_Protocol_2024-01-01T10_00_00.000Z.zip',
       source: `/runs/run-1/download?${search.toString()}`,
       hostname: '10.0.0.5',
       port: 31950,
