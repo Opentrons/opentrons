@@ -82,11 +82,11 @@ tiprack = protocol.load_labware(
 )
 ```
 
-You might need multiple lids during your protocol. Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to five Opentrons Tough Auto-Sealing Lids on a deck slot, or use [`Labware.load_lid_stack()`][opentrons.protocol_api.labware.Labware.load_lid_stack] to stack them on the riser or other compatible adapter.
+You might need multiple lids during your protocol. Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to five compatible lids on a deck slot, or use [`Labware.load_lid_stack()`][opentrons.protocol_api.labware.Labware.load_lid_stack] to stack Opentrons Tough Auto-Sealing Lids on the deck riser or other compatible adapter.
 
 ```python
 lid_stack = protocol.load_lid_stack(
-    load_name="opentrons_tough_pcr_auto_sealing_lid",
+    load_name="opentrons_tough_universal_lid",
     location="B2",
     quantity=4
 )
