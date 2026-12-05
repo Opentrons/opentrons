@@ -1,6 +1,6 @@
 """Test Pressure Sensor ATM Basic."""
 
-from typing import List, Union
+from typing import List, Optional, Union
 from hardware_testing.data import ui
 from hardware_testing.data.csv_report import (
     CSVReport,
@@ -11,7 +11,7 @@ from hardware_testing.data.csv_report import (
 
 from opentrons.hardware_control.modules.vacuum_module import VacuumModule
 
-from .common import resting_sensor_faults, sensor_replace_message
+from .common import RunStatus, resting_sensor_faults, sensor_replace_message
 
 
 PRESSURE_SAMPLES = 10
@@ -32,7 +32,7 @@ async def test_abs_sensors_for_comms(
     expect_pass: bool,
     report: CSVReport,
     section: str,
-) -> None:
+) -> bool:
     """Test the communication of the atm pressure sensor."""
     ui.print_header(f"Pressure Sensor - {sensor} sensor.")
 
@@ -52,17 +52,21 @@ async def test_abs_sensors_for_comms(
         ui.print_error(sensor_replace_message(faults, abs_a, abs_b, data))
     comms_ok = all(data)
     offset_ok = "atm" not in faults
+    passed = (comms_ok and offset_ok) or not expect_pass
     report(
         section,
         f"pressure-{sensor}-basic",
-        [
-            CSVResult.from_bool((comms_ok and offset_ok) or not expect_pass),
-            *data,
-        ],
+        [CSVResult.from_bool(passed), *data],
     )
+    return not passed
 
 
-async def run(vacuum: VacuumModule, report: CSVReport, section: str) -> None:
+async def run(
+    vacuum: VacuumModule, report: CSVReport, section: str
+) -> Optional[RunStatus]:
     """Run."""
     print("Pressure sensor ATM I2C communication")
-    await test_abs_sensors_for_comms(vacuum, "atm", True, report, section)
+    failed = await test_abs_sensors_for_comms(vacuum, "atm", True, report, section)
+    if failed:
+        return RunStatus.STOP
+    return None

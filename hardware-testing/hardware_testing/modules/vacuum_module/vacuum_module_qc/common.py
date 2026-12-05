@@ -1,5 +1,6 @@
 """Values shared by the vacuum QC sections."""
 
+import enum
 from typing import List, Optional, Sequence
 
 from hardware_testing.data.csv_report import CSVReport
@@ -15,6 +16,13 @@ VENT_BLEED_TAG = "vent-bleed"
 # Rest readings farther apart than this are a bad sensor, not a trim.
 # Normal units sit within about 6 mbar.
 SENSOR_OFFSET_LIMIT_MBAR = 8.0
+
+
+class RunStatus(enum.Enum):
+    """Whether the QC runner should stop after this section."""
+
+    STOP = enum.auto()
+
 
 _SENSOR_NAMES = {
     "a": "absolute sensor A",

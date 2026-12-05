@@ -1,6 +1,6 @@
 """Test Pressure Sensor Basic."""
 
-from typing import List, Tuple, Union
+from typing import List, Optional, Tuple, Union
 from hardware_testing.data import ui
 from hardware_testing.data.csv_report import (
     CSVReport,
@@ -11,7 +11,7 @@ from hardware_testing.data.csv_report import (
 
 from opentrons.hardware_control.modules.vacuum_module import VacuumModule
 
-from .common import resting_sensor_faults, sensor_replace_message
+from .common import RunStatus, resting_sensor_faults, sensor_replace_message
 
 
 PRESSURE_SAMPLES = 10
@@ -49,7 +49,9 @@ async def _sample_rest(
     return abs_a, abs_b, atm
 
 
-async def run(vacuum: VacuumModule, report: CSVReport, section: str) -> None:
+async def run(
+    vacuum: VacuumModule, report: CSVReport, section: str
+) -> Optional[RunStatus]:
     """Run."""
     print("Pressure sensor I2C communication")
     ui.print_header("Pressure Sensor - absolute A and B")
@@ -58,11 +60,17 @@ async def run(vacuum: VacuumModule, report: CSVReport, section: str) -> None:
     chamber_faults = [fault for fault in faults if fault in ("a", "b")]
     if chamber_faults:
         ui.print_error(sensor_replace_message(chamber_faults, abs_a, abs_b, atm))
+    failed = False
     for sensor, data in (("a", abs_a), ("b", abs_b)):
         comms_ok = all(data)
         offset_ok = sensor not in faults
+        if not (comms_ok and offset_ok):
+            failed = True
         report(
             section,
             f"pressure-abs-{sensor}-basic",
             [CSVResult.from_bool(comms_ok and offset_ok), *data],
         )
+    if failed:
+        return RunStatus.STOP
+    return None
