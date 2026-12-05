@@ -9,9 +9,15 @@ from typing import AsyncIterator, Protocol
 
 from opentrons_shared_data.errors.exceptions import EnumeratedError, PythonException
 
-from ..actions import ActionDispatcher, FinishTaskAction, StartTaskAction
+from ..actions import (
+    ActionDispatcher,
+    ApplyTaskStateUpdateAction,
+    FinishTaskAction,
+    StartTaskAction,
+)
 from ..errors import ErrorOccurrence
 from ..resources import ConcurrencyProvider, ModelUtils
+from ..state import update_types
 from ..state.state import StateStore
 from ..types import Task
 
@@ -99,6 +105,18 @@ class TaskHandler:
             )
         )
         return task
+
+    def apply_state_update(self, state_update: update_types.StateUpdate) -> None:
+        """Apply engine state from inside a running background task.
+
+        The command that created the task already returned its own state update.
+        Later changes have to be dispatched on their own or the engine keeps the
+        start-of-task state. Dispatch is synchronous, so a following command sees
+        the update.
+        """
+        self._action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=state_update)
+        )
 
     @staticmethod
     def _empty_queue(

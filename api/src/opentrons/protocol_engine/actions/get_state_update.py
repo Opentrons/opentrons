@@ -7,6 +7,7 @@ from ..commands.command import DefinedErrorData
 from ..error_recovery_policy import ErrorRecoveryType
 from .actions import (
     Action,
+    ApplyTaskStateUpdateAction,
     BeginAwaitingRecoveryAction,
     FailCommandAction,
     ResumeFromRecoveryAction,
@@ -39,6 +40,9 @@ def get_state_updates(action: Action) -> list[StateUpdate]:
             return [action.error.state_update]
 
     elif isinstance(action, ResumeFromRecoveryAction):
+        return [action.state_update]
+
+    elif isinstance(action, ApplyTaskStateUpdateAction):
         return [action.state_update]
 
     else:
