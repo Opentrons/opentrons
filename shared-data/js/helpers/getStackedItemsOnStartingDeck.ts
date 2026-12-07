@@ -346,9 +346,7 @@ export function getStackedItemsOnStartingDeck(
 
   // for each location, we want to show only the stack present at setup
   // for all other stacks at those locations, we add their labware to the off deck list
-  const labwareAndLidOnDeck: StackedItemsOnDeck = {
-    offDeck: rawStacks.offDeck ?? [],
-  }
+  const labwareAndLidOnDeck: StackedItemsOnDeck = {}
   for (const [location, stacks] of Object.entries(rawStacks)) {
     if (location !== 'offDeck' && stacks.length > 0) {
       const setupStack = stacks[stacks.length - 1]
