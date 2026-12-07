@@ -4678,13 +4678,17 @@ def _preflight_devices(
 
 
 def _load_analysis_pipette(ctx: ProtocolContext) -> None:
-    """Declare the selected pipette during protocol analysis."""
+    """Declare only the left DUT during analysis and Labware Position Check.
+
+    The right P1000S is a runtime-only liquid-surface reference.  Keeping it
+    out of the analysis requirements makes the App's LPC use the left DUT for
+    every Labware Offset, while ``_verify_reference_instrument()`` still checks
+    and uses the physically attached right pipette during execution.
+    """
     pipette_type = ctx.params.pipette_type  # type: ignore[attr-defined]
     if pipette_type not in PIPETTE_TYPES:
         raise ValueError(f"Unsupported pipette type: {pipette_type}")
     ctx.load_instrument(pipette_type, "left")
-    if ctx.params.qc_mode in ("assembly_qc", "both") and not ctx.params.skip_liquid_probe:  # type: ignore[attr-defined]
-        ctx.load_instrument(REFERENCE_PIPETTE_TYPE, "right")
 
 
 def _copy_qc_report_metadata(source: CSVReport, target: CSVReport) -> None:
