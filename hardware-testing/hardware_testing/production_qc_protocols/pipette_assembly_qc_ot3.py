@@ -212,6 +212,7 @@ DEFAULT_FIXTURE_OFFSET = Point()
 PRESSURE_FIXTURE_PICKUP_BELOW_LABWARE_TOP_MM: Final = 7.0
 
 PROBING_DECK_PRECISION_MM = 1.0
+CAP_PROBE_SETTLE_SECONDS: Final = 3.0
 
 TRASH_HEIGHT_MM: Final = 45
 LEAK_HOVER_ABOVE_LIQUID_MM: Final = 50
@@ -238,6 +239,12 @@ LIQUID_PROBE_PLUNGER_STEP_MM = 0.3
 LIQUID_PROBE_PLUNGER_SPEED_MM_PER_S = 15.0
 REFERENCE_MOUNT = OT3Mount.RIGHT
 REFERENCE_PIPETTE_TYPE = "flex_1channel_1000"
+# Labware offsets are run-level geometry and are shared by both mounts.  The
+# liquid-probe fixture is the one exception in how it is *used*: the right
+# reference pipette measures the liquid surface in the already-offset fixture,
+# and the left DUT is graded against that measured surface.  No right-pipette
+# calibration is copied into any other labware offset.
+LIQUID_REFERENCE_LABWARE_KEY = "plate"
 LIQUID_SEARCH_ABOVE_TOP_MM = 5.0
 LIQUID_SEARCH_BELOW_TOP_MM = 10.0
 LIQUID_BOTTOM_CLEARANCE_MM = 2.0
@@ -1337,6 +1344,12 @@ def _apply_default_labware_offset(labware: Labware, default: Point) -> None:
 
 
 def _load_labware_locations(cfg: TestConfig, ctx: ProtocolContext) -> None:
+    # Labware Position Check offsets are selected before execution and are not
+    # recalibrated here.  They are labware/slot geometry, independent of the
+    # mount that will later move over the labware.  In particular, keep the
+    # selected LPC offsets for tip racks, reservoir, fixture, and the
+    # liquid-probe fixture; the right reference pipette supplies only a runtime
+    # liquid-surface Z below.
     CALIBRATED_LABWARE_LOCATIONS.trash = get_trash_nominal(cfg)
     # Diagnostics pressure checks also require a loaded tip rack.
     if not (
@@ -1384,7 +1397,7 @@ def _load_labware_locations(cfg: TestConfig, ctx: ProtocolContext) -> None:
         )
         if not cfg.simulate:
             _apply_default_labware_offset(plate, DEFAULT_LIQUID_PROBE_OFFSET)
-        LABWARE["plate"] = plate
+        LABWARE[LIQUID_REFERENCE_LABWARE_KEY] = plate
         plate_loc = plate["A1"].top().point
         CALIBRATED_LABWARE_LOCATIONS.plate_primary = plate_loc
         # plate_secondary is for the front probe so offset the pipette
@@ -2302,6 +2315,7 @@ def _test_cap_sensors(
             sensor=sensor_id,
             state="operator_confirmed_attached",
         )
+        ctx.delay(seconds=CAP_PROBE_SETTLE_SECONDS)
         ctx.comment(f"正在校准 {nozzle_str}" if LOCALIZE else f"Calibrating {nozzle_str}")
         probe_cap = _read_and_average(api, cfg.mount, SensorType.capacitive, sensor_id)
         probe_pass = (
@@ -3257,8 +3271,8 @@ def _record_liquid_probe_failure(
 
 
 def _liquid_probe_search_bounds() -> Tuple[float, float]:
-    """Use the shared cup Labware Offset for both mounts and protect the bottom."""
-    plate = LABWARE["plate"]
+    """Use the shared fixture offset to bound both reference and DUT probes."""
+    plate = LABWARE[LIQUID_REFERENCE_LABWARE_KEY]
     if plate is None:
         raise ValueError("Liquid probe fixture is not loaded")
     top_z = plate["A1"].top().point.z
@@ -3314,7 +3328,14 @@ def _record_reference_metadata(
     assert pipette is not None
     report(section, "reference-pipette", [REFERENCE_PIPETTE_TYPE])
     report(section, "reference-serial", [pipette.pipette_id])
-    report(section, "reference-method", ["pressure steps; one A12 tip per volume"])
+    report(
+        section,
+        "reference-method",
+        [
+            "RIGHT P1000S pressure steps; shared liquid-probe LPC offset; "
+            "LEFT DUT comparison"
+        ],
+    )
     for mount in (cfg.mount, REFERENCE_MOUNT):
         calibration = _qc_call(api.get_instrument_offset, mount)
         report(
@@ -3331,13 +3352,32 @@ def _measure_reference(
     cfg: TestConfig,
     tip_volume: int,
 ) -> float:
-    """Measure once with the right A12 tip, then clear the mount for the DUT."""
+    """Measure the surface with right A12, without changing labware offsets.
+
+    The returned machine-coordinate Z is the liquid-probe reference for the
+    left DUT trials.  The fixture's existing LPC offset remains unchanged.
+    """
     tips = _available_reference_tips[tip_volume]
     if not tips:
         raise _ReferenceProbeError(f"{tip_volume} uL: right reference A12 already used")
     rack = getattr(CALIBRATED_LABWARE_LOCATIONS, f"tip_rack_{tip_volume}")
     point = CALIBRATED_LABWARE_LOCATIONS.plate_primary
     assert rack is not None and point is not None
+    plate = LABWARE[LIQUID_REFERENCE_LABWARE_KEY]
+    if plate is None:
+        raise _ReferenceProbeError("liquid-probe fixture is not loaded")
+    plate_core = cast(LabwareCore, plate._core)
+    plate_view = plate_core._engine_client.state.labware
+    plate_offset = plate_view.get_labware_offset_vector(plate_core.labware_id)
+    _qc_observe(
+        "liquid_reference_surface",
+        mount=REFERENCE_MOUNT,
+        labware=LIQUID_REFERENCE_LABWARE_KEY,
+        tip_volume_ul=tip_volume,
+        labware_offset_mm=plate_offset,
+        labware_offset_source="pre_run_lpc",
+        surface_source="right_reference_pipette",
+    )
     lower, upper = _liquid_probe_search_bounds()
     right_cfg = replace(
         cfg, mount=REFERENCE_MOUNT, pipette_channels=1, pipette_volume=1000

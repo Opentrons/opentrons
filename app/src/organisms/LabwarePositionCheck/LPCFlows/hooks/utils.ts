@@ -16,10 +16,13 @@ export function getActivePipetteId(pipettes: LoadedPipette[]): string | null {
     return null
   } else {
     return pipettes.reduce((acc, pip) => {
-      return (getPipetteNameSpecs(acc.pipetteName)?.channels ?? 0) >
-        (getPipetteNameSpecs(pip.pipetteName)?.channels ?? 0)
-        ? pip
-        : acc
+      const accChannels = getPipetteNameSpecs(acc.pipetteName)?.channels ?? 0
+      const pipChannels = getPipetteNameSpecs(pip.pipetteName)?.channels ?? 0
+      const pipIsPreferredTie =
+        pipChannels === accChannels &&
+        pip.mount === 'left' &&
+        acc.mount !== 'left'
+      return pipChannels > accChannels || pipIsPreferredTie ? pip : acc
     }, pipettes[0]).id
   }
 }
