@@ -34,6 +34,7 @@ export const DEFINED_ERROR_TYPES = {
   STACKER_SHUTTLE_OCCUPIED: 'flexStackerShuttleOccupied',
   VACUUM_CARBOY_FULL: 'vacuumCarboyFull',
   VACUUM_PRESSURE_NOT_REACHED: 'vacuumPressureNotReached',
+  VACUUM_MODULE_UNDER_VACUUM: 'vacuumModuleUnderVacuum',
 } as const
 
 // Client-defined error-handling flows.
@@ -56,6 +57,7 @@ export const ERROR_KINDS = {
   STACKER_HOPPER_OR_SHUTTLE_EMPTY: 'STACKER_HOPPER_OR_SHUTTLE_EMPTY',
   VACUUM_CARBOY_FULL: 'VACUUM_CARBOY_FULL',
   VACUUM_PRESSURE_NOT_REACHED: 'VACUUM_PRESSURE_NOT_REACHED',
+  VACUUM_MODULE_UNDER_VACUUM: 'VACUUM_MODULE_UNDER_VACUUM',
 } as const
 
 export const STACKER_ERROR_KINDS: ErrorKind[] = [
@@ -70,6 +72,7 @@ export const STACKER_ERROR_KINDS: ErrorKind[] = [
 export const VACUUM_ERROR_KINDS: ErrorKind[] = [
   ERROR_KINDS.VACUUM_CARBOY_FULL,
   ERROR_KINDS.VACUUM_PRESSURE_NOT_REACHED,
+  ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM,
 ] as const
 
 // TODO(jh, 06-14-24): Consolidate motion routes to a single route with several steps.
@@ -408,6 +411,13 @@ export const RECOVERY_MAP = {
       RETRY: 'retry',
     },
   },
+  VACUUM_MODULE_UNDER_VACUUM_RETRY: {
+    ROUTE: 'vacuum-module-under-vacuum-retry',
+    STEPS: {
+      VENT_AND_WAIT: 'vent-and-wait',
+      RETRY: 'retry',
+    },
+  },
 } as const
 
 const {
@@ -453,6 +463,7 @@ const {
   VACUUM_CARBOY_FULL_RETRY,
   VACUUM_CARBOY_FULL_SKIP,
   VACUUM_PRESSURE_NOT_REACHED_RETRY,
+  VACUUM_MODULE_UNDER_VACUUM_RETRY,
 } = RECOVERY_MAP
 
 // The deterministic ordering of steps for a given route.
@@ -645,6 +656,10 @@ export const STEP_ORDER: StepOrder = {
     VACUUM_PRESSURE_NOT_REACHED_RETRY.STEPS.CHECK_COLLAR,
     VACUUM_PRESSURE_NOT_REACHED_RETRY.STEPS.CHECK_TUBE_CONNECTIONS,
     VACUUM_PRESSURE_NOT_REACHED_RETRY.STEPS.RETRY,
+  ],
+  [VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE]: [
+    VACUUM_MODULE_UNDER_VACUUM_RETRY.STEPS.VENT_AND_WAIT,
+    VACUUM_MODULE_UNDER_VACUUM_RETRY.STEPS.RETRY,
   ],
 }
 
@@ -1047,6 +1062,12 @@ export const RECOVERY_MAP_METADATA: RecoveryRouteStepMetadata = {
       allowDoorOpen: true,
     },
     [VACUUM_PRESSURE_NOT_REACHED_RETRY.STEPS.RETRY]: { allowDoorOpen: false },
+  },
+  [VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE]: {
+    [VACUUM_MODULE_UNDER_VACUUM_RETRY.STEPS.VENT_AND_WAIT]: {
+      allowDoorOpen: false,
+    },
+    [VACUUM_MODULE_UNDER_VACUUM_RETRY.STEPS.RETRY]: { allowDoorOpen: false },
   },
 } as const
 

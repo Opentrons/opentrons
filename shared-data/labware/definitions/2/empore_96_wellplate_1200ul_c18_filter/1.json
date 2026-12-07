@@ -30,7 +30,7 @@
     "zDimension": 38
   },
   "gripForce": 15,
-  "gripHeightFromLabwareBottom": 35.5,
+  "gripHeightFromLabwareBottom": 33.5,
   "wells": {
     "A1": {
       "depth": 30.81,
@@ -1028,16 +1028,6 @@
       "x": 0,
       "y": 0,
       "z": 24.81
-    },
-    "opentrons_vacuum_manifold_spacer_short": {
-      "x": 0,
-      "y": 0,
-      "z": 28.31
-    },
-    "opentrons_vacuum_manifold_spacer_tall": {
-      "x": 0,
-      "y": 0,
-      "z": 28.31
     },
     "default": {
       "x": 0,

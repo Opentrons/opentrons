@@ -34,5 +34,6 @@ export * from './safePipetteMovements'
 export * from './thermocyclerProfileConversions'
 export * from './traversals'
 export * from './getCommandCreatorFromStepArgs'
+export * from './getVacuumModuleDataFromState'
 
 export const uuid: () => string = uuidv4

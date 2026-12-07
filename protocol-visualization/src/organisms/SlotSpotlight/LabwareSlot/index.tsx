@@ -3,13 +3,21 @@ import { useTranslation } from 'react-i18next'
 
 import {
   COLORS,
+  Divider,
   LabwareRender,
+  MODULE_ICON_NAME_BY_TYPE,
   RobotCoordsForeignObject,
   RobotInfoLabel,
   RobotWorkSpace,
   StyledText,
+  Tag,
 } from '@opentrons/components'
-import { getLabwareViewBox } from '@opentrons/shared-data'
+import {
+  getLabwareViewBox,
+  getModuleDisplayName,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
 import {
   getSlotInLocationStack,
   HOPPER_STACKER_LOCATION,
@@ -22,14 +30,11 @@ import styles from './labwareslot.module.css'
 
 import type { ReactNode } from 'react'
 import type { WellGroup } from '@opentrons/components'
-import type {
-  Liquid,
-  LoadLidStackRunTimeCommand,
-  RunTimeCommand,
-} from '@opentrons/shared-data'
+import type { Liquid, RunTimeCommand } from '@opentrons/shared-data'
 import type {
   FlexStackerModuleState,
   LabwareEntities,
+  ModuleEntities,
   RobotState,
 } from '@opentrons/step-generation'
 
@@ -39,18 +44,35 @@ interface LabwareSlotContainerProps {
   commands: RunTimeCommand[]
   liquids: Liquid[]
   robotState: RobotState
+  moduleEntities: ModuleEntities
 }
 export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
-  const { topLabwareOnSlotId, labwareEntities, commands, liquids, robotState } =
-    props
+  const {
+    topLabwareOnSlotId,
+    labwareEntities,
+    commands,
+    liquids,
+    robotState,
+    moduleEntities,
+  } = props
   const { labware, pipettes, liquidState, modules } = robotState
+  const { stack } = labware[topLabwareOnSlotId]
+  const stackModuleIds = stack.filter(
+    item => item !== topLabwareOnSlotId && moduleEntities[item] != null
+  )
+  // labware loaded on the vacuum dock has no module id in its stack
+  // FIXME: remove this special case once getResultingTimelineFrameFromRunCommands
+  // (step-generation) builds the same dock stack as moveLabware:
+  // [..., VACUUM_DOCK_LOCATION, vacuumModuleId, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA]
+  const moduleStackItems =
+    stackModuleIds.length === 0 &&
+    stack.includes(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      ? Object.keys(moduleEntities).filter(
+          id => moduleEntities[id].type === VACUUM_MODULE_TYPE
+        )
+      : stackModuleIds
   const { t } = useTranslation('protocol_visualization')
   const [hoveredWellName, setHoveredWellName] = useState<string | null>(null)
-  const lidStackCommand = commands.find(
-    (command): command is LoadLidStackRunTimeCommand =>
-      command.commandType === 'loadLidStack' &&
-      command.result?.labwareIds?.includes(topLabwareOnSlotId) === true
-  )
   const pipetteTemporalProperties = Object.entries(pipettes).find(
     ([_, pipette]) => pipette.entityId === topLabwareOnSlotId
   )
@@ -139,18 +161,28 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
     {}
   )
   const topLabwareURI = labwareEntities[topLabwareOnSlotId].labwareDefURI
-  const stackQuantity = labware[topLabwareOnSlotId].stack.filter(
-    id =>
-      labware[id] != null && labwareEntities[id].labwareDefURI === topLabwareURI
+  // the robot state stack can list a parent labware more than once; dedupe
+  // so each labware is counted and rendered once
+  // FIXME: remove this dedupe once getResultingTimelineFrameFromRunCommands
+  // stops pushing the parent labwareId before spreading its stack,
+  // which already starts with that id
+  const uniqueStack = [...new Set(labware[topLabwareOnSlotId].stack)]
+  const sameLabwareCount = uniqueStack.filter(
+    id => labwareEntities[id]?.labwareDefURI === topLabwareURI
   ).length
-  let quantity = lidStackCommand?.params?.quantity ?? 1
-  if (hopperGroups != null) {
-    quantity = hopperGroups.length
-  } else if (stackQuantity > 0) {
-    quantity = stackQuantity
-  }
+  const quantity = hopperGroups != null ? hopperGroups.length : sameLabwareCount
 
-  const showStackedBadge = quantity > 1
+  const belowTopLabwareIds = uniqueStack.filter(
+    id =>
+      id !== topLabwareOnSlotId &&
+      id !== adjustedTopLabwareId &&
+      labwareEntities[id] != null &&
+      labwareEntities[id].labwareDefURI !== topLabwareURI
+  )
+  const hasStackedLabware = stack.some(
+    item => item !== topLabwareOnSlotId && labware[item] != null
+  )
+  const showStackedBadge = hasStackedLabware || quantity > 1
   // Match the pre-change visual size and the ANSI-plate corner inset from
   // x=235/y=155 (scale 0.5 → ~10mm from right, ~8mm from back). Anchor to
   // each labware's viewBox so shorter lids keep that same relative corner.
@@ -171,15 +203,42 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
 
   return (
     <div className={styles.container}>
-      <div className={styles.labware_summary}>
-        {labwareNickname != null && (
-          <StyledText desktopStyle="bodyDefaultSemiBold">
-            {labwareNickname}
-          </StyledText>
-        )}
-        <StyledText desktopStyle="bodyDefaultRegular" color={COLORS.grey60}>
-          {labwareDisplayName}
-        </StyledText>
+      <div className={styles.header_stack}>
+        <div className={styles.header_container}>
+          <div className={styles.labware_summary}>
+            {moduleStackItems.map(item => (
+              <div key={item} className={styles.module_summary}>
+                <RobotInfoLabel
+                  iconName={MODULE_ICON_NAME_BY_TYPE[moduleEntities[item].type]}
+                />
+                <StyledText desktopStyle="bodyDefaultSemiBold">
+                  {getModuleDisplayName(moduleEntities[item].model)}
+                </StyledText>
+              </div>
+            ))}
+            {labwareNickname != null && (
+              <StyledText desktopStyle="bodyDefaultSemiBold">
+                {labwareNickname}
+              </StyledText>
+            )}
+            <StyledText desktopStyle="bodyDefaultRegular" color={COLORS.grey60}>
+              {labwareDisplayName}
+            </StyledText>
+          </div>
+          {showStackedBadge ? (
+            <div className={styles.tag_container}>
+              <Tag text={t('quantity', { quantity })} type="default" />
+            </div>
+          ) : null}
+        </div>
+        {belowTopLabwareIds.map(labwareId => (
+          <div key={labwareId} className={styles.stacked_labware_item}>
+            <Divider className={styles.full_width_divider} />
+            <StyledText desktopStyle="bodyDefaultSemiBold">
+              {labwareEntities[labwareId].def.metadata.displayName}
+            </StyledText>
+          </div>
+        ))}
       </div>
       <div className={styles.body_container}>
         <WellTooltip

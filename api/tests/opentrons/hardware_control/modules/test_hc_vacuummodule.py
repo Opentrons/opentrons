@@ -998,7 +998,7 @@ async def test_read_reconfigures_waste_detection_when_host_flag_changes(
     decoy: Decoy,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Poller read should push waste detection when the host flag disagrees with cache."""
+    """Poller read should push host tunings when the flag disagrees with the cache."""
     monkeypatch.setattr(ff, "vacuum_module_waste_detection_disabled", lambda: True)
     reader = VacuumModuleReader(driver=mock_driver)
     reader.initialized = True
@@ -1008,7 +1008,18 @@ async def test_read_reconfigures_waste_detection_when_host_flag_changes(
 
     await reader.read()
 
-    decoy.verify(await mock_driver.set_waste_configs(False))
+    waste = DEFAULT_WASTE_CONFIG
+    decoy.verify(
+        await mock_driver.set_waste_configs(
+            enable_waste_full_detection=False,
+            p_filter_alpha=waste.p_filter_alpha,
+            g_sealed_max=waste.g_sealed_max,
+            flowing_dp_mbar=waste.flowing_dp_mbar,
+            stable_hold_ms=waste.stable_hold_ms,
+            stable_hold_deep_ms=waste.stable_hold_deep_ms,
+            min_waste_depth_mbar=waste.min_waste_depth_mbar,
+        )
+    )
     assert reader._waste_config.waste_detection_enabled is False
     assert DEFAULT_WASTE_CONFIG.waste_detection_enabled is True
 

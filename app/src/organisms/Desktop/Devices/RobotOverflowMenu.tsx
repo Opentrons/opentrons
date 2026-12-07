@@ -220,19 +220,17 @@ export function RobotOverflowMenu(props: RobotOverflowMenuProps): ReactNode {
             }}
           />
         ) : null}
-        {createPortal(
-          <>
-            {showOverflowMenu && menuOverlay}
-            {showConnectionTroubleshootingModal ? (
+        {menuOverlay}
+        {showConnectionTroubleshootingModal
+          ? createPortal(
               <ConnectionTroubleshootingModal
                 onClose={() => {
                   setShowConnectionTroubleshootingModal(false)
                 }}
-              />
-            ) : null}
-          </>,
-          getTopPortalEl()
-        )}
+              />,
+              getTopPortalEl()
+            )
+          : null}
       </Flex>
     </>
   )

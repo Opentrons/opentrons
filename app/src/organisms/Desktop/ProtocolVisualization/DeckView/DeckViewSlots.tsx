@@ -1,11 +1,14 @@
 import { COLORS } from '@opentrons/components'
 import {
+  FLEX_STAGING_AREA_SLOT_ADDRESSABLE_AREAS,
   getPositionFromSlotId,
+  getSlotDisplayNameFromAAWithFakes,
   isAddressableAreaStandardSlot,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
 
 import { getSlotIsEmpty } from '../utils/getSlotIsEmpty'
-import { getStagingAreaAddressableAreas } from '../utils/getStagingAreaAddressableAreas'
 import { DeckViewOverlay } from './DeckViewOverlay'
 
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
@@ -42,19 +45,30 @@ export function DeckViewSlots(props: DeckViewSlotsProps): ReactNode {
     stagingAreaCutoutIds,
     slotIdsBlockedBySpanning,
   } = props
+  const { moduleEntities } = invariantContext
+  const hasVacuumModule = Object.values(moduleEntities).some(
+    entity => entity.type === VACUUM_MODULE_TYPE
+  )
   return (
     <>
       {deckDef.locations.addressableAreas.reduce<JSX.Element[]>(
         (acc, addressableArea) => {
-          const stagingAreaAddressableAreas =
-            getStagingAreaAddressableAreas(stagingAreaCutoutIds)
           const addressableAreas =
             isAddressableAreaStandardSlot(addressableArea.id, deckDef) ||
-            stagingAreaAddressableAreas.includes(addressableArea.id)
+            FLEX_STAGING_AREA_SLOT_ADDRESSABLE_AREAS.includes(
+              addressableArea.id
+            )
           const slotPosition = getPositionFromSlotId(
             addressableArea.id,
             deckDef
           )
+          const slotId =
+            addressableArea.id ===
+              getSlotDisplayNameFromAAWithFakes(
+                VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+              ) && hasVacuumModule
+              ? VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+              : addressableArea.id
           if (
             addressableArea.id === 'fixedTrash' ||
             (addressableAreas &&
@@ -65,7 +79,7 @@ export function DeckViewSlots(props: DeckViewSlotsProps): ReactNode {
               ...acc,
               <DeckViewOverlay
                 key={`${addressableArea.id}_hoveredSlot_labware`}
-                slotId={addressableArea.id}
+                slotId={slotId}
                 slotPosition={slotPosition}
                 slotFillColor={COLORS.purple50}
                 robotType={robotType}
@@ -75,6 +89,7 @@ export function DeckViewSlots(props: DeckViewSlotsProps): ReactNode {
                 setHoveredSlot={setHoveredSlot}
                 hover={hoveredSlot}
                 selectedSlot={selectedSlot}
+                stagingAreaCutoutIds={stagingAreaCutoutIds}
               />,
             ]
           }

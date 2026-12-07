@@ -3,6 +3,8 @@ import {
   getLabwareDefURI,
   getModuleType,
   getPipetteSpecsV2,
+  GRIPPER_WASTE_CHUTE_ADDRESSABLE_AREA,
+  WASTE_CHUTE_ADDRESSABLE_AREAS,
 } from '@opentrons/shared-data'
 
 import { uuid } from '.'
@@ -10,7 +12,10 @@ import { GRIPPER_LOCATION } from '../constants'
 import { createStagingAreaForInvariantContext } from './misc'
 
 import type {
+  AddressableAreaName,
   CompletedProtocolAnalysis,
+  LabwareLocation,
+  MoveLabwareRunTimeCommand,
   PickUpTipRunTimeCommand,
   ProtocolAnalysisOutput,
   RunTimeCommand,
@@ -206,9 +211,15 @@ export function constructInvariantContextFromAnalysis(
         }
       } else if (
         command.commandType === 'moveToAddressableArea' ||
-        command.commandType === 'moveToAddressableAreaForDropTip'
+        command.commandType === 'moveToAddressableAreaForDropTip' ||
+        isMoveLabwareToWasteChute(command)
       ) {
-        const addressableAreaName = command.params.addressableAreaName
+        const addressableAreaName =
+          command.commandType === 'moveLabware'
+            ? (wasteChuteAddressableAreaFromLocation(
+                command.params.newLocation
+              ) ?? GRIPPER_WASTE_CHUTE_ADDRESSABLE_AREA)
+            : command.params.addressableAreaName
         const id = `${uuid()}:${addressableAreaName}`
         let location: string = GRIPPER_LOCATION
         if (addressableAreaName === 'fixedTrash') {
@@ -281,4 +292,29 @@ export function constructInvariantContextFromAnalysis(
       isSupportingLiquidsPython || isSupportingLiquidsPD ? liquidEntities : {},
     ...otherEntities,
   }
+}
+
+function wasteChuteAddressableAreaFromLocation(
+  location: LabwareLocation
+): AddressableAreaName | null {
+  if (location === 'wasteChuteLocation') {
+    return GRIPPER_WASTE_CHUTE_ADDRESSABLE_AREA
+  }
+  if (
+    typeof location === 'object' &&
+    'addressableAreaName' in location &&
+    WASTE_CHUTE_ADDRESSABLE_AREAS.includes(location.addressableAreaName)
+  ) {
+    return location.addressableAreaName
+  }
+  return null
+}
+
+function isMoveLabwareToWasteChute(
+  command: RunTimeCommand
+): command is MoveLabwareRunTimeCommand {
+  return (
+    command.commandType === 'moveLabware' &&
+    wasteChuteAddressableAreaFromLocation(command.params.newLocation) != null
+  )
 }
