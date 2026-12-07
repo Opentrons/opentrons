@@ -148,12 +148,11 @@ export function getStackedItemsOnStartingDeck(
             lidCommand =>
               lidCommand.params.location.labwareId === command.result?.labwareId
           )
-          offDeckItem.lidDisplayName =
-            lidCommand?.result != null
-              ? lidCommand.result.definition.metadata.displayName
-              : undefined
-          offDeckItem.lidId =
-            lidCommand?.result != null ? lidCommand.result.labwareId : undefined
+          if (lidCommand?.result != null) {
+            offDeckItem.lidDisplayName =
+              lidCommand.result.definition.metadata.displayName
+            offDeckItem.lidId = lidCommand.result.labwareId
+          }
           return {
             ...acc,
             offDeck: [[...existingItems, offDeckItem]],
@@ -207,12 +206,11 @@ export function getStackedItemsOnStartingDeck(
           lidCommand =>
             lidCommand.params.location.labwareId === command.result?.labwareId
         )
-        topLabware.lidDisplayName =
-          lidCommand?.result != null
-            ? lidCommand.result.definition.metadata.displayName
-            : undefined
-        topLabware.lidId =
-          lidCommand?.result != null ? lidCommand.result.labwareId : undefined
+        if (lidCommand?.result != null) {
+          topLabware.lidDisplayName =
+            lidCommand.result.definition.metadata.displayName
+          topLabware.lidId = lidCommand.result.labwareId
+        }
 
         stackFromCommand = locationSequence.reduce<StackItem[]>(
           (sequenceAcc, sequenceItem) => {
@@ -347,6 +345,9 @@ export function getStackedItemsOnStartingDeck(
   // for each location, we want to show only the stack present at setup
   // for all other stacks at those locations, we add their labware to the off deck list
   const labwareAndLidOnDeck: StackedItemsOnDeck = {}
+  if (rawStacks.offDeck != null) {
+    labwareAndLidOnDeck.offDeck = rawStacks.offDeck
+  }
   for (const [location, stacks] of Object.entries(rawStacks)) {
     if (location !== 'offDeck' && stacks.length > 0) {
       const setupStack = stacks[stacks.length - 1]
