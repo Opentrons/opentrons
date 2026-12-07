@@ -13,10 +13,10 @@ import asyncio
 import re
 import time
 from typing import List, Dict, Union
-import sys
 
 from hardware_testing.opentrons_api import helpers_ot3
 from hardware_testing import data
+from hardware_testing.data.gantry_result import GantryRun, progress_label, robot_name, run_cli
 
 
 from opentrons.config.types import GantryLoad
@@ -56,10 +56,10 @@ MAX_DISCONTINUITY: List[float] = []
 DIRECTION_CHANGE_DISCONTINUITY: List[float] = []
 
 def _progress_label(value: str) -> str:
-    """Accept a filename progress label such as 1_4."""
-    if not re.fullmatch(r"[0-9]+_[0-9]+", value):
-        raise argparse.ArgumentTypeError("Progress must use the format 1_4")
-    return value
+    try:
+        return progress_label(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def convert(seconds):
@@ -72,18 +72,9 @@ def convert(seconds):
     return "%02d:%02d:%02d:%02d:%02d" % (weeks, days, hours, minutes, seconds)
 
 def get_robot_name() -> str:
-    """Read PRETTY_HOSTNAME from /etc/machine-info on the robot.
+    """Read the robot display name without retaining machine-info quoting."""
+    return robot_name()
 
-    Example file contents:
-        DEPLOYMENT=development, PRETTY_HOSTNAME=TESTROBOT
-    """
-    robot_info_file = "/etc/machine-info"
-    with open(robot_info_file, 'r') as file:
-        robot_name = file.read()
-    for d in robot_name.split():
-        if d.startswith('PRETTY_HOSTNAME'):
-            robot_name = d.split('=')[1]
-    return robot_name
 
 def record_test_details(
     test_name: str,
@@ -325,31 +316,40 @@ async def _bowtie_move(api) -> tuple:
     )
 
 
-async def _main(
-    is_simulating: bool, cycles: int, mount: OT3Mount, progress: str
-) -> None:
-    """Set up HW API, log config, then run `cycles` bowtie loops writing CSV each cycle."""
-    api = await helpers_ot3.build_async_ot3_hardware_api(
-        is_simulating=is_simulating, stall_detection_enable=True
-    )
-    await api.cache_instruments()
-    await api.home()
-    load = api.gantry_load
+async def _main(is_simulating: bool, cycles: int, mount: OT3Mount, progress: str,
+                expected_name: str | None = None, auto_upload: bool = True) -> None:
+    if mount != OT3Mount.LEFT:
+        raise ValueError('Gantry PMI measurements require --mount left')
+    root = data.get_testing_data_directory() / 'gantry-z-lifetime-test'
+    with GantryRun(root, get_robot_name(), 'low_throughput', cycles, progress,
+                   is_simulating, expected_name, auto_upload) as run:
+        api = None
+        try:
+            api = await helpers_ot3.build_async_ot3_hardware_api(
+                is_simulating=is_simulating, stall_detection_enable=True)
+            await _run(api, run, cycles, mount)
+        finally:
+            if api is not None:
+                await asyncio.wait_for(api.clean_up(), timeout=30)
+        run.finish()
 
-    robot_name = get_robot_name()
-    test_name = "gantry-z-lifetime-test"
+
+async def _run(api, run: GantryRun, cycles: int, mount: OT3Mount) -> None:
+    await api.cache_instruments()
+    load = api.gantry_load
+    robot_name = run.device
+    progress = run.record['progress']
+    test_name = 'gantry-z-lifetime-test'
     test_config = load.value
     test_tag = load.value
-    print(f"\ntest_config: {load.value}\n")
-
-    rm = api.get_attached_instrument(OT3Mount.RIGHT).get("name")
-    lm = api.get_attached_instrument(OT3Mount.LEFT).get("name")
-    gripper = api.get_attached_instrument(OT3Mount.GRIPPER).get("name")
-
-    # Low-throughput bowtie uses both Z axes; refuse to run with a missing pipette
-    if load == GantryLoad.LOW_THROUGHPUT and (rm is None or lm is None):
-        sys.exit("Low throughput test requires two pipettes. Exiting test script...\n")
-
+    print(f"\ntest_config: {load.value}\n", flush=True)
+    rm = api.get_attached_instrument(OT3Mount.RIGHT).get('name')
+    lm = api.get_attached_instrument(OT3Mount.LEFT).get('name')
+    if load != GantryLoad.LOW_THROUGHPUT or rm is None or lm is None:
+        raise ValueError('Low throughput test requires two pipettes and LOW_THROUGHPUT load')
+    await api.home()
+    for setting in (MAX_SPEED, ACCEL, HOLD_CURRENT, RUN_CURRENT, MAX_DISCONTINUITY, DIRECTION_CHANGE_DISCONTINUITY):
+        setting.clear()
     # Snapshot motion settings for the CSV preamble (one value per axis in AXES)
     for AXIS in AXES:
         MAX_SPEED.append(
@@ -385,13 +385,14 @@ async def _main(
             )
         )
     print(f"MAX_SPEED: {MAX_SPEED}\nACCEL: {ACCEL}\nHOLD_CURRENT: {HOLD_CURRENT}\nRUN_CURRENT: {RUN_CURRENT}\nMAX_DISCONTINUITY: {MAX_DISCONTINUITY}\nDIRECTION_CHANGE_DISCONTINUITY: {DIRECTION_CHANGE_DISCONTINUITY}\n")
-    run_id = data.create_run_id()
+    run_id = run.run_id
     robot_label = re.sub(r"[^\w-]+", "-", robot_name).strip("-_") or "UNKNOWN"
     file_name = data.create_file_name(
         test_name=test_name,
         run_id=run_id,
         tag=f"{test_tag}_robot-{robot_label}_progress-{progress}",
     )
+    run.set_file(run.root / run_id / file_name)
     record_test_details(
         test_name=test_name,
         run_id=run_id,
@@ -466,6 +467,7 @@ async def _main(
             file_name=file_name,
             data=cycle_data_str,
         )
+        run.cycle_written(cycle + 1)
     await api.home()
 
 
@@ -485,7 +487,9 @@ if __name__ == "__main__":
         "--mount", type=str, choices=list(mount_options.keys()), default="left"
     )
     parser.add_argument("--cycles", type=int, default=25000)
+    parser.add_argument("--no-auto-upload", action="store_true", help="Exclude this run from automatic upload")
+    parser.add_argument("--expected-name", help="Require this PRETTY_HOSTNAME before starting")
     args = parser.parse_args()
     mount = mount_options[args.mount]
 
-    asyncio.run(_main(args.simulate, args.cycles, mount, args.progress))
+    run_cli(_main(args.simulate, args.cycles, mount, args.progress, args.expected_name, not args.no_auto_upload))
