@@ -108,6 +108,15 @@ export function getStackedItemsOnStartingDeck(
       locationIsOnLabware(command.params.location)
   )
 
+  // TODO (jj, 2026-12-07): This function fails if you use load_labware weirdly.
+  // In expected cases where labware is all loaded during setup, this works fine,
+  // but in protocols where labware is loaded mid-protocol, this can have weird results.
+  // See RQA-6398 for an example of this.
+  // A better implementation would walk through locations, track one stack for each location
+  // and freeze it when it hits a move to that location.
+  // Since I'm currently just fixing a display bug, and this is an edge case,
+  // I'm going to leave it as is for now.
+
   // Accumulate every stack with a unique key. Diverging stacks at the
   // same location each get their own entry, and we merge if necessary.
   const rawStacks = commands
@@ -335,7 +344,30 @@ export function getStackedItemsOnStartingDeck(
       }
     }, {})
 
-  const labwareAndLidOnDeck = rawStacks
+  // for each location, we want to show only the stack present at setup
+  // for all other stacks at those locations, we add their labware to the off deck list
+  const labwareAndLidOnDeck: StackedItemsOnDeck = {
+    offDeck: rawStacks.offDeck ?? [],
+  }
+  for (const [location, stacks] of Object.entries(rawStacks)) {
+    if (location !== 'offDeck' && stacks.length > 0) {
+      const setupStack = stacks[stacks.length - 1]
+      const setupIds = new Set(setupStack.map(getStackItemId))
+      const midProtocolLabware = stacks
+        .slice(0, -1)
+        .flatMap(stack =>
+          stack.filter(
+            (item): item is LabwareInStack =>
+              'labwareId' in item && !setupIds.has(item.labwareId)
+          )
+        )
+      labwareAndLidOnDeck[location] = [setupStack]
+      if (midProtocolLabware.length > 0) {
+        const offDeckItems = labwareAndLidOnDeck.offDeck?.[0] ?? []
+        labwareAndLidOnDeck.offDeck = [[...offDeckItems, ...midProtocolLabware]]
+      }
+    }
+  }
 
   // add stacker labware after as we don't want the order of these commands reversed
   const allLabwareOnDeck = commands

@@ -649,4 +649,148 @@ describe('getStackedItemsOnStartingDeck', () => {
     expect(Object.keys(result)).toContain('A1')
     expect(Object.keys(result)).toContain('B1')
   })
+
+  it('keeps the earliest stack on a slot and moves later labware off deck', () => {
+    const deepwellId = 'deepwell-1'
+    const firstPlateId = 'plate-1'
+    const secondPlateId = 'plate-2'
+    const thirdPlateId = 'plate-3'
+    const parentSequence = [
+      { kind: 'onLabware' as const, labwareId: deepwellId },
+      { kind: 'onLabware' as const, labwareId: ADAPTER_ID },
+      { kind: 'onModule' as const, moduleId: MODULE_ID },
+      { kind: 'onCutoutFixture' as const, cutoutId: CUTOUT_ID as any },
+    ]
+    const loadPlate = (
+      labwareId: string,
+      displayName: string
+    ): LoadLabwareRunTimeCommand =>
+      ({
+        id: `load-${labwareId}`,
+        commandType: 'loadLabware',
+        params: {
+          location: { labwareId: deepwellId },
+          loadName: 'mock_labware',
+          namespace: 'mock',
+          version: 1,
+          displayName,
+        },
+        result: {
+          labwareId,
+          definition: MOCK_LABWARE_DEF,
+          locationSequence: parentSequence,
+        },
+      }) as LoadLabwareRunTimeCommand
+
+    const loadedLabware: LoadedLabware[] = [
+      {
+        id: ADAPTER_ID,
+        definitionUri: 'mock:adapter/1',
+        displayName: 'Mock Adapter',
+        location: { moduleId: MODULE_ID },
+      } as any,
+      {
+        id: deepwellId,
+        definitionUri: 'mock:labware/1',
+        displayName: 'HS Nest 2mL Deepwell',
+        location: { labwareId: ADAPTER_ID },
+      } as any,
+    ]
+    const loadedModules: LoadedModule[] = [
+      {
+        id: MODULE_ID,
+        model: 'heaterShakerModuleV1' as ModuleModel,
+        serialNumber: 'mock-serial',
+        location: { slotName: SLOT_NAME },
+      },
+    ]
+    const commands: RunTimeCommand[] = [
+      {
+        id: 'load-adapter',
+        commandType: 'loadLabware',
+        params: {
+          location: { moduleId: MODULE_ID },
+          loadName: 'mock_adapter',
+          namespace: 'mock',
+          version: 1,
+        },
+        result: {
+          labwareId: ADAPTER_ID,
+          definition: MOCK_ADAPTER_DEF,
+          locationSequence: [
+            { kind: 'onModule', moduleId: MODULE_ID },
+            { kind: 'onCutoutFixture', cutoutId: CUTOUT_ID as any },
+          ],
+        },
+      } as LoadLabwareRunTimeCommand,
+      {
+        id: 'load-deepwell',
+        commandType: 'loadLabware',
+        params: {
+          location: { labwareId: ADAPTER_ID },
+          loadName: 'mock_labware',
+          namespace: 'mock',
+          version: 1,
+          displayName: 'HS Nest 2mL Deepwell',
+        },
+        result: {
+          labwareId: deepwellId,
+          definition: MOCK_LABWARE_DEF,
+          locationSequence: [
+            { kind: 'onLabware', labwareId: ADAPTER_ID },
+            { kind: 'onModule', moduleId: MODULE_ID },
+            { kind: 'onCutoutFixture', cutoutId: CUTOUT_ID as any },
+          ],
+        },
+      } as LoadLabwareRunTimeCommand,
+      loadPlate(firstPlateId, '3A Filter Plate'),
+      loadPlate(secondPlateId, 'PRCYTA-40K Assay Plate'),
+      loadPlate(thirdPlateId, 'HCYTB-60K Assay Plate'),
+    ]
+
+    const result = getStackedItemsOnStartingDeck(
+      commands,
+      loadedLabware,
+      loadedModules
+    )
+
+    expect(result[SLOT_NAME]).toEqual([
+      [
+        {
+          labwareId: firstPlateId,
+          definitionUri: 'mock:labware/1',
+          displayName: '3A Filter Plate',
+        },
+        {
+          labwareId: deepwellId,
+          definitionUri: 'mock:labware/1',
+          displayName: 'HS Nest 2mL Deepwell',
+        },
+        {
+          labwareId: ADAPTER_ID,
+          definitionUri: 'mock:adapter/1',
+          displayName: 'Mock Adapter',
+        },
+        {
+          moduleId: MODULE_ID,
+          moduleModel: 'heaterShakerModuleV1',
+          moduleSlotName: SLOT_NAME,
+        },
+      ],
+    ])
+    expect(result.offDeck).toEqual([
+      [
+        {
+          labwareId: thirdPlateId,
+          definitionUri: 'mock:labware/1',
+          displayName: 'HCYTB-60K Assay Plate',
+        },
+        {
+          labwareId: secondPlateId,
+          definitionUri: 'mock:labware/1',
+          displayName: 'PRCYTA-40K Assay Plate',
+        },
+      ],
+    ])
+  })
 })
