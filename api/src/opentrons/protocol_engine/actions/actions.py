@@ -261,6 +261,27 @@ class FinishTaskAction:
 
 
 @dataclasses.dataclass(frozen=True)
+class ApplyTaskStateUpdateAction:
+    """Apply engine state produced while a background task is running.
+
+    A ``start_*`` command returns before its task finishes, so the state update
+    on ``SucceedCommandAction`` is the state at task start. The task dispatches
+    this action when it later reaches a state the rest of the engine must see.
+
+    Dispatch is synchronous. The stores apply ``state_update`` before
+    ``ActionDispatcher.dispatch`` returns. The task shares the command loop, so
+    this can run while another command is waiting inside ``execute``. That
+    command sees the new state on its next read. An action dispatched from the
+    HTTP API lands the same way.
+
+    This is not ordered with ``FinishTaskAction``. That action is posted from
+    the task's done callback and can run after the next command has started.
+    """
+
+    state_update: StateUpdate
+
+
+@dataclasses.dataclass(frozen=True)
 class AddLabwareOffsetAction:
     """Add a labware offset, to apply to subsequent `LoadLabwareCommand`s."""
 
@@ -396,4 +417,5 @@ Action = Union[
     CreateUserCommandAnnotation,
     StartTaskAction,
     FinishTaskAction,
+    ApplyTaskStateUpdateAction,
 ]
