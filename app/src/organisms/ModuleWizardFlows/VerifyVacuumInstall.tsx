@@ -30,10 +30,7 @@ import {
   SimpleWizardInProgressBody,
 } from '/app/molecules/SimpleWizardBody'
 
-import {
-  VERIFY_VACUUM_GAUGE_PRESSURE_MBAR,
-  VERIFY_VACUUM_PRESSURE_TOL_MBAR,
-} from './constants'
+import { VERIFY_VACUUM_GAUGE_PRESSURE_MBAR } from './constants'
 import {
   getVacuumCleanupCommands,
   getVerifyVacuumCommands,
@@ -74,17 +71,8 @@ export function VerifyVacuumInstall(
   } | null>(null)
   const verificationAttempt = useRef(0)
   const startedVerification = useRef(false)
-  const reachedVerifyTarget = useRef(false)
   const attachedModulesRef = useRef(attachedModules)
   attachedModulesRef.current = attachedModules
-  if (
-    screen === 'inProgress' &&
-    livePressureReachedVerifyTarget(
-      getVacuumLivePressures(attachedModules, attachedModule).current
-    )
-  ) {
-    reachedVerifyTarget.current = true
-  }
 
   const cutoutId = deckConfig.find(
     cc => cc.opentronsModuleSerialNumber === attachedModule.serialNumber
@@ -123,7 +111,6 @@ export function VerifyVacuumInstall(
 
     verificationAttempt.current += 1
     startedVerification.current = true
-    reachedVerifyTarget.current = false
     const taskId = `vacuum-setup-verify-${verificationAttempt.current}`
     const runCommands = chainRunCommands
 
@@ -139,14 +126,6 @@ export function VerifyVacuumInstall(
       .then(results => {
         if (!verificationCommandsSucceeded(results)) {
           throw new Error('Vacuum verification did not succeed')
-        }
-        const sawTarget = sawVerifyTargetPressure(
-          reachedVerifyTarget.current,
-          attachedModulesRef.current,
-          attachedModule
-        )
-        if (!sawTarget) {
-          throw new Error('Vacuum target pressure was not observed')
         }
         return stopVacuum()
       })
@@ -224,29 +203,6 @@ export function VerifyVacuumInstall(
         setScreen('checkCollar')
       }}
     />
-  )
-}
-
-function livePressureReachedVerifyTarget(
-  currentPressure: number | null
-): boolean {
-  return (
-    currentPressure != null &&
-    currentPressure <=
-      VERIFY_VACUUM_GAUGE_PRESSURE_MBAR + VERIFY_VACUUM_PRESSURE_TOL_MBAR
-  )
-}
-
-function sawVerifyTargetPressure(
-  reachedDuringAttempt: boolean,
-  modules: AttachedModule[],
-  attachedModule: AttachedModule
-): boolean {
-  if (reachedDuringAttempt) {
-    return true
-  }
-  return livePressureReachedVerifyTarget(
-    getVacuumLivePressures(modules, attachedModule).current
   )
 }
 

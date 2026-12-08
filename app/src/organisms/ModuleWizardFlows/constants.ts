@@ -28,8 +28,6 @@ export const VERIFY_VACUUM_GAUGE_PRESSURE_MBAR = -500
 export const VERIFY_VACUUM_TIMEOUT_S = 30
 export const VERIFY_VACUUM_DURATION_S = 35
 export const VERIFY_VACUUM_EQUALIZE_TIMEOUT_S = 5
-// Gauge readings at or below target + this window count as reaching it.
-export const VERIFY_VACUUM_PRESSURE_TOL_MBAR = 10
 
 export const ACTIONS = {
   RESTART_FLOW: 'RESTART_FLOW',
