@@ -751,6 +751,24 @@
             }
           }
         },
+        "flatSupport96WellThermalCouplingAsParent": {
+          "type": "object",
+          "required": ["floorZ", "a1CenterX", "a1CenterY"],
+          "properties": {
+            "floorZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's base plate to it's top.",
+              "type": "number"
+            },
+            "a1CenterX": {
+              "description": "The +x-coordinate in mm from the top left corner to where the A1 well of a 96 labware would rest.",
+              "type": "number"
+            },
+            "a1CenterY": {
+              "description": "The -y-coordinate in mm from the top left corner to where the A1 well of a 96 labware would rest.",
+              "type": "number"
+            }
+          }
+        },
         "screwAnchoredAsParent": {
           "description": "The labware provides a threaded hole into which a child deck item may be screwed securely.",
           "type": "object",

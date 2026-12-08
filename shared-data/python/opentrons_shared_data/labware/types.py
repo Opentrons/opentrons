@@ -200,6 +200,12 @@ class FlatSupportThermalCouplingAsChildFeature(TypedDict):
     wellExteriorBottomZ: float
 
 
+class FlatSupport96WellThermalCouplingAsParent(TypedDict):
+    floorZ: float
+    a1CenterX: float
+    a1CenterY: float
+
+
 class ScrewAnchoredAsParentFeature(TypedDict):
     screwCenter: Vector3D
 
@@ -227,6 +233,9 @@ class LocatingFeatures(TypedDict):
     ]
     flatSupportThermalCouplingAsChild: NotRequired[
         FlatSupportThermalCouplingAsChildFeature
+    ]
+    flatSupport96WellThermalCouplingAsParent: NotRequired[
+        FlatSupport96WellThermalCouplingAsParent
     ]
     screwAnchoredAsParent: NotRequired[ScrewAnchoredAsParentFeature]
     screwAnchoredAsChild: NotRequired[ScrewAnchoredAsChildFeature]
