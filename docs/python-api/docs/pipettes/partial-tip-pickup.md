@@ -404,9 +404,36 @@ You would get a similar error trying to aspirate from or dispense into a well pl
     
     Similarly, when using the frontmost row of nozzles for partial tip pickup and pipetting, organize your deck with the shortest labware towards the back of the deck, and the tallest labware towards the front of the deck.
 
-## Vacuum Module conflicts
+## Vacuum Module conflicts v1
 
-When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, it can block a multi-channel pipette configured for partial tip pickup from an adjacent slot. This raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
+<font color="red"><strong>Version 1: no images</strong></font>
+
+When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, its height can block a multi-channel pipette configured for partial tip pickup or pipetting in an adjacent working slot (A2, A3, or B3). Attempting a partial tip activity in a slot next to a collar raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
+
+To avoid this error, choose an option that your available deck space allows:
+
+* Work from a slot with open adjacent slots. This requires the most deck space, but partial tip pickup and pipetting are safest when no other labware, modules, or adapters occupy surrounding slots.
+* When deck space is limited, move your tip rack, well plate, or collar so they are not directly adjacent (side by side or front to back). Labware in diagonal slots is unaffected.
+* If you must work in an adjacent slot, use a layout from the following table. These help prevent collar collisions because they keep the unused part of the pipette shifted away from the collar.
+
+| Collar slot | Adjacent  slot | 8-channel pipette | 96-channel pipette |
+|-----------------|---------------|-------------------|--------------------|
+| **A3** | **B3** | `start="A1"` (`SINGLE`) | Layouts starting in row A (`start="A1"` or `"A12"`), including `COLUMN` |
+| **A3** | **A2** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts |
+| **A4** | **A3** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts |
+
+## Vacuum module conflicts v2
+
+<font color="red"><strong>Version 2: deck images</strong></font>
+
+When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, its height can block a multi-channel pipette configured for partial tip pickup or pipetting in an adjacent working slot (A2, A3, or B3). Attempting a partial tip activity in a slot next to a collar raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
+
+<figure class="screenshot" markdown>
+![Adjacent slot deck map examples](../img/vm-slot-restrictions.png)
+<figcaption>Collar blocking adjacent working slots (in blue)</figcaption>
+</figure>
+
+<font color="red"><strong>Note: 1 image, not side-by-side, as fast test.</strong></font>
 
 To avoid this error, choose an option that your available deck space allows:
 
