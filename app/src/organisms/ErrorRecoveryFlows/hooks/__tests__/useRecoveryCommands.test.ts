@@ -626,6 +626,70 @@ describe('useRecoveryCommands', () => {
     )
   })
 
+  it('should open the vacuum module vent for a vacuumModuleUnderVacuum error', async () => {
+    const mockFailedCommandWithError = {
+      ...mockFailedCommand,
+      commandType: 'moveLabware',
+      error: {
+        errorType: 'vacuumModuleUnderVacuum',
+        isDefined: true,
+        errorInfo: { moduleId: 'vacuum-module-id' },
+      },
+    }
+    const testProps = {
+      ...props,
+      unvalidatedFailedCommand: mockFailedCommandWithError,
+    }
+    const { result } = renderHook(() => useRecoveryCommands(testProps))
+
+    await act(async () => {
+      await result.current.ventVacuumModule()
+    })
+
+    expect(mockChainRunCommands).toHaveBeenCalledWith(
+      [
+        {
+          commandType: 'vacuumModule/openVent',
+          intent: 'fixit',
+          params: {
+            moduleId: 'vacuum-module-id',
+            equalizeTimeout: 120,
+          },
+        },
+      ],
+      false
+    )
+  })
+
+  it('should route to the recovery error when the under-vacuum error has no module id', async () => {
+    const mockFailedCommandWithError = {
+      ...mockFailedCommand,
+      commandType: 'moveLabware',
+      error: {
+        errorType: 'vacuumModuleUnderVacuum',
+        isDefined: true,
+        errorInfo: {},
+      },
+    }
+    const testProps = {
+      ...props,
+      unvalidatedFailedCommand: mockFailedCommandWithError,
+    }
+    const { result } = renderHook(() => useRecoveryCommands(testProps))
+    mockChainRunCommands.mockClear()
+
+    await act(async () => {
+      await expect(result.current.ventVacuumModule()).rejects.toThrow(
+        'Invalid use of vacuum module open vent command'
+      )
+    })
+
+    expect(mockChainRunCommands).not.toHaveBeenCalled()
+    expect(mockProceedToRouteAndStep).toHaveBeenCalledWith(
+      RECOVERY_MAP.ERROR_WHILE_RECOVERING.ROUTE
+    )
+  })
+
   it('should call flexStacker/perpareShuttle without moduleId', async () => {
     const { result } = renderHook(() => useRecoveryCommands(props))
 

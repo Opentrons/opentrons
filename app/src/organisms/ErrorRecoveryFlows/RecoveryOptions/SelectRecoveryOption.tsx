@@ -19,12 +19,13 @@ import {
 } from '../constants'
 import { RecoverySingleColumnContentWrapper } from '../shared'
 
+import type { ReactNode } from 'react'
 import type { PipetteWithTip } from '/app/resources/instruments'
 import type { ErrorKind, RecoveryContentProps, RecoveryRoute } from '../types'
 
 // The "home" route within Error Recovery. When a user completes a non-terminal flow or presses "Go back" enough
 // to escape the boundaries of any route, they will be redirected here.
-export function SelectRecoveryOption(props: RecoveryContentProps): JSX.Element {
+export function SelectRecoveryOption(props: RecoveryContentProps): ReactNode {
   const { recoveryMap } = props
   const { step } = recoveryMap
   const { OPTION_SELECTION } = RECOVERY_MAP
@@ -143,7 +144,7 @@ export function RecoveryOptions({
   setSelectedRoute,
   getRecoveryOptionCopy,
   isOnDevice,
-}: RecoveryOptionsProps): JSX.Element {
+}: RecoveryOptionsProps): ReactNode {
   return (
     <Flex css={RECOVERY_OPTION_CONTAINER_STYLE}>
       {validRecoveryOptions.map((recoveryOption: RecoveryRoute) => {
@@ -233,6 +234,8 @@ export function getRecoveryOptions(
       return VACUUM_CARBOY_FULL_OPTIONS
     case ERROR_KINDS.VACUUM_PRESSURE_NOT_REACHED:
       return VACUUM_PRESSURE_NOT_REACHED_OPTIONS
+    case ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM:
+      return VACUUM_MODULE_UNDER_VACUUM_OPTIONS
   }
 }
 
@@ -337,5 +340,10 @@ export const VACUUM_CARBOY_FULL_OPTIONS: RecoveryRoute[] = [
 
 export const VACUUM_PRESSURE_NOT_REACHED_OPTIONS: RecoveryRoute[] = [
   RECOVERY_MAP.VACUUM_PRESSURE_NOT_REACHED_RETRY.ROUTE,
+  RECOVERY_MAP.CANCEL_RUN.ROUTE,
+]
+
+export const VACUUM_MODULE_UNDER_VACUUM_OPTIONS: RecoveryRoute[] = [
+  RECOVERY_MAP.VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE,
   RECOVERY_MAP.CANCEL_RUN.ROUTE,
 ]

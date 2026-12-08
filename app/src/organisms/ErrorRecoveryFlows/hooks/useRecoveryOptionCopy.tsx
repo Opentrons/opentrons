@@ -75,6 +75,8 @@ export function useRecoveryOptionCopy(): (
         return t('empty_waste_and_skip')
       case RECOVERY_MAP.VACUUM_PRESSURE_NOT_REACHED_RETRY.ROUTE:
         return t('inspect_module_and_retry')
+      case RECOVERY_MAP.VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE:
+        return t('vent_and_wait')
       default:
         return 'Unknown action'
     }

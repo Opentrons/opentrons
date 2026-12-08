@@ -1,9 +1,10 @@
 import asyncio
+from dataclasses import replace
 from typing import AsyncGenerator, List, Optional, Union
 from unittest import mock
 
 import pytest
-from decoy import Decoy
+from decoy import Decoy, matchers
 
 from opentrons_shared_data.errors.exceptions import (
     VacuumModulePressureNotReachedError,
@@ -11,7 +12,8 @@ from opentrons_shared_data.errors.exceptions import (
 )
 
 from . import require_live_data_real_string
-from opentrons.drivers.rpi_drivers.types import USBPort
+from opentrons.config import feature_flags as ff
+from opentrons.drivers.usb.types import USBPort
 from opentrons.drivers.vacuum_module.errors import (
     PressureNotReached,
     WasteContainerFull,
@@ -155,6 +157,7 @@ async def test_wait_for_target_subject(
             manual_control=True,
         )
     )
+    decoy.when(await mock_driver.get_waste_configs()).then_return(DEFAULT_WASTE_CONFIG)
 
     await poller.start()
     try:
@@ -200,6 +203,7 @@ async def subject(
             "reset_reason": "0",
         }
     )
+    decoy.when(await mock_driver.get_waste_configs()).then_return(DEFAULT_WASTE_CONFIG)
 
     await poller.start()
     try:
@@ -292,9 +296,10 @@ async def test_live_data_includes_target_power_after_set_pump_state(
     [
         (700.0, 700.0, 1013.0, 0.0, -313.0, False),
         (1013.0, 1013.0, 1013.0, 0.0, 0.0, True),
-        (750.0, 700.0, 1013.0, -250.0, -288.0, False),
+        # Sensor A is the differential partner and does not affect the reading.
+        (750.0, 700.0, 1013.0, -250.0, -313.0, False),
         # Small basal offsets when open/vented should count as equalized.
-        (1009.5, 1007.0, 1012.2, -5.2, -3.95, True),
+        (1009.5, 1007.0, 1012.2, -5.2, -5.2, True),
         (1006.75, 1006.75, 1013.0, -6.25, -6.25, True),
         # Outside EQUALIZE_PRESSURE_TOL (10 mbar) is still under vacuum.
         (1000.0, 1000.0, 1013.0, -13.0, -13.0, False),
@@ -309,7 +314,7 @@ async def test_current_gauge_pressure_mbar_and_pressure_equalized(
     expected_gauge_pressure: float,
     expected_pressure_equalized: bool,
 ) -> None:
-    """Gauge pressure and pressure_equalized should be derived from sensor readings."""
+    """Gauge pressure and pressure_equalized should come from sensor B."""
     subject._reader.vacuum_state = VacuumState(
         target_gauge_pressure=-300.0,
         current_gauge_pressure=firmware_gauge_pressure,
@@ -941,15 +946,12 @@ async def test_configure_device_applies_waste_and_pressure_defaults(
     decoy.verify(
         await mock_driver.set_waste_configs(
             enable_waste_full_detection=waste.waste_detection_enabled,
-            p_window_start=waste.p_window_start,
-            p_window_end=waste.p_window_end,
-            baseline_fast_factor=waste.baseline_fast_factor,
-            max_delta_per_tick=waste.max_delta_per_tick,
-            max_rise_per_tick=waste.max_rise_per_tick,
-            max_cummulative_rise=waste.max_cummulative_rise,
             p_filter_alpha=waste.p_filter_alpha,
-            min_window_time=waste.min_window_time,
-            max_window_time=waste.max_window_time,
+            g_sealed_max=waste.g_sealed_max,
+            flowing_dp_mbar=waste.flowing_dp_mbar,
+            stable_hold_ms=waste.stable_hold_ms,
+            stable_hold_deep_ms=waste.stable_hold_deep_ms,
+            min_waste_depth_mbar=waste.min_waste_depth_mbar,
         ),
     )
     pid = DEFAULT_PRESSURE_CONTROL_TUNINGS
@@ -962,8 +964,83 @@ async def test_configure_device_applies_waste_and_pressure_defaults(
             k_velocity=pid.k_velocity,
             k_holding=pid.k_holding,
             tolerance=pid.tolerance_error,
+            approach_band=pid.approach_band,
+            slew_end_fraction=pid.slew_end_fraction,
         ),
     )
+
+
+def _idle_vacuum_state() -> VacuumState:
+    return VacuumState(
+        target_gauge_pressure=0,
+        current_gauge_pressure=0,
+        pressure_abs_a=0,
+        pressure_abs_b=0,
+        pressure_atm=0,
+        vacuum_enabled=False,
+        vacuum_duration=0,
+        vent_state=VentState.CLOSED,
+    )
+
+
+def _idle_pump_state() -> PumpState:
+    return PumpState(
+        target_rpm=0,
+        current_rpm=0,
+        target_pwm=0,
+        current_pwm=0,
+        pump_running=False,
+        manual_control=False,
+    )
+
+
+async def test_read_reconfigures_waste_detection_when_host_flag_changes(
+    mock_driver: SimulatingDriver,
+    decoy: Decoy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Poller read should push host tunings when the flag disagrees with the cache."""
+    monkeypatch.setattr(ff, "vacuum_module_waste_detection_disabled", lambda: True)
+    reader = VacuumModuleReader(driver=mock_driver)
+    reader.initialized = True
+    reader._waste_config = replace(DEFAULT_WASTE_CONFIG, waste_detection_enabled=True)
+    decoy.when(await mock_driver.get_vacuum_state()).then_return(_idle_vacuum_state())
+    decoy.when(await mock_driver.get_pump_state()).then_return(_idle_pump_state())
+
+    await reader.read()
+
+    waste = DEFAULT_WASTE_CONFIG
+    decoy.verify(
+        await mock_driver.set_waste_configs(
+            enable_waste_full_detection=False,
+            p_filter_alpha=waste.p_filter_alpha,
+            g_sealed_max=waste.g_sealed_max,
+            flowing_dp_mbar=waste.flowing_dp_mbar,
+            stable_hold_ms=waste.stable_hold_ms,
+            stable_hold_deep_ms=waste.stable_hold_deep_ms,
+            min_waste_depth_mbar=waste.min_waste_depth_mbar,
+        )
+    )
+    assert reader._waste_config.waste_detection_enabled is False
+    assert DEFAULT_WASTE_CONFIG.waste_detection_enabled is True
+
+
+async def test_read_does_not_reconfigure_waste_detection_when_already_in_sync(
+    mock_driver: SimulatingDriver,
+    decoy: Decoy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Poller read should not rewrite waste config when the host cache already matches."""
+    monkeypatch.setattr(ff, "vacuum_module_waste_detection_disabled", lambda: False)
+    reader = VacuumModuleReader(driver=mock_driver)
+    reader.initialized = True
+    decoy.when(await mock_driver.get_vacuum_state()).then_return(_idle_vacuum_state())
+    decoy.when(await mock_driver.get_pump_state()).then_return(_idle_pump_state())
+
+    await reader.read()
+
+    decoy.verify(await mock_driver.set_waste_configs(matchers.Anything()), times=0)
+    decoy.verify(await mock_driver.get_waste_configs(), times=0)
 
 
 async def test_stop_vacuum_stops_pressure_and_pump_and_clears_targets(
@@ -1397,6 +1474,57 @@ async def test_execute_profile_continues_after_natural_duration_end(
             rate=None,
             vent_after=False,
         ),
+    )
+
+
+def test_async_error_callback_does_not_escalate_parse_errors(
+    subject: modules.VacuumModule,
+    module_error_callback: ModuleErrorCallback,
+    decoy: Decoy,
+) -> None:
+    """A poll parse miss must not become an asynchronous module error."""
+    parse_error = ValueError(
+        "Incorrect Response for get pump state: "
+        "M121 T:0.0 C:-5.7 A:1008.6 B:1007.4 H:1013.1 E:0 D:0 V:1"
+    )
+
+    subject._reader.on_error(parse_error)
+
+    decoy.verify(
+        module_error_callback(
+            matchers.Anything(),
+            matchers.Anything(),
+            matchers.Anything(),
+            matchers.Anything(),
+        ),
+        times=0,
+    )
+    assert subject._reader.error is not None
+    assert "Incorrect Response for get pump state" in subject._reader.error
+
+
+def test_reader_on_error_still_escalates_firmware_errors(
+    subject: modules.VacuumModule,
+    module_error_callback: ModuleErrorCallback,
+    decoy: Decoy,
+) -> None:
+    """Firmware poll errors should still reach the module error callback."""
+    _set_reader_async_error_context(
+        subject._reader,
+        mode=VacuumOperationMode.PRESSURE,
+        target=-500.0,
+        current=-300.0,
+    )
+    subject._reader.on_error(
+        WasteContainerFull("port", "async ERR401:waste full", "M121")
+    )
+    decoy.verify(
+        module_error_callback(
+            VacuumModuleWasteFullError("dummySerialFS", "pressure", -500.0, -300.0),
+            "vacuumModuleV1",
+            "/dev/ot_module_sim_vacuummodule0",
+            "dummySerialFS",
+        )
     )
 
 
