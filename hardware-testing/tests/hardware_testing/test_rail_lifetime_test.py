@@ -1,0 +1,276 @@
+"""Exercise pipette motion reports and first-failure evidence on fixed rigs."""
+
+import asyncio
+import csv
+import importlib
+import json
+import time
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from hardware_testing.opentrons_api import helpers_ot3
+from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder
+from opentrons.hardware_control.types import Axis
+from opentrons_shared_data.errors.exceptions import StallOrCollisionDetectedError
+
+
+MODELS = [
+    ("eight_channel", 50),
+    ("eight_channel", 1000),
+    ("ninety_six", 200),
+    ("ninety_six", 1000),
+]
+
+
+def _args(module: Any, stem: str, capacity: int, path: Path) -> Any:
+    argv = [
+        "--simulate",
+        "--check-tip",
+        "--cycles",
+        "3",
+        "--pipette",
+        str(capacity),
+        "--output-dir",
+        str(path),
+    ]
+    if stem == "eight_channel":
+        argv += ["--pickup-height", "100"]
+    return module._parser().parse_args(argv)
+
+
+def _rows(path: Path) -> list[dict[str, str]]:
+    with path.open() as source:
+        return list(csv.DictReader(source))
+
+
+@pytest.mark.parametrize("stem,capacity", MODELS)
+def test_full_volume_reports_without_other_fixture_axes(
+    stem: str, capacity: int, tmp_path: Path
+) -> None:
+    """Preserve fixture motion scope and account for every submove at full volume."""
+    module = importlib.import_module(
+        f"hardware_testing.scripts.{stem}_rail_lifetime_test"
+    )
+    original = helpers_ot3.build_async_ot3_hardware_api
+    allowed = {Axis.P_L, Axis.Z_L} if stem == "eight_channel" else {Axis.P_L}
+    captured: dict[str, Any] = {}
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original(**kwargs)
+        api._backend._present_axes = allowed.copy()
+        api._backend._motor_status.clear()
+        api.current_position_ot3 = AsyncMock(
+            side_effect=AssertionError("robot positioning used")
+        )
+        api.move_to = AsyncMock(side_effect=AssertionError("robot positioning used"))
+        api._backend.move = AsyncMock(wraps=api._backend.move)
+        captured["api"] = api
+        return api
+
+    with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build):
+        asyncio.run(module._main(_args(module, stem, capacity, tmp_path)))
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    assert result["status"] == "completed"
+    assert result["completed_cycles"] == 3
+    assert result["parameters"]["volume"] == capacity
+    assert not (run / "fault.json").exists()
+    moves = _rows(run / "plunger_moves.csv")
+    expected_steps = 6 if stem == "eight_channel" else 4
+    assert len(moves) == 3 * expected_steps
+    assert {row["axis"] for row in moves} == {"P_L"}
+    assert all(row["status"] in {"OK", "SKIPPED"} for row in moves)
+    assert all(
+        float(row["speed_mm_s"]) > 0 and float(row["run_current_setpoint_a"]) > 0
+        for row in moves
+    )
+    assert all(float(row["acceleration_mm_s2"]) > 0 for row in moves)
+    assert all(row["end_sample_available"] == "True" for row in moves)
+    assert all(
+        set(call.args[1]) <= allowed
+        for call in captured["api"]._backend.move.await_args_list
+    )
+    observed = sum(
+        abs(float(row["end_encoder_mm"]) - float(row["start_encoder_mm"]))
+        for row in moves
+        if row["move_issued"] == "True"
+    )
+    assert result["plunger_motion"]["observed_encoder_travel_mm"] == pytest.approx(
+        observed
+    )
+    assert result["plunger_motion"]["commanded_travel_mm"] == pytest.approx(
+        sum(float(row["commanded_travel_mm"]) for row in moves)
+    )
+    assert result["plunger_motion"]["moves_without_valid_travel_feedback"] == 0
+    aspirations = [row for row in moves if row["phase"] == "Aspirate"]
+    assert all(float(row["baseline_encoder_delta_mm"]) == 0 for row in aspirations)
+    assert all(row["baseline_duration_delta_s"] != "" for row in aspirations)
+    samples = _rows(run / "samples.csv")
+    assert len(samples) == 15
+    assert all(row["plunger_sample_source"] == "fresh_phase_end" for row in samples)
+    assert all(
+        float(row["volume_ul"]) == capacity
+        for row in samples
+        if row["phase"] == "Aspirate"
+    )
+
+
+@pytest.mark.parametrize("stem", ["eight_channel", "ninety_six"])
+@pytest.mark.parametrize(
+    "failure", ["position", "driver", "timeout", "invalid_encoder"]
+)
+def test_fault_preserves_feedback_and_stops_at_first_failed_cycle(
+    stem: str, failure: str, tmp_path: Path
+) -> None:
+    """Keep measured errors or explicitly stale data without extra fault-time reads."""
+    module = importlib.import_module(
+        f"hardware_testing.scripts.{stem}_rail_lifetime_test"
+    )
+    original_build = helpers_ot3.build_async_ot3_hardware_api
+    original_liquid = module._liquid
+    captured: dict[str, Any] = {}
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original_build(**kwargs)
+        original_refresh = api.refresh_positions
+
+        async def refresh(*args: Any, **kwargs: Any) -> None:
+            assert not captured.get(
+                "motion_failed"
+            ), "Additional position read after motion fault"
+            await original_refresh(*args, **kwargs)
+
+        api.refresh_positions = refresh
+        api.halt = AsyncMock(wraps=api.halt)
+        captured["api"] = api
+        return api
+
+    async def liquid(
+        api: Any, spec: Any, tolerance: float, motion: PlungerRecorder
+    ) -> None:
+        if (
+            motion.result["attempted_cycles"] != 2
+            or motion.result["phase"] != "Aspirate"
+        ):
+            await original_liquid(api, spec, tolerance, motion)
+            return
+        original_move = api._backend.move
+        original_encoder = api._backend.update_encoder_position
+        original_valid = api.encoder_status_ok
+        moved = False
+
+        async def move(*args: Any, **kwargs: Any) -> None:
+            nonlocal moved
+            if failure == "driver":
+                raise StallOrCollisionDetectedError(
+                    detail={"node": "pipette_left", "firmware_error": "injected-stall"}
+                )
+            if failure == "timeout":
+                await asyncio.Event().wait()
+            await original_move(*args, **kwargs)
+            moved = True
+
+        async def encoder() -> dict[Axis, float]:
+            positions = dict(await original_encoder())
+            if moved and failure == "position":
+                positions[Axis.P_L] += 1.0
+            return positions
+
+        def valid(axis: Axis) -> bool:
+            return (
+                False
+                if moved and failure == "invalid_encoder" and axis == Axis.P_L
+                else original_valid(axis)
+            )
+
+        with (
+            patch.object(api._backend, "move", move),
+            patch.object(api._backend, "update_encoder_position", encoder),
+            patch.object(api, "encoder_status_ok", valid),
+            patch.object(
+                api, "refresh_positions", AsyncMock(wraps=api.refresh_positions)
+            ) as reads,
+        ):
+            try:
+                await original_liquid(api, spec, tolerance, motion)
+            finally:
+                captured["fault_reads"] = reads.await_count
+                captured["motion_failed"] = True
+
+    args = _args(module, stem, 1000, tmp_path)
+    args.action_timeout = 0.1
+    with (
+        patch.object(helpers_ot3, "build_async_ot3_hardware_api", build),
+        patch.object(module, "_liquid", liquid),
+        pytest.raises((RuntimeError, StallOrCollisionDetectedError, TimeoutError)),
+    ):
+        asyncio.run(module._main(args))
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    fault = json.loads((run / "fault.json").read_text())
+    assert result["status"] == "failed"
+    assert result["completed_cycles"] == 1 and result["attempted_cycles"] == 2
+    assert fault["phase"] == "Aspirate" and fault["cycle"] == 2
+    assert fault["traceback"]
+    captured["api"].halt.assert_awaited_once()
+    row = _rows(run / "plunger_moves.csv")[-1]
+    assert row["phase"] == "Aspirate" and row["status"] == "FAIL"
+    assert row["last_known_motor_mm"] != ""
+    assert row["move_duration_s"] != ""
+    sample = _rows(run / "samples.csv")[-1]
+    assert (
+        sample["status"] == "FAIL" and sample["plunger_sample_source"] == "last_known"
+    )
+    if failure in {"position", "invalid_encoder"}:
+        assert row["end_sample_available"] == "True"
+        assert row["end_encoder_mm"] != ""
+        assert captured["fault_reads"] == 2
+        if failure == "position":
+            assert float(row["end_error_mm"]) == pytest.approx(-1)
+            assert float(row["end_max_position_error_mm"]) == pytest.approx(1)
+        else:
+            assert row["end_encoder_valid"] == "False"
+            assert result["plunger_motion"]["moves_without_valid_travel_feedback"] == 1
+    else:
+        assert row["end_sample_available"] == "False"
+        assert row["end_encoder_mm"] == ""
+        assert result["plunger_motion"]["moves_without_valid_travel_feedback"] == 1
+        assert captured["fault_reads"] == 1
+        if failure == "driver":
+            assert fault["error_details"]["code"] == "2003"
+            assert (
+                fault["error_details"]["detail"]["firmware_error"] == "injected-stall"
+            )
+        else:
+            assert fault["error_details"]["type"] == "TimeoutError"
+            assert json.loads(row["error_details_json"])["type"] == "CancelledError"
+
+
+def test_stationary_plunger_is_not_counted_as_travel(tmp_path: Path) -> None:
+    """A no-op must not inflate motion counts, reference timing, or lifetime travel."""
+
+    async def run() -> None:
+        api = await helpers_ot3.build_async_ot3_hardware_api(
+            is_simulating=True, pipette_left="p1000_multi_v3.4"
+        )
+        result: dict[str, Any] = {"attempted_cycles": 1, "phase": "Prepare"}
+        try:
+            await api.home([Axis.P_L])
+            target = (await api._backend.update_position())[Axis.P_L]
+            with PlungerRecorder(tmp_path, time.monotonic(), result) as motion:
+                with patch.object(
+                    api._backend, "move", AsyncMock(wraps=api._backend.move)
+                ) as move:
+                    await motion.move(api, target, 10, 0.5, -100, 100, 1, 100, "NoOp")
+                    move.assert_not_awaited()
+                assert motion.stats["commanded_travel_mm"] == 0
+                assert motion.stats["observed_encoder_travel_mm"] == 0
+                assert "reference" not in motion.stats["steps"]["Prepare/NoOp"]
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
+    assert _rows(tmp_path / "plunger_moves.csv")[0]["status"] == "SKIPPED"

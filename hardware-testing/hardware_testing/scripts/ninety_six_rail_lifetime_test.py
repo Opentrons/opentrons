@@ -6,7 +6,8 @@ script moves only P_L and the internal Q mechanism, never X/Y/Z. It retains
 standard 96-channel pickup, ejection and liquid-motion configurations, omitting
 robot approach/retract motions because the fixture positions the components.
 
-Aspirate volume is per channel. Liquid is only aspirated if the fixture puts
+Aspirate volume is per channel and defaults to the selected pipette's maximum
+capacity. Liquid is only aspirated if the fixture puts
 liquid at the tips; motion completion alone does not verify liquid transfer.
 Use --check-tip to verify physical tip attachment/removal with the tip sensor.
 Repeated pickup requires a fixture that retains/repositions the ejected tips.
@@ -14,7 +15,7 @@ Repeated pickup requires a fixture that retains/repositions the ejected tips.
 Simulation example::
 
     python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
-        --pipette 1000 --volume 200 --cycles 10 --simulate
+        --pipette 1000 --cycles 10 --simulate
 """
 
 import argparse
@@ -31,7 +32,11 @@ from uuid import uuid4
 
 from hardware_testing import data
 from hardware_testing.opentrons_api import helpers_ot3
-from opentrons.hardware_control.backends.types import HWStopCondition
+from hardware_testing.scripts.rail_lifetime_data import (
+    PlungerRecorder,
+    error_details,
+    plunger_position as _plunger_position,
+)
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
 from opentrons.hardware_control.ot3api import OT3API
@@ -52,6 +57,10 @@ HEADER = [
     "tip_check",
     "status",
     "error",
+    "plunger_sample_source",
+    "plunger_sample_elapsed_s",
+    "phase_duration_s",
+    "error_details_json",
 ]
 
 
@@ -67,7 +76,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--pipette", type=int, choices=[200, 1000], default=1000)
     parser.add_argument("--cycles", type=int, default=1)
     parser.add_argument(
-        "--volume", type=_positive, required=True, help="uL per channel"
+        "--volume",
+        type=_positive,
+        default=None,
+        help="uL per channel (default: selected pipette's maximum capacity)",
     )
     parser.add_argument(
         "--rate", type=_positive, default=1, help="Flow-rate multiplier"
@@ -76,7 +88,12 @@ def _parser() -> argparse.ArgumentParser:
         "--hold-time", type=float, default=0, help="Seconds after aspiration"
     )
     parser.add_argument("--cycle-delay", type=float, default=0)
-    parser.add_argument("--position-tolerance", type=_positive, default=0.5, help="mm")
+    parser.add_argument(
+        "--position-tolerance",
+        type=_positive,
+        default=0.5,
+        help="Motion stop threshold in mm; not a validated rail acceptance limit",
+    )
     parser.add_argument("--action-timeout", type=_positive, default=60, help="Seconds")
     parser.add_argument("--check-tip", action="store_true")
     parser.add_argument("--expected-sn", default=None, help="Expected pipette SN")
@@ -87,6 +104,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _validate(args: argparse.Namespace) -> None:
+    if args.volume is None:
+        args.volume = float(args.pipette)
     if args.cycles < 1:
         raise ValueError("Cycles must be positive")
     for name in ("hold_time", "cycle_delay"):
@@ -97,68 +116,76 @@ def _validate(args: argparse.Namespace) -> None:
         raise ValueError("Volume exceeds pipette capacity")
 
 
-async def _plunger_position(api: OT3API) -> tuple[float, float]:
-    await api.refresh_positions(acquire_lock=False)
-    api._assert_motor_ok([Axis.P_L])
-    if not api.encoder_status_ok(Axis.P_L):
-        raise RuntimeError("Plunger encoder position invalid")
-    motor = (await api._backend.update_position())[Axis.P_L]
-    encoder = (await api._backend.update_encoder_position())[Axis.P_L]
-    if not math.isfinite(motor) or not math.isfinite(encoder):
-        raise RuntimeError("Nonfinite plunger position")
-    return motor, encoder
-
-
 async def _move_plunger(
-    api: OT3API, target: float, speed: float, tolerance: float
+    api: OT3API,
+    target: float,
+    speed: float,
+    tolerance: float,
+    motion: PlungerRecorder,
+    step: str,
+    current: float,
+    acceleration: float | None = None,
 ) -> None:
-    """Issue a P_L-only machine move, avoiding robot-axis positioning APIs."""
+    """Issue and record one P_L-only move in machine coordinates."""
     instrument = api._pipette_handler.get_pipette(MOUNT)
     low = min(instrument.plunger_positions.top, instrument.plunger_positions.bottom)
     high = max(
         instrument.plunger_positions.blow_out, instrument.plunger_positions.bottom
     )
     axis_low, axis_high = api._backend.axis_bounds[Axis.P_L]
-    if not math.isfinite(target) or not max(axis_low, low) <= target <= min(
-        axis_high, high
-    ):
-        raise ValueError(f"Plunger target {target} outside pipette travel")
-    async with api._motion_lock:
-        motor, _ = await _plunger_position(api)
-        if not math.isclose(motor, target, abs_tol=1e-9):
-            await api._backend.move(
-                {Axis.P_L: motor}, {Axis.P_L: target}, speed, HWStopCondition.none
-            )
-        motor, encoder = await _plunger_position(api)
-        if (
-            max(abs(motor - encoder), abs(target - encoder), abs(target - motor))
-            > tolerance
-        ):
-            raise RuntimeError(
-                f"Plunger position error: target={target}, motor={motor}, encoder={encoder}"
-            )
+    settings = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(api, Axis.P_L)
+    await motion.move(
+        api,
+        target,
+        speed,
+        tolerance,
+        max(axis_low, low),
+        min(axis_high, high),
+        current,
+        settings.acceleration if acceleration is None else acceleration,
+        step,
+    )
 
 
-async def _prepare(api: OT3API, tolerance: float) -> None:
+async def _prepare(api: OT3API, tolerance: float, motion: PlungerRecorder) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
     config = instrument.config.plunger_homing_configurations
     bottom = instrument.plunger_positions.bottom
     # Preserve the normal prepare-for-aspirate backlash compensation.
     async with api._backend.motor_current(run_currents={Axis.P_L: config.current}):
         await _move_plunger(
-            api, bottom + instrument.backlash_distance, config.speed, tolerance
+            api,
+            bottom + instrument.backlash_distance,
+            config.speed,
+            tolerance,
+            motion,
+            "BacklashTakeup",
+            config.current,
         )
-        await _move_plunger(api, bottom, config.speed, tolerance)
+        await _move_plunger(
+            api, bottom, config.speed, tolerance, motion, "BottomReturn", config.current
+        )
     instrument.ready_to_aspirate = True
 
 
-async def _liquid(api: OT3API, spec: LiquidActionSpec, tolerance: float) -> None:
+async def _liquid(
+    api: OT3API, spec: LiquidActionSpec, tolerance: float, motion: PlungerRecorder
+) -> None:
     async with api._backend.motor_current(run_currents={Axis.P_L: spec.current}):
         async with api.restore_system_constrants():
             await api.set_system_constraints_for_plunger_acceleration(
                 MOUNT, spec.acceleration
             )
-            await _move_plunger(api, spec.plunger_distance, spec.speed, tolerance)
+            await _move_plunger(
+                api,
+                spec.plunger_distance,
+                spec.speed,
+                tolerance,
+                motion,
+                "LiquidStroke",
+                spec.current,
+                spec.acceleration,
+            )
 
 
 async def _pickup(api: OT3API, tip_length: float, check_tip: bool) -> None:
@@ -192,9 +219,10 @@ async def _cycle(
     api: OT3API,
     args: argparse.Namespace,
     stage: Callable[[str, Awaitable[None]], Awaitable[None]],
+    motion: PlungerRecorder,
 ) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
-    await stage("Prepare", _prepare(api, args.position_tolerance))
+    await stage("Prepare", _prepare(api, args.position_tolerance, motion))
     await stage(
         "PickUp",
         _pickup(api, instrument.active_tip_settings.default_tip_length, args.check_tip),
@@ -204,7 +232,7 @@ async def _cycle(
         spec = api._pipette_handler.plan_check_aspirate(MOUNT, args.volume, args.rate)
         if spec is None:
             raise RuntimeError("Empty aspiration plan")
-        await _liquid(api, spec, args.position_tolerance)
+        await _liquid(api, spec, args.position_tolerance, motion)
         instrument.add_current_volume(spec.volume)
 
     async def reset() -> None:
@@ -213,7 +241,7 @@ async def _cycle(
         )
         if spec is None:
             raise RuntimeError("Empty dispense plan")
-        await _liquid(api, spec, args.position_tolerance)
+        await _liquid(api, spec, args.position_tolerance, motion)
         instrument.remove_current_volume(spec.volume)
 
     await stage("Aspirate", aspirate())
@@ -246,17 +274,19 @@ async def _main(args: argparse.Namespace) -> None:
         "attempted_cycles": 0,
         "completed_cycles": 0,
         "phase": "Setup",
+        "report_schema_version": 2,
         "error": "",
     }
     summary = run_path / "summary.json"
     _save(summary, result)
     print(f"Results: {run_path}", flush=True)
     api = None
+    motion = None
     started = time.monotonic()
     try:
         with (run_path / "samples.csv").open(
             "w", newline="", encoding="utf-8"
-        ) as output:
+        ) as output, PlungerRecorder(run_path, started, result) as motion:
             writer = csv.writer(output)
             writer.writerow(HEADER)
             api = await helpers_ot3.build_async_ot3_hardware_api(
@@ -292,19 +322,26 @@ async def _main(args: argparse.Namespace) -> None:
 
             async def stage(phase: str, action: Awaitable[None]) -> None:
                 result["phase"] = phase
+                _save(summary, result)
+                phase_started = time.monotonic()
                 error = ""
+                details: dict[str, Any] = {}
+                motor = encoder = None
                 try:
                     await asyncio.wait_for(action, args.action_timeout)
+                    motor, encoder = await asyncio.wait_for(
+                        _plunger_position(api, motion), args.action_timeout
+                    )
                 except BaseException as exc:
                     error = f"{type(exc).__name__}: {exc}"
+                    details = error_details(exc)
                     raise
                 finally:
-                    motor = encoder = None
-                    # Do not delay a fault stop with additional CAN reads.
-                    if not error:
-                        motor, encoder = await asyncio.wait_for(
-                            _plunger_position(api), args.action_timeout
-                        )
+                    # On faults use only already acquired feedback; do not delay halt.
+                    snapshot = motion.last_position
+                    if error:
+                        motor = snapshot.get("motor_mm")
+                        encoder = snapshot.get("encoder_mm")
                     writer.writerow(
                         [
                             datetime.now(timezone.utc).isoformat(),
@@ -321,14 +358,23 @@ async def _main(args: argparse.Namespace) -> None:
                             "ENABLED" if args.check_tip else "NOT_CHECKED",
                             "FAIL" if error else "OK",
                             error,
+                            "last_known"
+                            if error and snapshot
+                            else "unavailable"
+                            if error
+                            else "fresh_phase_end",
+                            snapshot.get("elapsed_s"),
+                            round(time.monotonic() - phase_started, 6),
+                            json.dumps(details, ensure_ascii=False),
                         ]
                     )
                     output.flush()
+                    _save(summary, result)
 
             for cycle in range(1, args.cycles + 1):
                 result["attempted_cycles"] = cycle
                 _save(summary, result)
-                await _cycle(api, args, stage)
+                await _cycle(api, args, stage, motion)
                 result["completed_cycles"] = cycle
                 _save(summary, result)
                 print(f"Cycle {cycle}/{args.cycles} completed", flush=True)
@@ -346,6 +392,9 @@ async def _main(args: argparse.Namespace) -> None:
                 await api.halt()
             except Exception as halt_error:
                 result["halt_error"] = str(halt_error)
+        result["error_details"] = error_details(exc)
+        if motion is not None:
+            motion.save_fault(exc)
         raise
     finally:
         try:

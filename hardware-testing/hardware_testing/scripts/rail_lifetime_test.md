@@ -1,0 +1,108 @@
+# 移液器本体寿命测试记录
+
+适用于 `eight_channel_rail_lifetime_test.py` 和
+`ninety_six_rail_lifetime_test.py`。被测对象是移液器内部柱塞导向和传动机构；
+8 通道使用 Z 轴辅助装头，Z 不纳入新增的柱塞诊断统计。
+
+## 运行
+
+在既有 OT-3 工装控制环境中运行。例如：
+
+```sh
+python -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
+  --pipette 1000 --pickup-height 100 --cycles 10 --check-tip
+
+python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
+  --pipette 200 --cycles 10 --check-tip
+```
+
+8 通道高度必须按实际工装设定。省略 `--volume` 时，每通道按所选型号最大量程
+吸液和吐液；手动传入时仍不能超过最大量程。添加 `--simulate` 仅验证软件流程，
+不产生实测机械或液量数据。可用 `--output-dir` 指定报告根目录。
+
+## 输出文件
+
+每次运行创建独立目录：
+
+| 文件 | 内容 |
+| --- | --- |
+| `samples.csv` | 每个阶段一行，保留原有字段，并新增位置来源、采样时间、阶段耗时和结构化错误 |
+| `plunger_moves.csv` | 每个 P_L 子动作一行，包含无位移动作及失败动作 |
+| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；格式版本为 2 |
+| `fault.json` | 仅异常时生成，包含失败阶段、最后已知位置、最后一段柱塞动作、异常码/详情及调用栈 |
+
+`samples.csv` 中的 `plunger_sample_source`：
+
+- `fresh_phase_end`：阶段结束后成功取得并检查的位置。
+- `last_known`：故障前最后一次取得的位置，时间见 `plunger_sample_elapsed_s`；
+  不保证是故障发生位置，必须与子动作记录一起判断。
+- `unavailable`：尚未成功取得任何柱塞位置。
+
+## 柱塞子动作
+
+| 阶段 / step | 动作 |
+| --- | --- |
+| `Prepare / BacklashTakeup` | 按原生配置进行消隙运动 |
+| `Prepare / BottomReturn` | 返回准备位置 |
+| `Aspirate / LiquidStroke` | 吸液行程 |
+| `DispenseReset / LiquidStroke` | 吐液复位行程 |
+| `Eject / EjectPress` | 8 通道柱塞退头 |
+| `Eject / EjectReturn` | 8 通道退头后柱塞返回 |
+
+正常情况下，8 通道每轮 6 行，96 通道每轮 4 行。装卸头使用 Q 的 96 通道
+不会把 Q 行程计入柱塞行程。初始回零不计入子动作行程；此统计也不是产品从
+出厂起的累计里程。
+
+主要字段：
+
+- `target_mm`、`start_*_mm`、`end_*_mm`：目标以及动作前后电机/编码器位置。
+  `direction` 为机器坐标的正向、负向或不动，不表示液体流向。
+- `start_*_valid`、`end_*_valid`：反馈有效状态。即使无效也尽可能保留收到的数值，
+  无效值不能作为可靠位移。
+- `end_error_mm`：终点电机位置减编码器位置。
+- `end_max_position_error_mm`：终点的电机/编码器差、目标/编码器差、目标/电机差
+  三者绝对值的最大值；**不是运动过程中的峰值误差**。
+- `end_sample_available`：是否取得动作后的反馈。底层运动报错或超时后不再额外
+  请求反馈，以免推迟停止；此时终点字段为空，不用动作前的位置填充终点。
+- `last_known_*`：最后已知反馈及其采样时间，可能来自动作前。
+- `move_duration_s`：等待底层运动命令返回或取消的耗时，含通信和调度开销，
+  并非纯机械运行时间。未下发运动时为空。
+- `duration_s`：整个子动作调用耗时，包含位置读取和检查。
+- `speed_mm_s`、`acceleration_mm_s2`、`run_current_setpoint_a`：命令或配置设定值；
+  电流字段不代表实测电流、力矩或摩擦力。
+- `commanded_travel_mm`：已下发运动的目标与起点电机位置之差的绝对值。
+- `observed_encoder_travel_mm`：前后编码器有效时，两端位置差的绝对值；
+  不包含途中轨迹、振动或反复运动，缺少有效反馈时为空。
+- `cumulative_*_travel_mm`：本次运行以上两种行程各自的累计值。
+- `status`：`OK` 为动作及位置检查通过，`SKIPPED` 为无需下发运动但检查通过，
+  `FAIL` 为动作失败。`SKIPPED` 不计入行程和成功运动参考值。
+- `error_details_json`：底层提供的错误码、名称、详情及嵌套异常；底层没有提供的
+  原始固件信息不会被推测补齐。
+
+异常时脚本保存已取得的反馈，首次失败后停止，不自动回零重试。
+动作超时会在子动作中记录 `CancelledError`，外层阶段和 `fault.json` 记录
+`TimeoutError`，两者是同一次超时在不同调用层的表现。
+
+## 参考值和判定范围
+
+`summary.json` 的 `plunger_motion.steps` 按阶段和子动作分组，保存成功/失败/
+跳过次数、已记录的最大终点误差，以及第一次成功且实际下发运动的参考值。
+
+`baseline_encoder_delta_mm` 为当前终点编码器位置与该参考终点的差。
+`baseline_duration_delta_s` 仅在起点、目标、速度、加速度和电流设定均与参考值
+匹配时提供，避免把行程不同误判成速度变化。首轮消隙动作的起点可能与后续
+循环不同，因此其耗时差可能为空。
+
+这些参考值仅来自本次运行，**不代表已验证的健康移液器基线**。健康基线和
+滑轨合格阈值需要通过指定健康样机、型号、速度、电流、工装和温度等受控条件
+实测确认。当前不自动给出“滑轨合格”或“滑轨损坏”的结论。
+
+`--position-tolerance` 默认仍为 0.5 mm，是运动停止阈值，不是已验证的滑轨
+验收限。保留原有辅助 Z 运动保护，没有新增 Z 编码器诊断字段。
+
+累计行程中，`moves_without_valid_travel_feedback` 大于 0 表示存在无法计算
+可靠编码器位移的已下发动作，累计观测行程不完整。失败动作的命令行程不等于
+实际完成行程。
+
+`volume_ul` 仍是软件状态。位置正常不能证明吸排液准确、各通道一致或气密性
+正常；这些故障需要压力、称重或其他独立测量。

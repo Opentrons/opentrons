@@ -1,0 +1,342 @@
+"""Pipette-only motion evidence for fixed-fixture lifetime tests."""
+
+import csv
+import json
+import math
+import time
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, TextIO
+
+from opentrons.hardware_control.backends.types import HWStopCondition
+from opentrons.hardware_control.ot3api import OT3API
+from opentrons.hardware_control.types import Axis
+
+
+MOVE_HEADER = [
+    "utc_time",
+    "elapsed_s",
+    "cycle",
+    "phase",
+    "step",
+    "axis",
+    "direction",
+    "target_mm",
+    "start_motor_mm",
+    "start_encoder_mm",
+    "start_motor_valid",
+    "start_encoder_valid",
+    "end_motor_mm",
+    "end_encoder_mm",
+    "end_motor_valid",
+    "end_encoder_valid",
+    "end_error_mm",
+    "end_max_position_error_mm",
+    "last_known_motor_mm",
+    "last_known_encoder_mm",
+    "last_known_elapsed_s",
+    "end_sample_available",
+    "move_issued",
+    "move_duration_s",
+    "duration_s",
+    "speed_mm_s",
+    "acceleration_mm_s2",
+    "run_current_setpoint_a",
+    "position_tolerance_mm",
+    "commanded_travel_mm",
+    "observed_encoder_travel_mm",
+    "cumulative_commanded_travel_mm",
+    "cumulative_observed_encoder_travel_mm",
+    "baseline_encoder_delta_mm",
+    "baseline_duration_delta_s",
+    "status",
+    "error",
+    "error_details_json",
+]
+
+
+def save_json(path: Path, value: dict[str, Any]) -> None:
+    """Replace a JSON report atomically."""
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(value, indent=2, allow_nan=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def error_details(exc: BaseException, depth: int = 0) -> dict[str, Any]:
+    """Keep API codes, firmware details and nested exceptions when supplied."""
+    code = getattr(exc, "code", None)
+    result: dict[str, Any] = {
+        "type": type(exc).__name__,
+        "message": str(exc),
+        "code": getattr(getattr(code, "value", None), "code", None),
+        "code_name": getattr(code, "name", None),
+        "detail": getattr(exc, "detail", {}),
+    }
+    if depth < 8:
+        result["wrapping"] = [
+            error_details(e, depth + 1) for e in getattr(exc, "wrapping", [])
+        ]
+        cause = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
+        if cause is not None:
+            result["cause"] = error_details(cause, depth + 1)
+    # Preserve unfamiliar detail payloads without breaking the fault report.
+    return json.loads(json.dumps(result, default=str))
+
+
+async def plunger_position(
+    api: OT3API, recorder: "PlungerRecorder | None" = None
+) -> tuple[float, float]:
+    """Save fresh position feedback before checking its validity."""
+    await api.refresh_positions(acquire_lock=False)
+    motor = (await api._backend.update_position())[Axis.P_L]
+    encoder = (await api._backend.update_encoder_position())[Axis.P_L]
+    if recorder is not None:
+        recorder.last_position = {
+            "motor_mm": motor if math.isfinite(motor) else None,
+            "encoder_mm": encoder if math.isfinite(encoder) else None,
+            "motor_valid": api.motor_status_ok(Axis.P_L),
+            "encoder_valid": api.encoder_status_ok(Axis.P_L),
+            "elapsed_s": time.monotonic() - recorder.started,
+        }
+    api._assert_motor_ok([Axis.P_L])
+    if not api.encoder_status_ok(Axis.P_L):
+        raise RuntimeError("Plunger encoder position invalid")
+    if not math.isfinite(motor) or not math.isfinite(encoder):
+        raise RuntimeError("Nonfinite plunger position")
+    return motor, encoder
+
+
+class PlungerRecorder:
+    """Write each P_L submove and keep bounded per-step reference statistics."""
+
+    def __init__(self, path: Path, started: float, result: dict[str, Any]) -> None:
+        """Initialize run-local references and travel counters."""
+        self.path = path
+        self.started = started
+        self.result = result
+        self.last_position: dict[str, Any] = {}
+        self.output: TextIO | None = None
+        self.writer: Any = None
+        self.stats: dict[str, Any] = {
+            "scope": "P_L commanded submoves; excludes homing, Z and Q",
+            "reference_kind": "first successful issued move per step; not a validated healthy baseline",
+            "position_tolerance_kind": "motion stop threshold; not a validated rail acceptance limit",
+            "commanded_travel_mm": 0.0,
+            "observed_encoder_travel_mm": 0.0,
+            "moves_without_valid_travel_feedback": 0,
+            "steps": {},
+        }
+        result["plunger_motion"] = self.stats
+
+    def __enter__(self) -> "PlungerRecorder":
+        """Open and flush the submove report header."""
+        self.output = (self.path / "plunger_moves.csv").open(
+            "w", newline="", encoding="utf-8"
+        )
+        self.writer = csv.DictWriter(self.output, fieldnames=MOVE_HEADER)
+        self.writer.writeheader()
+        self.output.flush()
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        """Close the submove report even when a motion fails."""
+        if self.output is not None:
+            self.output.close()
+
+    def save_fault(self, exc: BaseException) -> None:
+        """Persist known evidence without requesting more CAN feedback."""
+        fault = {
+            "utc_time": datetime.now(timezone.utc).isoformat(),
+            "cycle": self.result["attempted_cycles"],
+            "phase": self.result["phase"],
+            "last_known_plunger_position": self.last_position,
+            "error_details": error_details(exc),
+            "traceback": "".join(
+                traceback.format_exception(type(exc), exc, exc.__traceback__)
+            ),
+            "last_plunger_move": self.result.get("last_plunger_move"),
+        }
+        self.result["error_details"] = fault["error_details"]
+        save_json(self.path / "fault.json", fault)
+
+    async def move(
+        self,
+        api: OT3API,
+        target: float,
+        speed: float,
+        tolerance: float,
+        low: float,
+        high: float,
+        current: float,
+        acceleration: float,
+        step: str,
+    ) -> None:
+        """Record a move, including partial evidence on failure or cancellation."""
+        started = time.monotonic()
+        row: dict[str, Any] = {
+            "cycle": self.result["attempted_cycles"],
+            "phase": self.result["phase"],
+            "step": step,
+            "axis": "P_L",
+            "target_mm": target,
+            "speed_mm_s": speed,
+            "acceleration_mm_s2": acceleration,
+            "run_current_setpoint_a": current,
+            "position_tolerance_mm": tolerance,
+            "move_issued": False,
+            "end_sample_available": False,
+            "commanded_travel_mm": 0.0,
+            "observed_encoder_travel_mm": None,
+            "status": "FAIL",
+            "error": "",
+        }
+        details: dict[str, Any] = {}
+        move_duration = None
+        try:
+            if not math.isfinite(target) or not low <= target <= high:
+                raise ValueError(
+                    f"Plunger target {target} outside pipette travel [{low}, {high}]"
+                )
+            async with api._motion_lock:
+                motor, encoder = await plunger_position(api, self)
+                row.update(
+                    start_motor_mm=motor,
+                    start_encoder_mm=encoder,
+                    start_motor_valid=self.last_position["motor_valid"],
+                    start_encoder_valid=self.last_position["encoder_valid"],
+                )
+                delta = target - motor
+                row["direction"] = (
+                    "positive"
+                    if delta > 1e-9
+                    else "negative"
+                    if delta < -1e-9
+                    else "stationary"
+                )
+                if not math.isclose(motor, target, abs_tol=1e-9):
+                    row["move_issued"] = True
+                    row["commanded_travel_mm"] = abs(delta)
+                    self.stats["commanded_travel_mm"] += abs(delta)
+                    move_started = time.monotonic()
+                    try:
+                        await api._backend.move(
+                            {Axis.P_L: motor},
+                            {Axis.P_L: target},
+                            speed,
+                            HWStopCondition.none,
+                        )
+                    finally:
+                        move_duration = time.monotonic() - move_started
+                before_feedback = self.last_position
+                try:
+                    motor, encoder = await plunger_position(api, self)
+                finally:
+                    if self.last_position is not before_feedback:
+                        row["end_sample_available"] = True
+                        row["end_motor_mm"] = self.last_position["motor_mm"]
+                        row["end_encoder_mm"] = self.last_position["encoder_mm"]
+                        row["end_motor_valid"] = self.last_position["motor_valid"]
+                        row["end_encoder_valid"] = self.last_position["encoder_valid"]
+                error = max(
+                    abs(motor - encoder), abs(target - encoder), abs(target - motor)
+                )
+                row["end_max_position_error_mm"] = error
+                if error > tolerance:
+                    raise RuntimeError(
+                        f"Plunger position error: target={target}, motor={motor}, encoder={encoder}"
+                    )
+                row["status"] = "OK" if row["move_issued"] else "SKIPPED"
+        except BaseException as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"
+            details = error_details(exc)
+            raise
+        finally:
+            end_motor, end_encoder = row.get("end_motor_mm"), row.get("end_encoder_mm")
+            if end_motor is not None and end_encoder is not None:
+                row["end_error_mm"] = end_motor - end_encoder
+                row["end_max_position_error_mm"] = max(
+                    abs(end_motor - end_encoder),
+                    abs(target - end_encoder),
+                    abs(target - end_motor),
+                )
+            if row["move_issued"]:
+                if (
+                    end_encoder is not None
+                    and row.get("start_encoder_valid")
+                    and row.get("end_encoder_valid")
+                ):
+                    travel = abs(end_encoder - row["start_encoder_mm"])
+                    row["observed_encoder_travel_mm"] = travel
+                    self.stats["observed_encoder_travel_mm"] += travel
+                else:
+                    self.stats["moves_without_valid_travel_feedback"] += 1
+            row.update(
+                utc_time=datetime.now(timezone.utc).isoformat(),
+                elapsed_s=round(time.monotonic() - self.started, 6),
+                duration_s=time.monotonic() - started,
+                move_duration_s=move_duration,
+                last_known_motor_mm=self.last_position.get("motor_mm"),
+                last_known_encoder_mm=self.last_position.get("encoder_mm"),
+                last_known_elapsed_s=self.last_position.get("elapsed_s"),
+                cumulative_commanded_travel_mm=self.stats["commanded_travel_mm"],
+                cumulative_observed_encoder_travel_mm=self.stats[
+                    "observed_encoder_travel_mm"
+                ],
+                error_details_json=json.dumps(details, ensure_ascii=False),
+            )
+            self._update_reference(row)
+            self.result["last_plunger_move"] = row
+            self.writer.writerow(row)
+            assert self.output is not None
+            self.output.flush()
+
+    def _update_reference(self, row: dict[str, Any]) -> None:
+        """Compare like-for-like submoves with this run's first successful move."""
+        steps = self.stats["steps"]
+        key = f"{row['phase']}/{row['step']}"
+        stats = steps.setdefault(
+            key, {"successful_moves": 0, "failed_moves": 0, "skipped_moves": 0}
+        )
+        if row.get("end_max_position_error_mm") is not None:
+            stats["end_max_position_error_mm"] = max(
+                stats.get("end_max_position_error_mm", 0.0),
+                row["end_max_position_error_mm"],
+            )
+        if row["status"] == "FAIL":
+            stats["failed_moves"] += 1
+        elif row["status"] == "SKIPPED":
+            stats["skipped_moves"] += 1
+        else:
+            stats["successful_moves"] += 1
+            reference = stats.setdefault(
+                "reference",
+                {
+                    "cycle": row["cycle"],
+                    "start_encoder_mm": row["start_encoder_mm"],
+                    "end_encoder_mm": row["end_encoder_mm"],
+                    "target_mm": row["target_mm"],
+                    "speed_mm_s": row["speed_mm_s"],
+                    "acceleration_mm_s2": row["acceleration_mm_s2"],
+                    "run_current_setpoint_a": row["run_current_setpoint_a"],
+                    "move_duration_s": row["move_duration_s"],
+                },
+            )
+            # Only compare timing when travel and commanded settings match.
+            same_conditions = all(
+                math.isclose(row[field], reference[field], abs_tol=1e-6)
+                for field in (
+                    "start_encoder_mm",
+                    "target_mm",
+                    "speed_mm_s",
+                    "acceleration_mm_s2",
+                    "run_current_setpoint_a",
+                )
+            )
+            row["baseline_encoder_delta_mm"] = (
+                row["end_encoder_mm"] - reference["end_encoder_mm"]
+            )
+            if same_conditions:
+                row["baseline_duration_delta_s"] = (
+                    row["move_duration_s"] - reference["move_duration_s"]
+                )
