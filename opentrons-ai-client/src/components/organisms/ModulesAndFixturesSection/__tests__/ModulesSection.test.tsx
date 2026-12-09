@@ -3,10 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { renderWithProviders } from '/ai-client/__testing-utils__'
-import {
-  OPENTRONS_FLEX,
-  ROBOT_FIELD_NAME,
-} from '/ai-client/components/organisms/InstrumentsSection'
+import { OPENTRONS_FLEX } from '/ai-client/components/organisms/InstrumentsSection'
 import { i18n } from '/ai-client/i18n'
 
 import { ModulesAndFixturesSection } from '..'
@@ -28,7 +25,6 @@ const TestFormProviderComponent = ({
       <ModulesAndFixturesSection />
 
       <p>{`form is ${methods.formState.isValid ? 'valid' : 'invalid'}`}</p>
-      <p>{`robot: ${methods.watch(ROBOT_FIELD_NAME) ?? 'unset'}`}</p>
     </FormProvider>
   )
 }

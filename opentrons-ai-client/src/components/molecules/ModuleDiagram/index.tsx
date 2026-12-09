@@ -32,7 +32,7 @@ import temp_deck_gen_2_transparent from '/ai-client/assets/images/modules/temp_d
 import tempdeck_gen1 from '/ai-client/assets/images/modules/tempdeck_gen1.png'
 import thermocycler from '/ai-client/assets/images/modules/thermocycler.png'
 import thermocycler_gen2 from '/ai-client/assets/images/modules/thermocycler_gen2.png'
-import vacuum_module from '/ai-client/assets/images/modules/vacuum_module_v1.png'
+import vacuum_module_gen1 from '/ai-client/assets/images/modules/vacuum_module_v1.png'
 
 import styles from './modulediagram.module.css'
 
@@ -75,7 +75,7 @@ const MODULE_IMG_BY_TYPE: ModuleImg = {
     [FLEX_STACKER_MODULE_V1]: flex_stacker,
   },
   [VACUUM_MODULE_TYPE]: {
-    [VACUUM_MODULE_V1]: vacuum_module,
+    [VACUUM_MODULE_V1]: vacuum_module_gen1,
   },
 }
 
