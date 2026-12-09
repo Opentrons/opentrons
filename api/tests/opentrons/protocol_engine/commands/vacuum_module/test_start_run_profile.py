@@ -186,6 +186,9 @@ async def test_start_run_profile(
 
     result = await subject.execute(data)
     assert task is not None
+    # The command reports the pump engaged while the profile is still running.
+    assert result.state_update.vacuum_module_state_update != update_types.NO_CHANGE
+    assert result.state_update.vacuum_module_state_update.pump_engaged is True
 
     await task.asyncioTask
 
@@ -193,8 +196,8 @@ async def test_start_run_profile(
     decoy.verify(
         await vm_hardware.execute_profile(profile=expected_hc_steps, vent_after=True)
     )
-    # Every step in this profile has a hold, so the pump is off when it ends.
-    # ventAfter without equalizeTimeout leaves residual vacuum.
+    # Hardware reports the pump stopped. ventAfter without equalizeTimeout
+    # leaves residual vacuum.
     expected_state_update = update_types.StateUpdate()
     expected_state_update.update_vacuum_module_pump_engaged(
         "input-vacuum_module-id", False
@@ -306,9 +309,10 @@ async def test_start_run_profile_clears_pump_without_hardware(
     action_dispatcher: ActionDispatcher,
     model_utils: ModelUtils,
 ) -> None:
-    """Analysis has no module hardware, so the command update clears the pump.
+    """Analysis keeps the pump engaged until the protocol waits for the task.
 
-    A held step enables the pump only for that hold.
+    A held step enables the pump only for that hold. The end state is applied
+    when wait_for_tasks joins the task.
     """
     subject = StartRunProfileImpl(
         state_view=state_view,
@@ -357,19 +361,26 @@ async def test_start_run_profile_clears_pump_without_hardware(
     assert task is not None
     await task.asyncioTask
 
-    expected_state_update = update_types.StateUpdate()
-    expected_state_update.update_vacuum_module_pump_engaged(
-        "input-vacuum_module-id", False
-    )
-    expected_state_update.update_vacuum_module_residual_vacuum(
+    running_update = update_types.StateUpdate()
+    running_update.update_vacuum_module_pump_engaged("input-vacuum_module-id", True)
+    running_update.update_vacuum_module_residual_vacuum(
         "input-vacuum_module-id", residual_vacuum=False
     )
-    assert result.state_update == expected_state_update
+    assert result.state_update == running_update
     decoy.verify(
         action_dispatcher.dispatch(
             ApplyTaskStateUpdateAction(state_update=matchers.Anything())
         ),
         times=0,
+    )
+
+    real_task_handler.apply_deferred_state_updates([task.id])
+    finished_update = update_types.StateUpdate()
+    finished_update.update_vacuum_module_pump_engaged("input-vacuum_module-id", False)
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=finished_update)
+        )
     )
 
 
