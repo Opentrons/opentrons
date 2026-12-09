@@ -1,20 +1,23 @@
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
-import { Chip, RobotInfoLabel, StyledText } from '@opentrons/components'
+import { Chip, StyledText } from '@opentrons/components'
 import {
   ABSORBANCE_READER_TYPE,
   FLEX_STACKER_MODULE_TYPE,
   getModuleDisplayName,
+  getSlotDisplayNameFromAAWithFakes,
   HEATERSHAKER_MODULE_TYPE,
   MAGNETIC_BLOCK_TYPE,
   MAGNETIC_MODULE_TYPE,
   TEMPERATURE_MODULE_TYPE,
   THERMOCYCLER_MODULE_TYPE,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
 
 import { ModuleStatusContainer } from '../ModuleStatusContainer'
 import styles from './modulecontainer.module.css'
+import { VacuumModuleStatus } from './VacuumModuleStatus'
 
 import type { ReactNode } from 'react'
 import type { ModuleEntities, RobotState } from '@opentrons/step-generation'
@@ -24,7 +27,6 @@ interface ModuleContainerProps {
   moduleEntities: ModuleEntities
   moduleRobotState: RobotState['modules']
   slotId: string
-  headerPortalEl?: HTMLElement | null
 }
 
 export function ModuleContainer({
@@ -32,11 +34,14 @@ export function ModuleContainer({
   moduleEntities,
   moduleRobotState,
   slotId,
-  headerPortalEl,
 }: ModuleContainerProps): ReactNode {
   const { t } = useTranslation('protocol_visualization')
   const { model } = moduleEntities[moduleId]
   const { moduleState } = moduleRobotState[moduleId]
+  const isVacuumDock =
+    slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA ||
+    slotId ===
+      getSlotDisplayNameFromAAWithFakes(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
   const moduleDisplayName = getModuleDisplayName(model)
 
   let moduleDetails = null
@@ -218,6 +223,20 @@ export function ModuleContainer({
       )
       break
     }
+    case VACUUM_MODULE_TYPE: {
+      if (isVacuumDock) {
+        moduleDetails = (
+          <div className={styles.module_details_status_container}>
+            <StyledText desktopStyle="bodyDefaultRegular">
+              {t('collar_base')}
+            </StyledText>
+          </div>
+        )
+      } else {
+        moduleDetails = <VacuumModuleStatus moduleState={moduleState} />
+      }
+      break
+    }
     case MAGNETIC_BLOCK_TYPE: {
       //  no state to show
       break
@@ -228,19 +247,12 @@ export function ModuleContainer({
       )
   }
 
-  const header = (
-    <>
-      <RobotInfoLabel deckLabel={slotId} />
-      <StyledText desktopStyle="bodyDefaultSemiBold">
-        {moduleDisplayName}
-      </StyledText>
-    </>
-  )
-
   return (
     <div className={styles.container}>
       <div className={styles.main_content}>
-        {headerPortalEl != null ? createPortal(header, headerPortalEl) : header}
+        <StyledText desktopStyle="bodyDefaultSemiBold">
+          {moduleDisplayName}
+        </StyledText>
         {moduleDetails}
       </div>
     </div>

@@ -102,6 +102,8 @@ export interface UseRecoveryCommandsResult {
   manualRetrieve: () => Promise<CommandData[]>
   /* A non-terminal recovery-command */
   manualStore: () => Promise<CommandData[]>
+  /* A non-terminal recovery-command */
+  ventVacuumModule: () => Promise<CommandData[]>
 }
 
 // TODO(jh, 07-24-24): Create tighter abstractions for terminal vs. non-terminal commands.
@@ -621,6 +623,24 @@ export function useRecoveryCommands({
     }
   }, [chainRunRecoveryCommands, unvalidatedFailedCommand])
 
+  // Opens the vent and waits for the chamber to return to atmosphere.
+  // Non-terminal: the failed move is retried from the next recovery step.
+  const ventVacuumModule = useCallback(
+    (): Promise<CommandData[]> => {
+      const openVentCommand = buildVentVacuumModule(unvalidatedFailedCommand)
+      if (openVentCommand == null) {
+        return reportAndRouteFailedCmd(
+          new Error('Invalid use of vacuum module open vent command')
+        )
+      } else {
+        return chainRunRecoveryCommands([openVentCommand])
+      }
+    },
+    // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chainRunRecoveryCommands, unvalidatedFailedCommand]
+  )
+
   const manualRetrieve = useCallback(
     (): Promise<CommandData[]> => {
       const manualRetrieveCommand = buildManualRetrieve(
@@ -714,6 +734,7 @@ export function useRecoveryCommands({
     manualStore,
     closeLabwareLatch,
     releaseLabwareLatch,
+    ventVacuumModule,
   }
 }
 
@@ -762,6 +783,33 @@ export const HOME_EXCEPT_PLUNGERS: CreateCommand = {
 export const HOME_ALL: CreateCommand = {
   commandType: 'home',
   params: {},
+}
+
+// Matches the hardware default wait for pressure to return near atmosphere.
+const VACUUM_EQUALIZE_TIMEOUT_S = 120
+
+const buildVentVacuumModule = (
+  failedCommand: FailedCommand | null
+): CreateCommand | null => {
+  const error = failedCommand?.error
+  if (
+    error == null ||
+    error.errorType !== DEFINED_ERROR_TYPES.VACUUM_MODULE_UNDER_VACUUM
+  ) {
+    return null
+  }
+  const moduleId = error.errorInfo?.moduleId
+  if (typeof moduleId !== 'string' || moduleId.length === 0) {
+    return null
+  }
+  return {
+    commandType: 'vacuumModule/openVent',
+    intent: 'fixit',
+    params: {
+      moduleId,
+      equalizeTimeout: VACUUM_EQUALIZE_TIMEOUT_S,
+    },
+  }
 }
 
 const buildHomeShuttle = (

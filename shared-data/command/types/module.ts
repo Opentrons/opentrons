@@ -710,6 +710,8 @@ interface BaseVacuumModulePumpParams extends ModuleOnlyParams {
   // in seconds
   timeout?: number
   ventAfter?: boolean
+  // in seconds; wait for atmospheric after venting
+  equalizeTimeout?: number
   taskId?: string | null
 }
 
@@ -721,6 +723,10 @@ interface VacuumModuleSetTargetPressureParams extends BaseVacuumModulePumpParams
 interface VacuumModuleSetTargetPowerParams extends BaseVacuumModulePumpParams {
   // in % between 0 and 100
   percentPower: number
+}
+
+interface VacuumModuleVentCreateCommand extends ModuleOnlyParams {
+  equalizeTimeout?: number
 }
 
 export interface VacuumModuleSetTargetPressureCreateCommand extends CommonCommandCreateInfo {
@@ -740,7 +746,7 @@ export interface VacuumModuleStopPumpCreateCommand extends CommonCommandCreateIn
 
 export interface VacuumModuleOpenVentCreateCommand extends CommonCommandCreateInfo {
   commandType: 'vacuumModule/openVent'
-  params: ModuleOnlyParams
+  params: VacuumModuleVentCreateCommand
 }
 
 export interface VacuumModuleCloseVentCreateCommand extends CommonCommandCreateInfo {

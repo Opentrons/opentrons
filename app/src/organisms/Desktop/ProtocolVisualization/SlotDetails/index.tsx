@@ -1,4 +1,12 @@
-import { getIsTiprack } from '@opentrons/shared-data'
+import { MODULE_ICON_NAME_BY_TYPE, RobotInfoLabel } from '@opentrons/components'
+import {
+  FLEX_ROBOT_TYPE,
+  getAddressableAreaNamesFromLoadedModule,
+  getDeckDefFromRobotType,
+  getIsTiprack,
+  getSlotDisplayNameFromAAWithFakes,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+} from '@opentrons/shared-data'
 import {
   FAKE_HOPPER_LOCATION_MAP,
   getFullStackFromLabwares,
@@ -13,7 +21,9 @@ import { TipDisposalSlot } from '../SecondWindow/TipDisposalSlot'
 import { TipPickupSlot } from '../SecondWindow/TipPickupSlot'
 import styles from './slotdetails.module.css'
 
+import type { ReactNode } from 'react'
 import type {
+  AddressableAreaName,
   Liquid,
   LoadLabwareRunTimeCommand,
   ProtocolAnalysisOutput,
@@ -32,7 +42,7 @@ interface SlotDetailsProps {
   analysis: ProtocolAnalysisOutput
   liquids: Liquid[]
 }
-export function SlotDetails(props: SlotDetailsProps): JSX.Element {
+export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const { slotId, robotState, invariantContext, analysis, liquids } = props
   const { labware, modules } = robotState
   const {
@@ -45,14 +55,31 @@ export function SlotDetails(props: SlotDetailsProps): JSX.Element {
   const loadLabwareCommands = commands.filter(
     command => command.commandType === 'loadLabware'
   )
-  const stackOfLabwareOnSlot = getFullStackFromLabwares(labware, slotId)
   const isHopperSlot = HOPPER_FAKE_LOCATIONS.includes(slotId)
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
     : slotId
-  const moduleOnSlot = Object.entries(modules).find(
-    ([id, module]) => module.slot === mappedSlot
-  )
+  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
+  const moduleOnSlot =
+    Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
+    Object.entries(modules).find(([id, module]) => {
+      const model = moduleEntities[id]?.model
+      if (model == null) {
+        return false
+      }
+      return getAddressableAreaNamesFromLoadedModule(
+        model,
+        module.slot,
+        deckDef
+      ).includes(slotId as AddressableAreaName)
+    })
+  const stackOfLabwareOnSlot = getFullStackFromLabwares(labware, slotId)
+  const moduleDisplaySlot =
+    slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+      ? getSlotDisplayNameFromAAWithFakes(
+          VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+        )
+      : mappedSlot
   const labwareEntitiesExtended = Object.entries(labwareEntities).reduce(
     (acc: Record<string, LabwareEntityExtended>, [key, entity]) => {
       const matchingCommand =
@@ -132,32 +159,47 @@ export function SlotDetails(props: SlotDetailsProps): JSX.Element {
     }
   }
 
+  if (isSlotEmpty) {
+    return (
+      <div className={styles.slot_detail_container}>
+        <SlotDetailsEmptyState slotId={slotId} />
+      </div>
+    )
+  }
+
   return (
-    <>
-      {isSlotEmpty ? (
-        <div className={styles.slot_detail_container}>
-          <SlotDetailsEmptyState slotId={slotId} />
-        </div>
-      ) : null}
-      <div className={styles.slot_container}>
-        <div className={styles.slot_details}>
-          {renderLabwareContent()}
-          {disposalType != null ? (
-            <TipDisposalSlot
-              robotState={robotState}
-              disposalType={disposalType}
-            />
-          ) : null}
-          {moduleOnSlot != null ? (
+    <div className={styles.slot_container}>
+      <div className={styles.slot_details}>
+        {renderLabwareContent()}
+        {disposalType != null ? (
+          <TipDisposalSlot
+            robotState={robotState}
+            disposalType={disposalType}
+          />
+        ) : null}
+        {moduleOnSlot != null ? (
+          <>
+            {topMostLabwareOnSlot == null ? (
+              <div className={styles.slot_info_container}>
+                <RobotInfoLabel deckLabel={moduleDisplaySlot} />
+                <RobotInfoLabel
+                  iconName={
+                    MODULE_ICON_NAME_BY_TYPE[
+                      moduleEntities[moduleOnSlot[0]].type
+                    ]
+                  }
+                />
+              </div>
+            ) : null}
             <ModuleContainer
               moduleId={moduleOnSlot[0]}
               moduleEntities={moduleEntities}
               moduleRobotState={modules}
-              slotId={mappedSlot}
+              slotId={moduleDisplaySlot}
             />
-          ) : null}
-        </div>
+          </>
+        ) : null}
       </div>
-    </>
+    </div>
   )
 }

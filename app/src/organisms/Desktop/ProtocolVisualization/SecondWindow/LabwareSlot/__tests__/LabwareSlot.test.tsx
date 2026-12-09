@@ -1,7 +1,12 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fixture96Plate } from '@opentrons/shared-data'
+import {
+  fixture96Plate,
+  getModuleDisplayName,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
 
 import { renderWithProviders } from '/app/__testing-utils__'
 import { i18n } from '/app/i18n'
@@ -123,6 +128,43 @@ describe('LabwareSlot', () => {
     expect(screen.getByText('Mock 96 Well Plate')).toBeInTheDocument()
   })
 
+  it('should display the vacuum dock as A4', () => {
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: {
+          stack: [MOCK_LABWARE_ID, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA],
+        },
+      },
+    }
+    render(props)
+    expect(screen.getByTestId('RobotInfoLabel_A4')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId(
+        `RobotInfoLabel_${VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA}`
+      )
+    ).not.toBeInTheDocument()
+  })
+
+  it('should show the vacuum module icon and name for labware on the vacuum dock', () => {
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: {
+          stack: [MOCK_LABWARE_ID, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA],
+        },
+      },
+    }
+    props.moduleEntities = {
+      vacuumId: { type: VACUUM_MODULE_TYPE, model: 'vacuumModuleV1' },
+    } as unknown as ModuleEntities
+    render(props)
+    expect(screen.getByTestId('RobotInfoLabel_ot-vacuum')).toBeInTheDocument()
+    expect(
+      screen.getByText(getModuleDisplayName('vacuumModuleV1'))
+    ).toBeInTheDocument()
+  })
+
   it('should render labware nickname when provided', () => {
     render(props)
     expect(screen.getByText('Test Plate')).toBeInTheDocument()
@@ -151,5 +193,35 @@ describe('LabwareSlot', () => {
     }
     render(props)
     expect(screen.getByText('mock LabwareRender')).toBeInTheDocument()
+  })
+
+  it('should list each stacked labware once when the stack repeats a parent id', () => {
+    const spacerId = 'spacerId'
+    props.labwareEntities = {
+      ...createMockLabwareEntities(),
+      [spacerId]: {
+        id: spacerId,
+        labwareDefURI: 'opentrons/opentrons_spacer/1',
+        def: {
+          ...fixture96Plate,
+          metadata: {
+            ...fixture96Plate.metadata,
+            displayName: 'Mock Spacer',
+          },
+        } as LabwareDefinition2,
+        pythonName: 'mock_spacer',
+      },
+    }
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: {
+          stack: [MOCK_LABWARE_ID, spacerId, spacerId, MOCK_SLOT],
+        },
+      },
+    }
+
+    render(props)
+    expect(screen.getAllByText('Mock Spacer')).toHaveLength(1)
   })
 })

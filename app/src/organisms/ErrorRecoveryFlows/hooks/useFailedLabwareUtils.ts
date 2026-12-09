@@ -224,6 +224,7 @@ export function getRelevantFailedLabwareCmdFrom({
     case ERROR_KINDS.STALL_OR_COLLISION:
       return getRelevantPickUpTipCommand(failedCommandByRunRecord, runCommands)
     case ERROR_KINDS.GRIPPER_ERROR:
+    case ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM:
       return failedCommandByRunRecord as MoveLabwareRunTimeCommand
     case ERROR_KINDS.STACKER_STALLED:
     case ERROR_KINDS.STACKER_SHUTTLE_MISSING:

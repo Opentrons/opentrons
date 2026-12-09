@@ -143,8 +143,10 @@ export const RECOMMENDED_LABWARE_BY_MODULE: {
     'opentrons_vacuum_manifold_collar_short',
     'opentrons_96_wellplate_200ul_pcr_full_skirt',
     'nest_96_wellplate_2ml_deep',
-    'opentrons_vacuum_manifold_spacer_tall',
-    'opentrons_vacuum_manifold_spacer_short',
+    'opentrons_vacuum_manifold_spacer_3.2mm',
+    'opentrons_vacuum_manifold_spacer_5.2mm',
+    'opentrons_vacuum_manifold_spacer_7.25mm',
+    'opentrons_vacuum_manifold_spacer_12.8mm',
   ],
   // TODO (nd: 2026/05/20): audit this once recommended labware is finalized
   [VACUUM_MODULE_TYPE_WITH_LABWARE]: [

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -13,7 +12,12 @@ import {
   StyledText,
   Tag,
 } from '@opentrons/components'
-import { getLabwareViewBox } from '@opentrons/shared-data'
+import {
+  getLabwareViewBox,
+  getModuleDisplayName,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
 import {
   getSlotInLocationStack,
   HOPPER_STACKER_LOCATION,
@@ -26,11 +30,7 @@ import styles from './labwareslot.module.css'
 
 import type { ReactNode } from 'react'
 import type { WellGroup } from '@opentrons/components'
-import type {
-  Liquid,
-  LoadLidStackRunTimeCommand,
-  RunTimeCommand,
-} from '@opentrons/shared-data'
+import type { Liquid, RunTimeCommand } from '@opentrons/shared-data'
 import type {
   FlexStackerModuleState,
   LabwareEntities,
@@ -45,8 +45,6 @@ interface LabwareSlotContainerProps {
   liquids: Liquid[]
   robotState: RobotState
   moduleEntities: ModuleEntities
-  // when set, the header block is rendered into this element via portal
-  headerPortalEl?: HTMLElement | null
 }
 export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
   const {
@@ -56,16 +54,25 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
     liquids,
     robotState,
     moduleEntities,
-    headerPortalEl,
   } = props
   const { labware, pipettes, liquidState, modules } = robotState
+  const { stack } = labware[topLabwareOnSlotId]
+  const stackModuleIds = stack.filter(
+    item => item !== topLabwareOnSlotId && moduleEntities[item] != null
+  )
+  // labware loaded on the vacuum dock has no module id in its stack
+  // FIXME: remove this special case once getResultingTimelineFrameFromRunCommands
+  // (step-generation) builds the same dock stack as moveLabware:
+  // [..., VACUUM_DOCK_LOCATION, vacuumModuleId, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA]
+  const moduleStackItems =
+    stackModuleIds.length === 0 &&
+    stack.includes(VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA)
+      ? Object.keys(moduleEntities).filter(
+          id => moduleEntities[id].type === VACUUM_MODULE_TYPE
+        )
+      : stackModuleIds
   const { t } = useTranslation('protocol_visualization')
   const [hoveredWellName, setHoveredWellName] = useState<string | null>(null)
-  const lidStackCommand = commands.find(
-    (command): command is LoadLidStackRunTimeCommand =>
-      command.commandType === 'loadLidStack' &&
-      command.result?.labwareIds?.includes(topLabwareOnSlotId) === true
-  )
   const pipetteTemporalProperties = Object.entries(pipettes).find(
     ([_, pipette]) => pipette.entityId === topLabwareOnSlotId
   )
@@ -154,91 +161,85 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
     {}
   )
   const topLabwareURI = labwareEntities[topLabwareOnSlotId].labwareDefURI
-  const stackQuantity = labware[topLabwareOnSlotId].stack.filter(
-    id =>
-      labware[id] != null && labwareEntities[id].labwareDefURI === topLabwareURI
+  // the robot state stack can list a parent labware more than once; dedupe
+  // so each labware is counted and rendered once
+  // FIXME: remove this dedupe once getResultingTimelineFrameFromRunCommands
+  // stops pushing the parent labwareId before spreading its stack,
+  // which already starts with that id
+  const uniqueStack = [...new Set(labware[topLabwareOnSlotId].stack)]
+  const sameLabwareCount = uniqueStack.filter(
+    id => labwareEntities[id]?.labwareDefURI === topLabwareURI
   ).length
-  const quantity =
-    hopperGroups != null
-      ? hopperGroups.length
-      : stackQuantity > 0
-        ? stackQuantity
-        : (lidStackCommand?.params?.quantity ?? 1)
-  const adapterId = labware[topLabwareOnSlotId].stack.find(
+  const quantity = hopperGroups != null ? hopperGroups.length : sameLabwareCount
+
+  const belowTopLabwareIds = uniqueStack.filter(
     id =>
-      labwareEntities[id]?.def.allowedRoles?.includes('adapter') &&
-      !labwareEntities[topLabwareOnSlotId].def.allowedRoles?.includes('adapter')
+      id !== topLabwareOnSlotId &&
+      id !== adjustedTopLabwareId &&
+      labwareEntities[id] != null &&
+      labwareEntities[id].labwareDefURI !== topLabwareURI
   )
-  const stackItems =
-    labware[topLabwareOnSlotId]?.stack.filter(
-      item => item !== topLabwareOnSlotId
-    ) ?? []
-  const moduleStackItems = stackItems.filter(
-    item => moduleEntities[item] != null
+  const hasStackedLabware = stack.some(
+    item => item !== topLabwareOnSlotId && labware[item] != null
   )
-  const hasStackedLabware = stackItems.some(item => labware[item] != null)
-  const hasHopper = stackItems.includes(HOPPER_STACKER_LOCATION)
-  const showStackedIcon =
-    hasStackedLabware || (hopperGroups != null && hopperGroups.length > 1)
-
-  const header = (
-    <div className={styles.header}>
-      {/* header icon part */}
-      <div className={styles.header_icons}>
-        <RobotInfoLabel
-          key="slotLabel"
-          deckLabel={hasHopper ? t('stacker_slot', { slot }) : slot}
-        />
-        {moduleStackItems.map((item, index) => (
-          <RobotInfoLabel
-            key={`${item}-${index}`}
-            iconName={MODULE_ICON_NAME_BY_TYPE[moduleEntities[item].type]}
-          />
-        ))}
-        {showStackedIcon ? (
-          <RobotInfoLabel key="stackedIcon" iconName="stacked" />
-        ) : null}
-      </div>
-      {/* header icon part */}
-
-      {/* header text part */}
-      <div className={styles.header_container}>
-        <div className={styles.header_text}>
-          {labwareNickname != null ? (
-            <StyledText desktopStyle="captionSemiBold">
-              {labwareNickname}
-            </StyledText>
-          ) : null}
-          <StyledText desktopStyle="bodyDefaultRegular">
-            {labwareDisplayName}
-          </StyledText>
-          {isTopLabwareLid ? (
-            <StyledText desktopStyle="captionSemiBold">
-              {`With ${labwareEntities[topLabwareOnSlotId].def.metadata.displayName}`}
-            </StyledText>
-          ) : null}
-        </div>
-        {quantity > 1 ? (
-          <div className={styles.tag_container}>
-            <Tag text={t('quantity', { quantity })} type="default" />
-          </div>
-        ) : null}
-      </div>
-      {adapterId != null ? (
-        <>
-          <Divider className={styles.full_width_divider} />
-          <StyledText desktopStyle="captionSemiBold">
-            {labwareEntities[adapterId].def.metadata.displayName}
-          </StyledText>
-        </>
-      ) : null}
-      {/* header text part */}
-    </div>
-  )
+  const showStackedBadge = hasStackedLabware || quantity > 1
+  // Match the pre-change visual size and the ANSI-plate corner inset from
+  // x=235/y=155 (scale 0.5 → ~10mm from right, ~8mm from back). Anchor to
+  // each labware's viewBox so shorter lids keep that same relative corner.
+  const stackedBadgeScale = 0.5
+  const stackedBadgeInsetXMm = 10
+  const stackedBadgeInsetYMm = 8
+  const stackedBadgeViewBoxPadMm = 12
+  const stackedBadgeX =
+    (labwareViewBox.maxX - stackedBadgeInsetXMm) / stackedBadgeScale
+  const stackedBadgeY =
+    (labwareViewBox.maxY - stackedBadgeInsetYMm) / stackedBadgeScale
+  const viewBoxWidth =
+    labwareViewBox.xDimension +
+    (showStackedBadge ? stackedBadgeViewBoxPadMm : 0)
+  const viewBoxHeight =
+    labwareViewBox.yDimension +
+    (showStackedBadge ? stackedBadgeViewBoxPadMm : 0)
 
   return (
     <div className={styles.container}>
-      {headerPortalEl != null ? createPortal(header, headerPortalEl) : header}
+      <div className={styles.header_stack}>
+        <div className={styles.header_container}>
+          <div className={styles.labware_summary}>
+            {moduleStackItems.map(item => (
+              <div key={item} className={styles.module_summary}>
+                <RobotInfoLabel
+                  iconName={MODULE_ICON_NAME_BY_TYPE[moduleEntities[item].type]}
+                />
+                <StyledText desktopStyle="bodyDefaultSemiBold">
+                  {getModuleDisplayName(moduleEntities[item].model)}
+                </StyledText>
+              </div>
+            ))}
+            {labwareNickname != null && (
+              <StyledText desktopStyle="bodyDefaultSemiBold">
+                {labwareNickname}
+              </StyledText>
+            )}
+            <StyledText desktopStyle="bodyDefaultRegular" color={COLORS.grey60}>
+              {labwareDisplayName}
+            </StyledText>
+          </div>
+          {showStackedBadge ? (
+            <div className={styles.tag_container}>
+              <Tag text={t('quantity', { quantity })} type="default" />
+            </div>
+          ) : null}
+        </div>
+        {belowTopLabwareIds.map(labwareId => (
+          <div key={labwareId} className={styles.stacked_labware_item}>
+            <Divider className={styles.full_width_divider} />
+            <StyledText desktopStyle="bodyDefaultSemiBold">
+              {labwareEntities[labwareId].def.metadata.displayName}
+            </StyledText>
+          </div>
+        ))}
+      </div>
       <div className={styles.body_container}>
         <WellTooltip
           ingredNames={ingredNames}
@@ -248,7 +249,7 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
             <div className={styles.labware_render_container}>
               <RobotWorkSpace
                 key={topLabwareOnSlotId}
-                viewBox={`${labwareViewBox.minX} ${labwareViewBox.minY} ${labwareViewBox.xDimension + (quantity > 1 ? 10 : 0)} ${labwareViewBox.yDimension + (quantity > 1 ? 5 : 0)}`}
+                viewBox={`${labwareViewBox.minX} ${labwareViewBox.minY} ${viewBoxWidth} ${viewBoxHeight}`}
               >
                 {() => (
                   <>
@@ -275,29 +276,27 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
                         }}
                       />
                     </g>
-                    {quantity > 1 ? (
-                      <>
-                        <g transform="scale(0.5)">
-                          <RobotCoordsForeignObject
-                            width="1.5rem"
-                            height="1.25rem"
-                            x={235}
-                            y={155}
-                          >
-                            <RobotInfoLabel
-                              height="1rem"
-                              svgSize="0.875rem"
-                              highlight
-                              iconName="stacked"
-                            />
-                          </RobotCoordsForeignObject>
-                        </g>
-                      </>
+                    {showStackedBadge ? (
+                      <g transform={`scale(${stackedBadgeScale})`}>
+                        <RobotCoordsForeignObject
+                          width="1.5rem"
+                          height="1.25rem"
+                          x={stackedBadgeX}
+                          y={stackedBadgeY}
+                        >
+                          <RobotInfoLabel
+                            height="1rem"
+                            svgSize="0.875rem"
+                            highlight
+                            iconName="stacked"
+                          />
+                        </RobotCoordsForeignObject>
+                      </g>
                     ) : null}
                   </>
                 )}
               </RobotWorkSpace>
-              {quantity > 1 ? (
+              {showStackedBadge ? (
                 <div className={styles.labware_text_align}>
                   <StyledText
                     desktopStyle="captionRegular"

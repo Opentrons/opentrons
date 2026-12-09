@@ -12,7 +12,7 @@ from opentrons_shared_data.deck.types import DeckDefinitionV5
 from opentrons_shared_data.labware.labware_definition import LabwareDefinition
 from opentrons_shared_data.robot.types import RobotType
 
-from opentrons.hardware_control import HardwareControlAPI, OT2HardwareControlAPI
+from opentrons.hardware_control import HardwareControlAPI
 from opentrons.hardware_control.modules import MagDeck, TempDeck
 from opentrons.hardware_control.types import PauseType as HardwarePauseType
 from opentrons.protocol_engine import (
@@ -68,6 +68,7 @@ from opentrons.protocol_engine.types import (
     LabwareOffsetCreateInternal,
     LabwareOffsetVector,
     LabwareUri,
+    LabwareWellId,
     LegacyLabwareOffsetCreate,
     LegacyLabwareOffsetLocation,
     Liquid,
@@ -75,8 +76,9 @@ from opentrons.protocol_engine.types import (
     ModuleModel,
     OnAddressableAreaOffsetLocationSequenceComponent,
     PostRunHardwareState,
+    TipGeometry,
 )
-from opentrons.types import DeckSlotName
+from opentrons.types import DeckSlotName, MountType
 
 
 @pytest.fixture
@@ -107,12 +109,6 @@ def queue_worker(decoy: Decoy) -> QueueWorker:
 def model_utils(decoy: Decoy) -> ModelUtils:
     """Get mock ModelUtils."""
     return decoy.mock(cls=ModelUtils)
-
-
-@pytest.fixture
-def hardware_api(decoy: Decoy) -> HardwareControlAPI:
-    """Get a mock HardwareControlAPI."""
-    return decoy.mock(cls=OT2HardwareControlAPI)
 
 
 @pytest.fixture
@@ -364,6 +360,137 @@ def test_add_fixit_command(
 
     result = subject.add_command(original_request)
     assert result == queued
+
+
+def test_add_wait_for_tasks_fixit_queues_originating_command_first(
+    decoy: Decoy,
+    state_store: StateStore,
+    action_dispatcher: ActionDispatcher,
+    model_utils: ModelUtils,
+    subject: ProtocolEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A waitForTasks fixit should queue a new start_* before the rewritten wait."""
+    created_at = datetime(year=2021, month=1, day=1)
+    robot_type: RobotType = "OT-3 Standard"
+    wait_request = commands.WaitForTasksCreate(
+        params=commands.WaitForTasksParams(task_ids=["old-task"]),
+        intent=commands.CommandIntent.FIXIT,
+    )
+    start_create = commands.vacuum_module.StartSetVacuumPressureCreate(
+        params=commands.vacuum_module.StartSetVacuumPressureParams(
+            moduleId="vacuum-module-id",
+            gaugePressure=-800.0,
+            taskId="new-task",
+        ),
+        intent=commands.CommandIntent.FIXIT,
+    )
+    rewritten_wait = wait_request.model_copy(
+        update={"params": commands.WaitForTasksParams(task_ids=["new-task"])}
+    )
+    queued_start = commands.vacuum_module.StartSetVacuumPressure(
+        id="start-command-id",
+        key="start-command-key",
+        status=commands.CommandStatus.QUEUED,
+        createdAt=created_at,
+        params=start_create.params,
+        intent=commands.CommandIntent.FIXIT,
+    )
+    queued_wait = commands.WaitForTasks(
+        id="wait-command-id",
+        key="wait-command-key",
+        status=commands.CommandStatus.QUEUED,
+        createdAt=created_at,
+        params=rewritten_wait.params,
+        intent=commands.CommandIntent.FIXIT,
+    )
+
+    monkeypatch.setattr(
+        "opentrons.protocol_engine.commands.background_task_recovery.expand_wait_for_tasks_fixit",
+        lambda *args, **kwargs: ([start_create], ["new-task"]),
+    )
+
+    decoy.when(state_store.config).then_return(
+        Config(robot_type=robot_type, deck_type=DeckType.OT3_STANDARD)
+    )
+    decoy.when(
+        slot_standardization.standardize_command(wait_request, robot_type)
+    ).then_return(wait_request)
+    decoy.when(
+        slot_standardization.standardize_command(start_create, robot_type)
+    ).then_return(start_create)
+
+    ids = iter(["start-command-id", "wait-command-id"])
+    decoy.when(model_utils.generate_id()).then_do(lambda prefix="": next(ids))
+    decoy.when(model_utils.get_timestamp()).then_return(created_at)
+
+    def _stub_queued_start(*_a: object, **_k: object) -> None:
+        decoy.when(state_store.commands.get("start-command-id")).then_return(
+            queued_start
+        )
+
+    def _stub_queued_wait(*_a: object, **_k: object) -> None:
+        decoy.when(state_store.commands.get("wait-command-id")).then_return(queued_wait)
+
+    decoy.when(
+        state_store.commands.validate_action_allowed(
+            QueueCommandAction(
+                command_id="start-command-id",
+                created_at=created_at,
+                request=start_create,
+                request_hash=None,
+            )
+        )
+    ).then_return(
+        QueueCommandAction(
+            command_id="start-command-id",
+            created_at=created_at,
+            request=start_create,
+            request_hash=None,
+        )
+    )
+    decoy.when(
+        action_dispatcher.dispatch(  # type: ignore[func-returns-value]
+            QueueCommandAction(
+                command_id="start-command-id",
+                created_at=created_at,
+                request=start_create,
+                request_hash=None,
+            )
+        )
+    ).then_do(_stub_queued_start)
+
+    decoy.when(
+        state_store.commands.validate_action_allowed(
+            QueueCommandAction(
+                command_id="wait-command-id",
+                created_at=created_at,
+                request=rewritten_wait,
+                request_hash=None,
+            )
+        )
+    ).then_return(
+        QueueCommandAction(
+            command_id="wait-command-id",
+            created_at=created_at,
+            request=rewritten_wait,
+            request_hash=None,
+        )
+    )
+    decoy.when(
+        action_dispatcher.dispatch(  # type: ignore[func-returns-value]
+            QueueCommandAction(
+                command_id="wait-command-id",
+                created_at=created_at,
+                request=rewritten_wait,
+                request_hash=None,
+            )
+        )
+    ).then_do(_stub_queued_wait)
+
+    result = subject.add_command(wait_request)
+
+    assert result == queued_wait
 
 
 def test_add_fixit_command_raises(
@@ -656,7 +783,7 @@ def test_pause(
 
 
 @pytest.mark.parametrize("reconcile_false_positive", [True, False])
-def test_resume_from_recovery(
+async def test_resume_from_recovery(
     decoy: Decoy,
     state_store: StateStore,
     action_dispatcher: ActionDispatcher,
@@ -664,24 +791,63 @@ def test_resume_from_recovery(
     reconcile_false_positive: bool,
 ) -> None:
     """It should dispatch a ResumeFromRecoveryAction."""
+    # Ready is false, so this does not try to move the plunger.
+    false_positive_update = StateUpdate().set_pipette_ready_to_aspirate(
+        "pipette-id", False
+    )
     decoy.when(state_store.commands.get_state_update_for_false_positive()).then_return(
-        sentinel.state_update_for_false_positive
+        false_positive_update
     )
     empty_state_update = StateUpdate()
 
     expected_action = ResumeFromRecoveryAction(
-        sentinel.state_update_for_false_positive
-        if reconcile_false_positive
-        else empty_state_update
+        false_positive_update if reconcile_false_positive else empty_state_update
     )
 
     decoy.when(
         state_store.commands.validate_action_allowed(expected_action)
     ).then_return(expected_action)
 
-    subject.resume_from_recovery(reconcile_false_positive)
+    await subject.resume_from_recovery(reconcile_false_positive)
 
     decoy.verify(action_dispatcher.dispatch(expected_action))
+
+
+async def test_resume_from_recovery_prepares_plunger_before_dispatch(
+    decoy: Decoy,
+    hardware_api: HardwareControlAPI,
+    state_store: StateStore,
+    action_dispatcher: ActionDispatcher,
+    subject: ProtocolEngine,
+) -> None:
+    """A false-positive pickup should move the plunger before the protocol resumes."""
+    tip = TipGeometry(length=40, diameter=1, volume=200)
+    state_update = (
+        StateUpdate()
+        .update_pipette_tip_state(
+            pipette_id="pipette-id",
+            tip_geometry=tip,
+            tip_source=LabwareWellId(labware_id="labware-id", well_name="A1"),
+        )
+        .set_pipette_ready_to_aspirate("pipette-id", True)
+    )
+    mount = MountType.LEFT.to_hw_mount()
+    decoy.when(state_store.commands.get_state_update_for_false_positive()).then_return(
+        state_update
+    )
+    decoy.when(state_store.pipettes.get_mount("pipette-id")).then_return(MountType.LEFT)
+    expected_action = ResumeFromRecoveryAction(state_update)
+    decoy.when(
+        state_store.commands.validate_action_allowed(expected_action)
+    ).then_return(expected_action)
+
+    await subject.resume_from_recovery(True)
+
+    decoy.verify(
+        hardware_api.cache_tip(mount=mount, tip_length=tip.length),
+        await hardware_api.prepare_for_aspirate(mount=mount),
+        action_dispatcher.dispatch(expected_action),
+    )
 
 
 @pytest.mark.parametrize("drop_tips_after_run", [True, False])
