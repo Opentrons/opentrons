@@ -43,14 +43,11 @@ Easily create a protocol to run on your robot with this graphical tool.
 
 ## Contributing
 
-We love contributors! Here is the best way to work with us:
+We love contributors! To get started working with our codebase, follow the steps in the [development environment setup guide][dev_setup]. And before you submit a pull request, read [the contributing guide][contributing].
 
-1.  Filing a [bug report](https://github.com/Opentrons/opentrons/issues). We will fix these as quickly as we can, and appreciate your help uncovering bugs in our code.
-
-2.  Submit a pull request with any new features you've added to a branch of the API or App. We will reach out to talk with you about integration testing and launching it into our product!
-
-For more information and development setup instructions, please read [the contributing guide][contributing].
+For bug reports, contact Opentrons Support at <support@opentrons.com>.
 
 Enjoy!
 
+[dev_setup]: ./DEVELOPMENT.md
 [contributing]: ./CONTRIBUTING.md
