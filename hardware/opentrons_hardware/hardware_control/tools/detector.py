@@ -140,6 +140,12 @@ async def _handle_pipette_info(
             PipetteInformation(
                 name=name,
                 name_int=response.payload.name.value,
+                identity_blank=(
+                    response.payload.name.value,
+                    response.payload.model.value,
+                    response.payload.serial.value,
+                )
+                in ((0, 0, bytes(16)), (0xFFFF, 0xFFFF, b"\xff" * 16)),
                 model=model_versionstring_from_int(response.payload.model.value),
                 serial=_decode_or_default(response.payload.serial.value),
             ),

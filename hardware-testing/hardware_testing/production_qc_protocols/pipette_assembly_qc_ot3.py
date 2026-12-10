@@ -1,4 +1,4 @@
-"""Flex QC with one right P1000S A12 liquid reference per tested tip volume."""
+"""Flex QC with one right P1000S liquid reference per tested tip volume."""
 import asyncio
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, fields, replace
@@ -250,6 +250,7 @@ LIQUID_PROBE_CONFIRM_DELAY_SECONDS = 0.05
 LIQUID_PROBE_PLUNGER_STEP_MM = 0.3
 LIQUID_PROBE_PLUNGER_SPEED_MM_PER_S = 15.0
 REFERENCE_MOUNT = OT3Mount.RIGHT
+REFERENCE_TIP_WELL = "A10"
 REFERENCE_PIPETTE_TYPE = "flex_1channel_1000"
 # Labware offsets are run-level geometry and are shared by both mounts.  The
 # liquid-probe fixture is the one exception in how it is *used*: the right
@@ -3371,14 +3372,16 @@ def _measure_reference(
     cfg: TestConfig,
     tip_volume: int,
 ) -> float:
-    """Measure the surface with right A12, without changing labware offsets.
+    """Measure the surface with the right pipette, without changing labware offsets.
 
     The returned machine-coordinate Z is the liquid-probe reference for the
     left DUT trials.  The fixture's existing LPC offset remains unchanged.
     """
     tips = _available_reference_tips[tip_volume]
     if not tips:
-        raise _ReferenceProbeError(f"{tip_volume} uL: right reference A12 already used")
+        raise _ReferenceProbeError(
+            f"{tip_volume} uL: right reference {REFERENCE_TIP_WELL} already used"
+        )
     rack = getattr(CALIBRATED_LABWARE_LOCATIONS, f"tip_rack_{tip_volume}")
     point = CALIBRATED_LABWARE_LOCATIONS.plate_primary
     assert rack is not None and point is not None
@@ -3536,9 +3539,9 @@ def _record_reference_probe_failure(
     if not isinstance(error, _ReferenceProbeError):
         return False
     reason = (
-        f"右侧 A12 液面校准失败：{error}；本规格左侧测量未执行"
+        f"右侧 {REFERENCE_TIP_WELL} 液面校准失败：{error}；本规格左侧测量未执行"
         if LOCALIZE
-        else f"Right A12 surface calibration failed: {error}; DUT trials not run"
+        else f"Right {REFERENCE_TIP_WELL} surface calibration failed: {error}; DUT trials not run"
     )
     report(section, f"liquid-probe-{tip_vol}-reference-error", [str(error)])
     for probe in probes:
@@ -3561,7 +3564,7 @@ def test_liquid_probe_new(
     ctx: ProtocolContext,
     cfg: TestConfig,
 ) -> None:
-    """For each tip volume, measure right A12 once then test the left immediately."""
+    """For each tip volume, measure the right reference once then test the left immediately."""
     ctx.comment("液体测试探针。" if LOCALIZE else "Test liquid probe.")
     _verify_reference_instrument(api)
     _record_reference_metadata(api, report, section, cfg)
@@ -3580,11 +3583,11 @@ def test_liquid_probe_new(
         helpers_ot3.update_pick_up_current(api, cfg.mount, current_val)
     for tip_vol in tip_vols:
         if cfg.pipette_channels == 8:
-            # Calibration uses right A12; the left needs the three trial columns.
+            # The left needs three trial columns in addition to the reference tip.
             columns = [tip[1:] for tip in _available_tips[tip_vol][:24:8]]
             if len(columns) != 3:
                 raise RuntimeError("Liquid probe requires three available tip columns")
-        report(section, f"liquid-probe-{tip_vol}-reference-tip", ["A12"])
+        report(section, f"liquid-probe-{tip_vol}-reference-tip", [REFERENCE_TIP_WELL])
         try:
             surface_z = _measure_reference(api, ctx, cfg, tip_vol)
         except Exception as error:
@@ -4629,7 +4632,7 @@ def _fixture_tips_for_channels(pipette_channels: int) -> List[str]:
 
 
 def _reference_tip_volumes(cfg: TestConfig) -> Tuple[int, ...]:
-    """Reserve right A12 only for tip sizes whose liquid probes will be tested."""
+    """Reserve the right reference tip only for tip sizes whose liquid probes will be tested."""
     if TestSection.LIQUID_PROBE not in cfg.tests:
         return ()
     return (50,) if cfg.pipette_volume == 50 else (50, 200, 1000)
@@ -4645,12 +4648,14 @@ def _reset_available_tip(
         _available_reference_tips[tip_size] = []
         if tip_size in reference_tip_volumes:
             # Only reserve the reference tip (or its whole 8-channel pickup group).
-            _available_tips[tip_size] = [
-                tip
-                for tip in _available_tips[tip_size]
-                if (tip != "A12" if pipette_channels == 1 else tip[1:] != "12")
-            ]
-            _available_reference_tips[tip_size] = ["A12"]
+            if pipette_channels == 1:
+                _available_tips[tip_size].remove(REFERENCE_TIP_WELL)
+            else:
+                _available_tips[tip_size] = [
+                    tip for tip in _available_tips[tip_size]
+                    if tip[1:] != REFERENCE_TIP_WELL[1:]
+                ]
+            _available_reference_tips[tip_size] = [REFERENCE_TIP_WELL]
         _available_tips_fixture[tip_size] = _fixture_tips_for_channels(pipette_channels)
 
 
@@ -5453,7 +5458,7 @@ def _archive_reference_failure(
             [
                 f"[{'QC_REFERENCE_ERROR' if handled else 'QC_RUNTIME_ERROR'}] "
                 f"{type(error).__name__}: {error}",
-                f"RIGHT P1000S / {tip_volume} uL / A12: "
+                f"RIGHT P1000S / {tip_volume} uL / {REFERENCE_TIP_WELL}: "
                 f"{type(error).__name__}: {error}; DUT trials for this tip volume not run",
             ],
             detail,
