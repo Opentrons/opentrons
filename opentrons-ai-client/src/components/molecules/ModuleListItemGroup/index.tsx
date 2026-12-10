@@ -20,6 +20,7 @@ import {
   MAGNETIC_MODULE_TYPE,
   TEMPERATURE_MODULE_TYPE,
   THERMOCYCLER_MODULE_TYPE,
+  VACUUM_MODULE_TYPE,
 } from '@opentrons/shared-data'
 
 import { MODULES_FIELD_NAME } from '/ai-client/components/organisms/ModulesAndFixturesSection'
@@ -66,6 +67,7 @@ export const RECOMMENDED_LABWARE_BY_MODULE: { [K in ModuleType]: string[] } = {
   ],
   [ABSORBANCE_READER_TYPE]: [],
   [FLEX_STACKER_MODULE_TYPE]: [],
+  [VACUUM_MODULE_TYPE]: [],
 }
 
 export function ModuleListItemGroup(): JSX.Element | null {
@@ -101,6 +103,7 @@ export function ModuleListItemGroup(): JSX.Element | null {
             MAGNETIC_BLOCK_TYPE,
             ABSORBANCE_READER_TYPE,
             FLEX_STACKER_MODULE_TYPE,
+            VACUUM_MODULE_TYPE,
           ].includes(module.type)
 
         return (
