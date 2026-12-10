@@ -1,7 +1,7 @@
 """Age a Flex 8-channel pipette on a fixed tip/liquid fixture.
 
 Cycle: Z press-fit pickup -> aspiration -> dispense/reset -> plunger ejection.
-Only Z_L and P_L are used; X/Y, Q and other mount motors are never moved or
+The selected mount uses Z_L/P_L (left) or Z_R/P_R (right); X/Y, Q and other mount motors are never moved or
 homed. An 8-channel pipette needs a Z drive to press tips on; unlike the
 96-channel pipette, it has no internal Q pickup mechanism.
 
@@ -10,7 +10,7 @@ the standard OT-3 deck-height plane, with no adapter or riser. Convert its well
 top through system mount/nozzle offsets and the robot coordinate transform.
 The fixed fixture needs no slot mapping; a tilt correction that couples X/Y
 into Z requires an explicit measured --pickup-height instead.
---pickup-height overrides the machine Z_L position at the top of the fixture's
+--pickup-height overrides the selected machine Z position at the top of the fixture's
 tips (mm down from home, not deck Z). The native press-fit profile
 moves further down at its configured current, allowing contact stalls, then
 retracts. The fixture must retain/reposition ejected tips for the next cycle
@@ -56,6 +56,7 @@ from hardware_testing.scripts.rail_lifetime_data import (
     plunger_position as _plunger_position,
     progress_label,
 )
+from opentrons.config.types import GantryLoad
 from opentrons.hardware_control.backends.types import HWStopCondition
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
@@ -69,7 +70,6 @@ from opentrons.types import Point
 from opentrons_shared_data.labware import load_definition
 
 
-MOUNT = OT3Mount.LEFT
 HEADER = [
     "utc_time",
     "elapsed_s",
@@ -102,6 +102,12 @@ def _positive(value: str) -> float:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--mount",
+        choices=["left", "right"],
+        default="left",
+        help="Pipette mount to test (default: left)",
+    )
     parser.add_argument("--pipette", type=int, choices=[50, 1000], default=1000)
     parser.add_argument(
         "--cycles", type=int, default=65000, help="Number of cycles (default: 65000)"
@@ -116,7 +122,7 @@ def _parser() -> argparse.ArgumentParser:
         "--pickup-height",
         type=_positive,
         default=None,
-        help="Override machine Z_L in mm down from home (default: system geometry for official Flex tiprack on standard deck-height plane)",
+        help="Override selected machine Z in mm down from home (default: system geometry for official Flex tiprack on standard deck-height plane)",
     )
     parser.add_argument(
         "--clearance", type=_positive, default=10, help="Upward parking distance, mm"
@@ -162,6 +168,11 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _mount(args: argparse.Namespace) -> OT3Mount:
+    """Resolve the selected mount without changing module-wide state."""
+    return OT3Mount.RIGHT if args.mount == "right" else OT3Mount.LEFT
+
+
 def _validate(args: argparse.Namespace) -> None:
     if args.volume is None:
         args.volume = float(args.pipette)
@@ -178,7 +189,9 @@ def _validate(args: argparse.Namespace) -> None:
 
 
 def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, Any]:
-    """Convert official tiprack well top to Z_L without homing or moving X/Y."""
+    """Convert official tiprack well top to the selected Z axis without homing or moving X/Y."""
+    mount = _mount(args)
+    z_axis = Axis.by_mount(mount)
     if args.pickup_height is not None:
         return {"source": "explicit_machine_height", "machine_z_mm": args.pickup_height}
     attitude = api._robot_calibration.deck_calibration.attitude
@@ -191,7 +204,7 @@ def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, A
     well = definition["wells"]["A1"]
     top = definition["cornerOffsetFromSlot"]["z"] + well["z"] + well["depth"]
     target = target_position_from_absolute(
-        MOUNT,
+        mount,
         Point(0, 0, top),
         partial(api.critical_point_for, cp_override=CriticalPoint.NOZZLE),
         Point(*api.config.left_mount_offset),
@@ -201,7 +214,7 @@ def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, A
     machine = machine_from_deck(
         target, attitude, api._robot_calibration.carriage_offset, "OT-3 Standard"
     )
-    height = machine[Axis.Z_L]
+    height = machine[z_axis]
     if not math.isfinite(height) or height <= 0:
         raise ValueError(f"Invalid system pickup height: {height}")
     args.pickup_height = height
@@ -215,13 +228,16 @@ def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, A
     }
 
 
-async def _z_position(api: OT3API) -> tuple[float, float]:
+async def _z_position(
+    api: OT3API, mount: OT3Mount = OT3Mount.LEFT
+) -> tuple[float, float]:
+    z_axis = Axis.by_mount(mount)
     await api.refresh_positions(acquire_lock=False)
-    api._assert_motor_ok([Axis.Z_L])
-    if not api.encoder_status_ok(Axis.Z_L):
+    api._assert_motor_ok([z_axis])
+    if not api.encoder_status_ok(z_axis):
         raise RuntimeError("Z encoder position invalid")
-    motor = (await api._backend.update_position())[Axis.Z_L]
-    encoder = (await api._backend.update_encoder_position())[Axis.Z_L]
+    motor = (await api._backend.update_position())[z_axis]
+    encoder = (await api._backend.update_encoder_position())[z_axis]
     if not math.isfinite(motor) or not math.isfinite(encoder):
         raise RuntimeError("Nonfinite Z position")
     return motor, encoder
@@ -233,24 +249,26 @@ async def _move_z(
     speed: float,
     tolerance: float,
     expect_stalls: bool = False,
+    mount: OT3Mount = OT3Mount.LEFT,
 ) -> None:
-    low, high = api._backend.axis_bounds[Axis.Z_L]
+    z_axis = Axis.by_mount(mount)
+    low, high = api._backend.axis_bounds[z_axis]
     if not math.isfinite(target) or not low <= target <= high:
         raise ValueError(f"Z target {target} outside [{low}, {high}]")
     async with api._motion_lock:
-        motor, _ = await _z_position(api)
+        motor, _ = await _z_position(api, mount)
         if not math.isclose(motor, target, abs_tol=1e-9):
             await api._backend.move(
-                {Axis.Z_L: motor},
-                {Axis.Z_L: target},
+                {z_axis: motor},
+                {z_axis: target},
                 speed,
                 HWStopCondition.stall if expect_stalls else HWStopCondition.none,
             )
         if expect_stalls:
             # Contact stalls are part of native press-fit pickup. Restore the
             # motor estimate from the encoder before commanding the retract.
-            await api._update_position_estimation([Axis.Z_L])
-        motor, encoder = await _z_position(api)
+            await api._update_position_estimation([z_axis])
+        motor, encoder = await _z_position(api, mount)
         if (
             not expect_stalls
             and max(abs(motor - encoder), abs(target - encoder), abs(target - motor))
@@ -263,21 +281,31 @@ async def _move_z(
 
 def _validate_fixture(api: OT3API, args: argparse.Namespace) -> None:
     """Validate the complete pickup stroke before homing or moving."""
-    for axis in (Axis.Z_L, Axis.P_L):
+    if api.gantry_load in (
+        GantryLoad.HIGH_THROUGHPUT_1000,
+        GantryLoad.HIGH_THROUGHPUT_200,
+    ):
+        raise ValueError(
+            "Remove the 96-channel pipette before running an 8-channel fixture test"
+        )
+    mount = _mount(args)
+    z_axis = Axis.by_mount(mount)
+    plunger_axis = Axis.of_main_tool_actuator(mount)
+    for axis in (z_axis, plunger_axis):
         if not api.axis_is_present(axis):
             raise RuntimeError(f"Missing fixture motor {axis.name}")
-    instrument = api._pipette_handler.get_pipette(MOUNT)
+    instrument = api._pipette_handler.get_pipette(mount)
     spec = api._pipette_handler.plan_lt_pick_up_tip(
-        MOUNT, instrument.nozzle_manager.current_configuration.tip_count, None, None
+        mount, instrument.nozzle_manager.current_configuration.tip_count, None, None
     )
     target = args.pickup_height
     targets = [target, target - args.clearance]
     for move in spec.tip_action_moves:
         target -= move.distance  # deck-relative up is machine-axis negative
         targets.append(target)
-    low, high = api._backend.axis_bounds[Axis.Z_L]
+    low, high = api._backend.axis_bounds[z_axis]
     if any(not low <= target <= high for target in targets):
-        raise ValueError(f"Pickup stroke exceeds Z_L range [{low}, {high}]")
+        raise ValueError(f"Pickup stroke exceeds {z_axis.name} range [{low}, {high}]")
 
 
 async def _move_plunger(
@@ -290,16 +318,20 @@ async def _move_plunger(
     current: float,
     acceleration: float | None = None,
 ) -> None:
-    """Issue and record one P_L-only move in machine coordinates."""
-    instrument = api._pipette_handler.get_pipette(MOUNT)
+    """Issue and record one selected-plunger-only move in machine coordinates."""
+    mount = motion.mount
+    plunger_axis = motion.plunger_axis
+    instrument = api._pipette_handler.get_pipette(mount)
     low = min(instrument.plunger_positions.top, instrument.plunger_positions.bottom)
     high = max(
         instrument.plunger_positions.blow_out,
         instrument.plunger_positions.bottom,
         instrument.plunger_positions.drop_tip,
     )
-    axis_low, axis_high = api._backend.axis_bounds[Axis.P_L]
-    settings = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(api, Axis.P_L)
+    axis_low, axis_high = api._backend.axis_bounds[plunger_axis]
+    settings = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
+        api, plunger_axis
+    )
     await motion.move(
         api,
         target,
@@ -314,14 +346,16 @@ async def _move_plunger(
 
 
 async def _prepare(api: OT3API, tolerance: float, motion: PlungerRecorder) -> None:
-    instrument = api._pipette_handler.get_pipette(MOUNT)
+    mount = motion.mount
+    plunger_axis = motion.plunger_axis
+    instrument = api._pipette_handler.get_pipette(mount)
     config = instrument.config.plunger_homing_configurations
     speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
-        api, Axis.P_L
+        api, plunger_axis
     ).max_speed
     bottom = instrument.plunger_positions.bottom
     # Preserve the normal prepare-for-aspirate backlash compensation.
-    async with api._backend.motor_current(run_currents={Axis.P_L: config.current}):
+    async with api._backend.motor_current(run_currents={plunger_axis: config.current}):
         await _move_plunger(
             api,
             bottom + instrument.backlash_distance,
@@ -340,10 +374,12 @@ async def _prepare(api: OT3API, tolerance: float, motion: PlungerRecorder) -> No
 async def _liquid(
     api: OT3API, spec: LiquidActionSpec, tolerance: float, motion: PlungerRecorder
 ) -> None:
-    async with api._backend.motor_current(run_currents={Axis.P_L: spec.current}):
+    mount = motion.mount
+    plunger_axis = motion.plunger_axis
+    async with api._backend.motor_current(run_currents={plunger_axis: spec.current}):
         async with api.restore_system_constrants():
             await api.set_system_constraints_for_plunger_acceleration(
-                MOUNT, spec.acceleration
+                mount, spec.acceleration
             )
             await _move_plunger(
                 api,
@@ -360,16 +396,20 @@ async def _liquid(
 async def _pickup(
     api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
 ) -> None:
-    instrument = api._pipette_handler.get_pipette(MOUNT)
+    mount = motion.mount
+    z_axis = Axis.by_mount(mount)
+    instrument = api._pipette_handler.get_pipette(mount)
     spec = api._pipette_handler.plan_lt_pick_up_tip(
-        MOUNT, instrument.nozzle_manager.current_configuration.tip_count, None, None
+        mount, instrument.nozzle_manager.current_configuration.tip_count, None, None
     )
     system_z_speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
-        api, Axis.Z_L
+        api, z_axis
     ).max_speed
-    await _move_z(api, args.pickup_height, args.z_speed, args.position_tolerance)
+    await _move_z(
+        api, args.pickup_height, args.z_speed, args.position_tolerance, mount=mount
+    )
     for move in spec.tip_action_moves:
-        motor, _ = await _z_position(api)
+        motor, _ = await _z_position(api, mount)
         async with api._backend.motor_current(run_currents=move.currents):
             await _move_z(
                 api,
@@ -377,14 +417,17 @@ async def _pickup(
                 move.speed if move.speed is not None else system_z_speed,
                 args.position_tolerance,
                 expect_stalls=move.distance < 0,
+                mount=mount,
             )
     # Keep the tips at the fixture's fixed liquid connection for aspiration.
-    await _move_z(api, args.pickup_height, args.z_speed, args.position_tolerance)
+    await _move_z(
+        api, args.pickup_height, args.z_speed, args.position_tolerance, mount=mount
+    )
     if isinstance(api._backend, OT3Simulator):
-        api._backend._update_tip_state(MOUNT, True)
+        api._backend._update_tip_state(mount, True)
     if args.check_tip:
         await motion.observe_tip(api, TipStateType.PRESENT)
-    api.add_tip(MOUNT, instrument.active_tip_settings.default_tip_length)
+    api.add_tip(mount, instrument.active_tip_settings.default_tip_length)
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = True
 
@@ -392,12 +435,14 @@ async def _pickup(
 async def _eject(
     api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
 ) -> None:
-    spec = api._pipette_handler.plan_lt_drop_tip(MOUNT)
+    mount = motion.mount
+    plunger_axis = motion.plunger_axis
+    spec = api._pipette_handler.plan_lt_drop_tip(mount)
     speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
-        api, Axis.P_L
+        api, plunger_axis
     ).max_speed
     for index, move in enumerate(spec.tip_action_moves):
-        if move.currents is None or Axis.P_L not in move.currents:
+        if move.currents is None or plunger_axis not in move.currents:
             raise RuntimeError("Missing plunger current in eject configuration")
         async with api._backend.motor_current(run_currents=move.currents):
             await _move_plunger(
@@ -407,15 +452,19 @@ async def _eject(
                 args.position_tolerance,
                 motion,
                 "EjectPress" if index == 0 else "EjectReturn",
-                move.currents[Axis.P_L],
+                move.currents[plunger_axis],
             )
     if isinstance(api._backend, OT3Simulator):
-        api._backend._update_tip_state(MOUNT, False)
+        api._backend._update_tip_state(mount, False)
     if args.check_tip:
         await motion.observe_tip(api, TipStateType.ABSENT)
-    api.remove_tip(MOUNT)
+    api.remove_tip(mount)
     await _move_z(
-        api, args.pickup_height - args.clearance, args.z_speed, args.position_tolerance
+        api,
+        args.pickup_height - args.clearance,
+        args.z_speed,
+        args.position_tolerance,
+        mount=mount,
     )
 
 
@@ -425,12 +474,13 @@ async def _cycle(
     stage: Callable[[str, Awaitable[None]], Awaitable[None]],
     motion: PlungerRecorder,
 ) -> None:
-    instrument = api._pipette_handler.get_pipette(MOUNT)
+    mount = motion.mount
+    instrument = api._pipette_handler.get_pipette(mount)
     await stage("Prepare", _prepare(api, args.position_tolerance, motion))
     await stage("PickUp", _pickup(api, args, motion))
 
     async def aspirate() -> None:
-        spec = api._pipette_handler.plan_check_aspirate(MOUNT, args.volume, args.rate)
+        spec = api._pipette_handler.plan_check_aspirate(mount, args.volume, args.rate)
         if spec is None:
             raise RuntimeError("Empty aspiration plan")
         await _liquid(api, spec, args.position_tolerance, motion)
@@ -438,7 +488,7 @@ async def _cycle(
 
     async def reset() -> None:
         spec = api._pipette_handler.plan_check_dispense(
-            MOUNT, args.volume, args.rate, push_out=0, is_full_dispense=True
+            mount, args.volume, args.rate, push_out=0, is_full_dispense=True
         )
         if spec is None:
             raise RuntimeError("Empty dispense plan")
@@ -460,13 +510,18 @@ def _save(path: Path, result: dict[str, Any]) -> None:
 
 
 async def _main(args: argparse.Namespace) -> None:
+    mount = _mount(args)
+    z_axis = Axis.by_mount(mount)
+    plunger_axis = Axis.of_main_tool_actuator(mount)
     _validate(args)
     root = (
         args.output_dir
         or data.get_testing_data_directory() / "eight_channel_rail_lifetime_test"
     )
     progress_tag = f"_progress-{args.progress}" if args.progress else ""
-    run_path = root / f"{data.create_run_id()}-{uuid4().hex[:8]}{progress_tag}"
+    run_path = (
+        root / f"{data.create_run_id()}-{uuid4().hex[:8]}_{args.mount}{progress_tag}"
+    )
     run_path.mkdir(parents=True, exist_ok=False)
     result: dict[str, Any] = {
         "parameters": {
@@ -476,6 +531,9 @@ async def _main(args: argparse.Namespace) -> None:
         "attempted_cycles": 0,
         "completed_cycles": 0,
         "phase": "Setup",
+        "mount": args.mount,
+        "z_axis": z_axis.name,
+        "plunger_axis": plunger_axis.name,
         "progress": args.progress,
         "report_schema_version": 2,
         "error": "",
@@ -484,7 +542,7 @@ async def _main(args: argparse.Namespace) -> None:
     _save(summary, result)
     print(f"Results: {run_path}", flush=True)
     print(
-        f"Progress: {args.progress or 'UNSPECIFIED'}; cycles: {args.cycles}; volume: {args.volume} uL/channel",
+        f"Mount: {args.mount}; Progress: {args.progress or 'UNSPECIFIED'}; cycles: {args.cycles}; volume: {args.volume} uL/channel",
         flush=True,
     )
     api = None
@@ -493,23 +551,25 @@ async def _main(args: argparse.Namespace) -> None:
     try:
         with (run_path / "samples.csv").open(
             "w", newline="", encoding="utf-8"
-        ) as output, PlungerRecorder(run_path, started, result) as motion:
+        ) as output, PlungerRecorder(run_path, started, result, mount=mount) as motion:
             writer = csv.writer(output)
             writer.writerow(HEADER)
+            model = "p1000_multi_v3.4" if args.pipette == 1000 else "p50_multi_v3.3"
             api = await helpers_ot3.build_async_ot3_hardware_api(
                 is_simulating=args.simulate,
                 use_defaults=False,
                 stall_detection_enable=True,
-                pipette_left="p1000_multi_v3.4"
-                if args.pipette == 1000
-                else "p50_multi_v3.3",
+                pipette_left=model if mount == OT3Mount.LEFT else None,
+                pipette_right=model if mount == OT3Mount.RIGHT else None,
             )
-            instrument = api._pipette_handler.get_pipette(MOUNT)
+            instrument = api._pipette_handler.get_pipette(mount)
             if (
                 instrument.config.channels != 8
                 or instrument.working_volume != args.pipette
             ):
-                raise ValueError("Expected the selected 8-channel model on LEFT mount")
+                raise ValueError(
+                    f"Expected the selected 8-channel model on {mount.name} mount"
+                )
             result["pipette_sn"] = instrument.pipette_id
             if (
                 args.expected_sn is not None
@@ -519,7 +579,7 @@ async def _main(args: argparse.Namespace) -> None:
             result["pickup_geometry"] = _resolve_pickup_height(api, args)
             if args.z_speed is None:
                 args.z_speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
-                    api, Axis.Z_L
+                    api, z_axis
                 ).max_speed
             if not math.isfinite(args.z_speed) or args.z_speed <= 0:
                 raise ValueError("System Z speed must be finite and positive")
@@ -533,13 +593,16 @@ async def _main(args: argparse.Namespace) -> None:
             _validate_fixture(api, args)
             result["phase"] = "Home"
             _save(summary, result)
-            await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
+            await asyncio.wait_for(
+                api.home([z_axis, plunger_axis]), args.action_timeout
+            )
             await asyncio.wait_for(
                 _move_z(
                     api,
                     args.pickup_height - args.clearance,
                     args.z_speed,
                     args.position_tolerance,
+                    mount=mount,
                 ),
                 args.action_timeout,
             )
@@ -579,7 +642,7 @@ async def _main(args: argparse.Namespace) -> None:
                             motor - encoder
                             if motor is not None and encoder is not None
                             else "",
-                            (await api._backend.update_position())[Axis.Z_L]
+                            (await api._backend.update_position())[z_axis]
                             if not error
                             else "",
                             instrument.current_volume,

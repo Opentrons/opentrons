@@ -30,6 +30,163 @@ MODELS = [
 
 
 @pytest.mark.parametrize("capacity", [50, 1000])
+@pytest.mark.parametrize("left_present", [False, True])
+def test_right_mount_cycles_never_move_or_home_left(
+    capacity: int, left_present: bool, tmp_path: Path
+) -> None:
+    """Use right calibration, motion, feedback and sensor even with invalid left axes."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    original = helpers_ot3.build_async_ot3_hardware_api
+    config = build_config_ot3({})
+    original_offset = config.right_mount_offset
+    config.right_mount_offset = (
+        original_offset[0],
+        original_offset[1],
+        original_offset[2] + 5.0,
+    )
+    captured: dict[str, Any] = {}
+    allowed = {Axis.Z_R, Axis.P_R}
+
+    async def build(**kwargs: Any) -> Any:
+        assert kwargs["pipette_right"] is not None and kwargs["pipette_left"] is None
+        if left_present:
+            kwargs["pipette_left"] = "p1000_multi_v3.4"
+        api = await original(**kwargs)
+        api._backend._present_axes = allowed | (
+            {Axis.Z_L, Axis.P_L} if left_present else set()
+        )
+        api._backend._motor_status.clear()
+        api._backend.move = AsyncMock(wraps=api._backend.move)
+        api.home = AsyncMock(wraps=api.home)
+        api.get_tip_presence_status = AsyncMock(wraps=api.get_tip_presence_status)
+        captured["api"] = api
+        return api
+
+    args = _args(module, "eight_channel", capacity, tmp_path)
+    args.mount = "right"
+    with (
+        patch.object(helpers_ot3, "load_ot3_config", return_value=config),
+        patch.object(helpers_ot3, "build_async_ot3_hardware_api", build),
+    ):
+        asyncio.run(module._main(args))
+    api = captured["api"]
+    assert api.home.await_count == 1
+    assert set(api.home.await_args.args[0]) == allowed
+    assert all(
+        set(call.args[0]) <= allowed and set(call.args[1]) <= allowed
+        for call in api._backend.move.await_args_list
+    )
+    assert {
+        axis for call in api._backend.move.await_args_list for axis in call.args[1]
+    } == allowed
+    assert api.get_tip_presence_status.await_count == 6
+    assert all(
+        call.args == (OT3Mount.RIGHT,)
+        for call in api.get_tip_presence_status.await_args_list
+    )
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    assert result["status"] == "completed" and result["completed_cycles"] == 3
+    assert result["mount"] == result["parameters"]["mount"] == "right"
+    assert result["z_axis"] == "Z_R" and result["plunger_axis"] == "P_R"
+    assert "_right_progress-1_4" in run.name
+    if capacity == 1000:
+        assert result["pickup_geometry"]["machine_z_mm"] == pytest.approx(156.0)
+    assert {row["axis"] for row in _rows(run / "plunger_moves.csv")} == {"P_R"}
+    assert result["tip_checks"] == {"matched": 6, "mismatched": 0}
+
+
+@pytest.mark.parametrize("missing", [Axis.Z_R, Axis.P_R])
+def test_missing_right_axis_fails_before_any_motion(
+    missing: Axis, tmp_path: Path
+) -> None:
+    """Never fall back to the left side if a right fixture motor is missing."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    original = helpers_ot3.build_async_ot3_hardware_api
+    captured: dict[str, Any] = {}
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original(**kwargs)
+        api._backend._present_axes = {Axis.Z_R, Axis.P_R} - {missing}
+        api.home = AsyncMock(wraps=api.home)
+        api._backend.move = AsyncMock(wraps=api._backend.move)
+        captured["api"] = api
+        return api
+
+    args = _args(module, "eight_channel", 1000, tmp_path)
+    args.mount = "right"
+    with patch.object(
+        helpers_ot3, "build_async_ot3_hardware_api", build
+    ), pytest.raises(RuntimeError, match=missing.name):
+        asyncio.run(module._main(args))
+    captured["api"].home.assert_not_awaited()
+    captured["api"]._backend.move.assert_not_awaited()
+    fault = json.loads(next(tmp_path.rglob("fault.json")).read_text())
+    assert fault["mount"] == "right" and fault["plunger_axis"] == "P_R"
+
+
+def test_right_plunger_fault_is_recorded_on_right(tmp_path: Path) -> None:
+    """A right plunger failure keeps right feedback and stops without a left retry."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    original = helpers_ot3.build_async_ot3_hardware_api
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original(**kwargs)
+        original_move = api._backend.move
+
+        async def move(origin: Any, target: Any, *args: Any, **options: Any) -> None:
+            assert set(target) <= {Axis.Z_R, Axis.P_R}
+            if Axis.P_R in target:
+                raise StallOrCollisionDetectedError(detail={"node": "pipette_right"})
+            await original_move(origin, target, *args, **options)
+
+        api._backend.move = move
+        return api
+
+    args = _args(module, "eight_channel", 1000, tmp_path)
+    args.mount = "right"
+    with patch.object(
+        helpers_ot3, "build_async_ot3_hardware_api", build
+    ), pytest.raises(StallOrCollisionDetectedError):
+        asyncio.run(module._main(args))
+    run = next(tmp_path.iterdir())
+    fault = json.loads((run / "fault.json").read_text())
+    assert fault["mount"] == "right" and fault["plunger_axis"] == "P_R"
+    assert fault["error_details"]["detail"]["node"] == "pipette_right"
+    row = _rows(run / "plunger_moves.csv")[-1]
+    assert row["axis"] == "P_R" and row["status"] == "FAIL"
+    assert row["end_sample_available"] == "False" and row["last_known_motor_mm"] != ""
+
+
+def test_right_fixture_rejects_attached_96_channel_before_homing(
+    tmp_path: Path,
+) -> None:
+    """The native high-throughput home would add Q, so reject that configuration."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    original = helpers_ot3.build_async_ot3_hardware_api
+    captured: dict[str, Any] = {}
+
+    async def build(**kwargs: Any) -> Any:
+        kwargs["pipette_left"] = "p1000_96_v3.4"
+        api = await original(**kwargs)
+        api.home = AsyncMock(wraps=api.home)
+        captured["api"] = api
+        return api
+
+    args = _args(module, "eight_channel", 1000, tmp_path)
+    args.mount = "right"
+    with patch.object(
+        helpers_ot3, "build_async_ot3_hardware_api", build
+    ), pytest.raises(ValueError, match="96-channel"):
+        asyncio.run(module._main(args))
+    captured["api"].home.assert_not_awaited()
+
+
+@pytest.mark.parametrize("capacity", [50, 1000])
 def test_eight_channel_uses_saved_system_and_pipette_settings(
     capacity: int, tmp_path: Path
 ) -> None:

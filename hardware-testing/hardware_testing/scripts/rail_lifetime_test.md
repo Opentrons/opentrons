@@ -6,6 +6,31 @@
 
 ## 运行
 
+8 通道通过 `--mount left` / `--mount right` 选择安装位，默认仍为左侧。
+右侧仅使用 `Z_R` 和 `P_R`，右侧系统安装/喷嘴偏移用于高度换算，传感器也读取
+右侧移液器。左侧缺失或位置无效时不会回退到左侧运动。运行前会检查所选侧
+的型号和电机是否存在；同时挂载 96 通道时会拒绝启动，避免系统回零流程加入 Q。
+96 通道脚本仍只支持左侧，没有 `--mount` 参数。
+
+右侧先运行一轮：
+
+```sh
+python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
+  --mount right --pipette 1000 --cycles 1 --progress 1_4 --check-tip
+```
+
+右侧后台长测：
+
+```sh
+mkdir -p /data/logs
+nohup python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
+  --mount right --pipette 1000 --cycles 65000 --progress 1_4 --check-tip \
+  > /data/logs/eight_channel_rail_lifetime_test_right_1_4.log 2>&1 < /dev/null &
+```
+
+8 通道结果目录增加 `_left` / `_right` 标记，汇总记录 `mount`、`z_axis` 和
+`plunger_axis`，子动作 CSV 的 `axis` 为实际使用的 `P_L` 或 `P_R`。
+
 在既有 OT-3 工装控制环境中运行。例如：
 
 ```sh
@@ -19,7 +44,7 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 8 通道省略 `--pickup-height` 时，按所选型号对应的官方 Flex 吸头架（1000/50 µL）
 直接放在标准 OT-3 地板高度面上计算装头位置，不要求真实槽位。无适配器或
 垫高时，定义中的吸头顶部高度为 99 mm；通过系统安装偏移、无吸头喷嘴偏移及
-机器人坐标变换换算为 Z_L。1000 µL 型号在系统默认配置下约为 151 mm，
+机器人坐标变换换算为所选侧的 Z_L 或 Z_R。1000 µL 型号在系统默认配置下约为 151 mm，
 不是把台面高度 99 mm 直接当机器坐标使用。结果写入日志及 `summary.json` 的
 `pickup_geometry`。非标准高度仍可显式传入 `--pickup-height` 覆盖；系统校准
 含有 X/Y 对 Z 的倾斜修正而固定工位坐标未知时，需要使用实测机器高度。
@@ -100,7 +125,8 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 | `Eject / EjectPress` | 8 通道柱塞退头 |
 | `Eject / EjectReturn` | 8 通道退头后柱塞返回 |
 
-正常情况下，8 通道每轮 6 行，96 通道每轮 4 行。装卸头使用 Q 的 96 通道
+正常情况下，8 通道每轮 6 行，96 通道每轮 4 行。柱塞数据来自所选侧的 P_L/P_R。
+装卸头使用 Q 的 96 通道
 不会把 Q 行程计入柱塞行程。初始回零不计入子动作行程；此统计也不是产品从
 出厂起的累计里程。
 

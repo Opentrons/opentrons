@@ -97,18 +97,19 @@ async def plunger_position(
 ) -> tuple[float, float]:
     """Save fresh position feedback before checking its validity."""
     await api.refresh_positions(acquire_lock=False)
-    motor = (await api._backend.update_position())[Axis.P_L]
-    encoder = (await api._backend.update_encoder_position())[Axis.P_L]
+    axis = recorder.plunger_axis if recorder is not None else Axis.P_L
+    motor = (await api._backend.update_position())[axis]
+    encoder = (await api._backend.update_encoder_position())[axis]
     if recorder is not None:
         recorder.last_position = {
             "motor_mm": motor if math.isfinite(motor) else None,
             "encoder_mm": encoder if math.isfinite(encoder) else None,
-            "motor_valid": api.motor_status_ok(Axis.P_L),
-            "encoder_valid": api.encoder_status_ok(Axis.P_L),
+            "motor_valid": api.motor_status_ok(axis),
+            "encoder_valid": api.encoder_status_ok(axis),
             "elapsed_s": time.monotonic() - recorder.started,
         }
-    api._assert_motor_ok([Axis.P_L])
-    if not api.encoder_status_ok(Axis.P_L):
+    api._assert_motor_ok([axis])
+    if not api.encoder_status_ok(axis):
         raise RuntimeError("Plunger encoder position invalid")
     if not math.isfinite(motor) or not math.isfinite(encoder):
         raise RuntimeError("Nonfinite plunger position")
@@ -116,13 +117,23 @@ async def plunger_position(
 
 
 class PlungerRecorder:
-    """Write each P_L submove and keep bounded per-step reference statistics."""
+    """Write each selected-plunger submove and keep bounded per-step reference statistics."""
 
-    def __init__(self, path: Path, started: float, result: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        path: Path,
+        started: float,
+        result: dict[str, Any],
+        mount: OT3Mount = OT3Mount.LEFT,
+    ) -> None:
         """Initialize run-local references and travel counters."""
         self.path = path
         self.started = started
         self.result = result
+        self.mount = mount
+        self.plunger_axis = Axis.of_main_tool_actuator(mount)
+        result["mount"] = mount.name.lower()
+        result["plunger_axis"] = self.plunger_axis.name
         self.last_position: dict[str, Any] = {}
         self.tip_observation: dict[str, Any] = {}
         self.tip_counts = {"matched": 0, "mismatched": 0}
@@ -130,7 +141,7 @@ class PlungerRecorder:
         self.output: TextIO | None = None
         self.writer: Any = None
         self.stats: dict[str, Any] = {
-            "scope": "P_L commanded submoves; excludes homing, Z and Q",
+            "scope": f"{self.plunger_axis.name} commanded submoves; excludes homing, Z and Q",
             "reference_kind": "first successful issued move per step; not a validated healthy baseline",
             "position_tolerance_kind": "motion stop threshold; not a validated rail acceptance limit",
             "commanded_travel_mm": 0.0,
@@ -161,6 +172,8 @@ class PlungerRecorder:
             "utc_time": datetime.now(timezone.utc).isoformat(),
             "cycle": self.result["attempted_cycles"],
             "phase": self.result["phase"],
+            "mount": self.mount.name.lower(),
+            "plunger_axis": self.plunger_axis.name,
             "last_known_plunger_position": self.last_position,
             "error_details": error_details(exc),
             "traceback": "".join(
@@ -173,7 +186,7 @@ class PlungerRecorder:
 
     async def observe_tip(self, api: OT3API, expected: TipStateType) -> None:
         """Record sensor mismatches as warnings; retain hardware error handling."""
-        actual = await api.get_tip_presence_status(OT3Mount.LEFT)
+        actual = await api.get_tip_presence_status(self.mount)
         matches = actual == expected
         self.tip_observation = {
             "expected": expected.name,
@@ -205,7 +218,7 @@ class PlungerRecorder:
             "cycle": self.result["attempted_cycles"],
             "phase": self.result["phase"],
             "step": step,
-            "axis": "P_L",
+            "axis": self.plunger_axis.name,
             "target_mm": target,
             "speed_mm_s": speed,
             "acceleration_mm_s2": acceleration,
@@ -248,8 +261,8 @@ class PlungerRecorder:
                     move_started = time.monotonic()
                     try:
                         await api._backend.move(
-                            {Axis.P_L: motor},
-                            {Axis.P_L: target},
+                            {self.plunger_axis: motor},
+                            {self.plunger_axis: target},
                             speed,
                             HWStopCondition.none,
                         )
