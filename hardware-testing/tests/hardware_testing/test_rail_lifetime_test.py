@@ -6,6 +6,7 @@ import importlib
 import json
 import time
 from contextlib import ExitStack
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -16,6 +17,7 @@ from hardware_testing.opentrons_api import helpers_ot3
 from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder
 from opentrons.config.robot_configs import build_config_ot3
 from opentrons.hardware_control.types import Axis, OT3AxisKind, OT3Mount
+from opentrons.types import Point
 from opentrons_shared_data.errors.exceptions import StallOrCollisionDetectedError
 
 
@@ -137,8 +139,6 @@ def _args(module: Any, stem: str, capacity: int, path: Path) -> Any:
         "--output-dir",
         str(path),
     ]
-    if stem == "eight_channel":
-        argv += ["--pickup-height", "100"]
     return module._parser().parse_args(argv)
 
 
@@ -178,6 +178,12 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert result["status"] == "completed"
     assert result["completed_cycles"] == 3
     assert result["parameters"]["volume"] == capacity
+    if stem == "eight_channel":
+        geometry = result["pickup_geometry"]
+        assert geometry["source"] == "system_geometry_standard_deck_plane"
+        assert geometry["deck_top_mm"] == 99.0
+        if capacity == 1000:
+            assert geometry["machine_z_mm"] == pytest.approx(151.0)
     assert result["progress"] == result["parameters"]["progress"] == "1_4"
     assert run.name.endswith("_progress-1_4")
     assert not (run / "fault.json").exists()
@@ -350,6 +356,46 @@ def test_fault_preserves_feedback_and_stops_at_first_failed_cycle(
         else:
             assert fault["error_details"]["type"] == "TimeoutError"
             assert json.loads(row["error_details_json"])["type"] == "CancelledError"
+
+
+def test_pickup_height_uses_offsets_and_rejects_unknown_xy_for_tilt(
+    tmp_path: Path,
+) -> None:
+    """Resolve geometry without moving, honoring nozzle offsets and manual override."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    async def run() -> None:
+        api = await helpers_ot3.build_async_ot3_hardware_api(
+            is_simulating=True, pipette_left="p1000_multi_v3.4", use_defaults=True
+        )
+        try:
+            nozzle = api.critical_point_for(OT3Mount.LEFT)
+            with patch.object(api._backend, "move", AsyncMock()) as move:
+                args = _args(module, "eight_channel", 1000, tmp_path)
+                original = module._resolve_pickup_height(api, args)["machine_z_mm"]
+                with patch.object(
+                    api,
+                    "critical_point_for",
+                    return_value=Point(nozzle.x, nozzle.y, nozzle.z + 0.6),
+                ):
+                    args.pickup_height = None
+                    adjusted = module._resolve_pickup_height(api, args)["machine_z_mm"]
+                    assert adjusted == pytest.approx(original + 0.6)
+                api._robot_calibration = deepcopy(api._robot_calibration)
+                api._robot_calibration.deck_calibration.attitude[2][0] = 0.01
+                args.pickup_height = None
+                with pytest.raises(ValueError, match="known X/Y"):
+                    module._resolve_pickup_height(api, args)
+                args.pickup_height = 123.0
+                assert module._resolve_pickup_height(api, args) == {
+                    "source": "explicit_machine_height",
+                    "machine_z_mm": 123.0,
+                }
+                move.assert_not_awaited()
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
 
 
 def test_stationary_plunger_is_not_counted_as_travel(tmp_path: Path) -> None:

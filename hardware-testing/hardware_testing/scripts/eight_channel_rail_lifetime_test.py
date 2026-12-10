@@ -5,8 +5,13 @@ Only Z_L and P_L are used; X/Y, Q and other mount motors are never moved or
 homed. An 8-channel pipette needs a Z drive to press tips on; unlike the
 96-channel pipette, it has no internal Q pickup mechanism.
 
---pickup-height is the machine Z_L position of the nozzle at the top of the
-fixture's tips (mm down from home, not deck Z). The native press-fit profile
+Without --pickup-height, use the matching official Flex tiprack definition on
+the standard OT-3 deck-height plane, with no adapter or riser. Convert its well
+top through system mount/nozzle offsets and the robot coordinate transform.
+The fixed fixture needs no slot mapping; a tilt correction that couples X/Y
+into Z requires an explicit measured --pickup-height instead.
+--pickup-height overrides the machine Z_L position at the top of the fixture's
+tips (mm down from home, not deck Z). The native press-fit profile
 moves further down at its configured current, allowing contact stalls, then
 retracts. The fixture must retain/reposition ejected tips for the next cycle
 and supply a liquid path at pickup height. There is no XY travel to a reservoir.
@@ -23,10 +28,10 @@ motion parameters come from the detected pipette's native system planners.
 --z-speed controls only fixture approach/parking; --rate defaults to 1 so
 aspiration uses the system flow rate without scaling.
 
-Simulation example (replace height for the actual fixture)::
+Simulation example::
 
     python -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
-        --pipette 1000 --pickup-height 100 --cycles 10 --simulate
+        --pipette 1000 --cycles 10 --simulate
 """
 
 import argparse
@@ -36,6 +41,7 @@ import json
 import logging
 import math
 import time
+from functools import partial
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -52,8 +58,14 @@ from hardware_testing.scripts.rail_lifetime_data import (
 from opentrons.hardware_control.backends.types import HWStopCondition
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
+from opentrons.hardware_control.motion_utilities import (
+    machine_from_deck,
+    target_position_from_absolute,
+)
 from opentrons.hardware_control.ot3api import OT3API
-from opentrons.hardware_control.types import Axis, OT3Mount, TipStateType
+from opentrons.hardware_control.types import Axis, CriticalPoint, OT3Mount, TipStateType
+from opentrons.types import Point
+from opentrons_shared_data.labware import load_definition
 
 
 MOUNT = OT3Mount.LEFT
@@ -99,8 +111,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pickup-height",
         type=_positive,
-        required=True,
-        help="Machine Z_L at the top of the fixture tips, mm down from home",
+        default=None,
+        help="Override machine Z_L in mm down from home (default: system geometry for official Flex tiprack on standard deck-height plane)",
     )
     parser.add_argument(
         "--clearance", type=_positive, default=10, help="Upward parking distance, mm"
@@ -150,8 +162,46 @@ def _validate(args: argparse.Namespace) -> None:
             raise ValueError(f"{name} must be finite and nonnegative")
     if args.volume > args.pipette:
         raise ValueError("Volume exceeds pipette capacity")
-    if args.pickup_height < args.clearance:
+    if args.pickup_height is not None and args.pickup_height < args.clearance:
         raise ValueError("Pickup height must be at least the parking clearance")
+
+
+def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, Any]:
+    """Convert official tiprack well top to Z_L without homing or moving X/Y."""
+    if args.pickup_height is not None:
+        return {"source": "explicit_machine_height", "machine_z_mm": args.pickup_height}
+    attitude = api._robot_calibration.deck_calibration.attitude
+    if any(not math.isclose(attitude[2][i], 0.0, abs_tol=1e-9) for i in (0, 1)):
+        raise ValueError(
+            "System deck tilt requires a known X/Y location; supply a measured --pickup-height for this fixed fixture"
+        )
+    name = f"opentrons_flex_96_tiprack_{args.pipette}ul"
+    definition = load_definition(name, 1)
+    well = definition["wells"]["A1"]
+    top = definition["cornerOffsetFromSlot"]["z"] + well["z"] + well["depth"]
+    target = target_position_from_absolute(
+        MOUNT,
+        Point(0, 0, top),
+        partial(api.critical_point_for, cp_override=CriticalPoint.NOZZLE),
+        Point(*api.config.left_mount_offset),
+        Point(*api.config.right_mount_offset),
+        Point(*api.config.gripper_mount_offset),
+    )
+    machine = machine_from_deck(
+        target, attitude, api._robot_calibration.carriage_offset, "OT-3 Standard"
+    )
+    height = machine[Axis.Z_L]
+    if not math.isfinite(height) or height <= 0:
+        raise ValueError(f"Invalid system pickup height: {height}")
+    args.pickup_height = height
+    return {
+        "source": "system_geometry_standard_deck_plane",
+        "tiprack": name,
+        "definition_version": 1,
+        "well": "A1",
+        "deck_top_mm": top,
+        "machine_z_mm": height,
+    }
 
 
 async def _z_position(api: OT3API) -> tuple[float, float]:
@@ -453,6 +503,12 @@ async def _main(args: argparse.Namespace) -> None:
                 and args.expected_sn != instrument.pipette_id
             ):
                 raise ValueError("Pipette SN mismatch")
+            result["pickup_geometry"] = _resolve_pickup_height(api, args)
+            _validate(args)
+            print(
+                f"Pickup geometry: {json.dumps(result['pickup_geometry'])}", flush=True
+            )
+            _save(summary, result)
             _validate_fixture(api, args)
             result["phase"] = "Home"
             _save(summary, result)

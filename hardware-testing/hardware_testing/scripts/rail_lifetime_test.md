@@ -10,13 +10,21 @@
 
 ```sh
 python -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
-  --pipette 1000 --pickup-height 100 --cycles 10 --check-tip
+  --pipette 1000 --cycles 10 --check-tip
 
 python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
   --pipette 200 --cycles 10 --check-tip
 ```
 
-8 通道高度必须按实际工装设定。省略 `--volume` 时，每通道按所选型号最大量程
+8 通道省略 `--pickup-height` 时，按所选型号对应的官方 Flex 吸头架（1000/50 µL）
+直接放在标准 OT-3 地板高度面上计算装头位置，不要求真实槽位。无适配器或
+垫高时，定义中的吸头顶部高度为 99 mm；通过系统安装偏移、无吸头喷嘴偏移及
+机器人坐标变换换算为 Z_L。1000 µL 型号在系统默认配置下约为 151 mm，
+不是把台面高度 99 mm 直接当机器坐标使用。结果写入日志及 `summary.json` 的
+`pickup_geometry`。非标准高度仍可显式传入 `--pickup-height` 覆盖；系统校准
+含有 X/Y 对 Z 的倾斜修正而固定工位坐标未知时，需要使用实测机器高度。
+
+省略 `--volume` 时，每通道按所选型号最大量程
 吸液和吐液；手动传入时仍不能超过最大量程。添加 `--simulate` 仅验证软件流程，
 不产生实测机械或液量数据。可用 `--output-dir` 指定报告根目录。
 省略 `--cycles` 时默认运行 65000 次，显式指定时使用传入的循环次数。
@@ -27,7 +35,9 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 换算、加速度和电流使用系统原生吸液规划；`--rate` 默认 1，不缩放系统流速。
 显式传入 `--rate` 仍会缩放系统流速。吸液前柱塞准备采用系统 P 轴速度及原生
 消隙距离/准备电流。`--z-speed` 仅控制工装接近、液路定位和退头后的停车运动。
-固定工装仍使用指定的装头高度和液路位置，不执行整机 X/Y 摇动或台面定位。
+固定工装使用换算或显式指定的装头高度及固定液路位置，不执行整机 X/Y
+摇动或台面定位。默认工装接近速度仍为 10 mm/s，可通过 `--z-speed` 显式指定；
+系统压装速度单独来自原生装头配置。
 
 ### nohup 后台运行并保存日志
 
@@ -35,7 +45,7 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 mkdir -p /data/logs
 
 nohup python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
-  --pipette 1000 --pickup-height 100 --cycles 65000 --progress 1_4 --check-tip \
+  --pipette 1000 --cycles 65000 --progress 1_4 --check-tip \
   > /data/logs/eight_channel_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
 
 nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
@@ -44,7 +54,7 @@ nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 ```
 
 以上是两套工装各自的命令；同一个控制端一次只运行一个硬件测试。
-`-u` 让标准输出和错误及时写入日志。8 通道的高度按实际工装修改。
+`-u` 让标准输出和错误及时写入日志。8 通道命令默认采用上述标准高度自动换算。
 8 通道 50 µL 型号使用 `--pipette 50`，96 通道 200 µL 型号使用 `--pipette 200`。
 
 `--progress` 支持 `1_4`、`1_2`、`3_4`、`1_1`；`1` 等同于 `1_1`。
