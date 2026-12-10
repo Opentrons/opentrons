@@ -5,6 +5,7 @@ import csv
 import importlib
 import json
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -13,7 +14,8 @@ import pytest
 
 from hardware_testing.opentrons_api import helpers_ot3
 from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder
-from opentrons.hardware_control.types import Axis
+from opentrons.config.robot_configs import build_config_ot3
+from opentrons.hardware_control.types import Axis, OT3AxisKind, OT3Mount
 from opentrons_shared_data.errors.exceptions import StallOrCollisionDetectedError
 
 
@@ -23,6 +25,103 @@ MODELS = [
     ("ninety_six", 200),
     ("ninety_six", 1000),
 ]
+
+
+@pytest.mark.parametrize("capacity", [50, 1000])
+def test_eight_channel_uses_saved_system_and_pipette_settings(
+    capacity: int, tmp_path: Path
+) -> None:
+    """Exercise nondefault system motion, pickup and aspiration settings."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    config = build_config_ot3({})
+    config.motion_settings.default_max_speed.low_throughput[OT3AxisKind.P] = 23.0
+    config.motion_settings.acceleration.low_throughput[OT3AxisKind.P] = 777.0
+    original_build = helpers_ot3.build_async_ot3_hardware_api
+    plans: list[Any] = []
+    with ExitStack() as patches:
+        loader = patches.enter_context(
+            patch.object(helpers_ot3, "load_ot3_config", return_value=config)
+        )
+        pickup_moves = patches.enter_context(
+            patch.object(module, "_move_z", AsyncMock(wraps=module._move_z))
+        )
+        captured: dict[str, Any] = {}
+
+        async def build(**kwargs: Any) -> Any:
+            assert kwargs["use_defaults"] is False
+            api = await original_build(**kwargs)
+            assert api.config is config
+            instrument = api._pipette_handler.get_pipette(OT3Mount.LEFT)
+            instrument.aspirate_flow_rate = 123.0
+            instrument.flow_acceleration = 456.0
+            patches.enter_context(
+                patch.object(
+                    instrument, "get_pick_up_speed_by_configuration", return_value=7.3
+                )
+            )
+            patches.enter_context(
+                patch.object(
+                    instrument,
+                    "get_pick_up_distance_by_configuration",
+                    return_value=2.4,
+                )
+            )
+            patches.enter_context(
+                patch.object(
+                    instrument,
+                    "get_pick_up_current_by_configuration",
+                    return_value=0.31,
+                )
+            )
+            captured["currents"] = patches.enter_context(
+                patch.object(
+                    api._backend, "motor_current", wraps=api._backend.motor_current
+                )
+            )
+            original_plan = api._pipette_handler.plan_check_aspirate
+
+            def plan(mount: Any, volume: float, rate: float) -> Any:
+                assert rate == 1
+                assert instrument.aspirate_flow_rate == 123.0
+                spec = original_plan(mount, volume, rate)
+                plans.append(spec)
+                return spec
+
+            patches.enter_context(
+                patch.object(api._pipette_handler, "plan_check_aspirate", plan)
+            )
+            return api
+
+        patches.enter_context(
+            patch.object(helpers_ot3, "build_async_ot3_hardware_api", build)
+        )
+        args = _args(module, "eight_channel", capacity, tmp_path)
+        args.z_speed = 3.0
+        asyncio.run(module._main(args))
+        loader.assert_called_once_with()
+        presses = [
+            call
+            for call in pickup_moves.await_args_list
+            if call.kwargs.get("expect_stalls")
+        ]
+        assert presses and all(call.args[2] == 7.3 for call in presses)
+        assert any(
+            call.kwargs.get("run_currents") == {Axis.Z_L: 0.31}
+            for call in captured["currents"].call_args_list
+        )
+    run = next(tmp_path.iterdir())
+    moves = _rows(run / "plunger_moves.csv")
+    preparation = [row for row in moves if row["phase"] == "Prepare"]
+    assert all(float(row["speed_mm_s"]) == 23.0 for row in preparation)
+    assert all(float(row["acceleration_mm_s2"]) == 777.0 for row in preparation)
+    aspiration = [row for row in moves if row["phase"] == "Aspirate"]
+    assert len(aspiration) == len(plans) == 3
+    for row, spec in zip(aspiration, plans):
+        assert float(row["speed_mm_s"]) == spec.speed
+        assert float(row["acceleration_mm_s2"]) == spec.acceleration
+        assert float(row["run_current_setpoint_a"]) == spec.current
+        assert float(row["target_mm"]) == spec.plunger_distance
 
 
 def _args(module: Any, stem: str, capacity: int, path: Path) -> Any:

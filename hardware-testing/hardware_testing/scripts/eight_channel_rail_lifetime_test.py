@@ -18,6 +18,10 @@ Motor completion does not verify liquid transfer.
 Use --check-tip to check the attachment/removal sensor. On the first fault,
 save the phase and completed cycles, stop and exit without automatic recovery.
 Requires the existing OT-3 controller, CAN, Head, rear panel and emergency stop.
+Loads saved system robot settings. Pickup presses/current/speed and liquid
+motion parameters come from the detected pipette's native system planners.
+--z-speed controls only fixture approach/parking; --rate defaults to 1 so
+aspiration uses the system flow rate without scaling.
 
 Simulation example (replace height for the actual fixture)::
 
@@ -111,7 +115,10 @@ def _parser() -> argparse.ArgumentParser:
         help="uL per channel (default: selected pipette's maximum capacity)",
     )
     parser.add_argument(
-        "--rate", type=_positive, default=1, help="Flow-rate multiplier"
+        "--rate",
+        type=_positive,
+        default=1,
+        help="System flow-rate multiplier (default: 1, unscaled)",
     )
     parser.add_argument(
         "--hold-time", type=float, default=0, help="Seconds after aspiration"
@@ -198,7 +205,10 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> None:
     for axis in (Axis.Z_L, Axis.P_L):
         if not api.axis_is_present(axis):
             raise RuntimeError(f"Missing fixture motor {axis.name}")
-    spec = api._pipette_handler.plan_lt_pick_up_tip(MOUNT, 8, None, None)
+    instrument = api._pipette_handler.get_pipette(MOUNT)
+    spec = api._pipette_handler.plan_lt_pick_up_tip(
+        MOUNT, instrument.nozzle_manager.current_configuration.tip_count, None, None
+    )
     target = args.pickup_height
     targets = [target, target - args.clearance]
     for move in spec.tip_action_moves:
@@ -245,20 +255,23 @@ async def _move_plunger(
 async def _prepare(api: OT3API, tolerance: float, motion: PlungerRecorder) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
     config = instrument.config.plunger_homing_configurations
+    speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
+        api, Axis.P_L
+    ).max_speed
     bottom = instrument.plunger_positions.bottom
     # Preserve the normal prepare-for-aspirate backlash compensation.
     async with api._backend.motor_current(run_currents={Axis.P_L: config.current}):
         await _move_plunger(
             api,
             bottom + instrument.backlash_distance,
-            config.speed,
+            speed,
             tolerance,
             motion,
             "BacklashTakeup",
             config.current,
         )
         await _move_plunger(
-            api, bottom, config.speed, tolerance, motion, "BottomReturn", config.current
+            api, bottom, speed, tolerance, motion, "BottomReturn", config.current
         )
     instrument.ready_to_aspirate = True
 
@@ -285,7 +298,12 @@ async def _liquid(
 
 async def _pickup(api: OT3API, args: argparse.Namespace) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
-    spec = api._pipette_handler.plan_lt_pick_up_tip(MOUNT, 8, None, None)
+    spec = api._pipette_handler.plan_lt_pick_up_tip(
+        MOUNT, instrument.nozzle_manager.current_configuration.tip_count, None, None
+    )
+    system_z_speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
+        api, Axis.Z_L
+    ).max_speed
     await _move_z(api, args.pickup_height, args.z_speed, args.position_tolerance)
     for move in spec.tip_action_moves:
         motor, _ = await _z_position(api)
@@ -293,7 +311,7 @@ async def _pickup(api: OT3API, args: argparse.Namespace) -> None:
             await _move_z(
                 api,
                 motor - move.distance,
-                move.speed or args.z_speed,
+                move.speed if move.speed is not None else system_z_speed,
                 args.position_tolerance,
                 expect_stalls=move.distance < 0,
             )
@@ -417,7 +435,7 @@ async def _main(args: argparse.Namespace) -> None:
             writer.writerow(HEADER)
             api = await helpers_ot3.build_async_ot3_hardware_api(
                 is_simulating=args.simulate,
-                use_defaults=True,
+                use_defaults=False,
                 stall_detection_enable=True,
                 pipette_left="p1000_multi_v3.4"
                 if args.pipette == 1000
