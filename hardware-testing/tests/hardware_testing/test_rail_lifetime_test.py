@@ -16,7 +16,7 @@ import pytest
 from hardware_testing.opentrons_api import helpers_ot3
 from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder
 from opentrons.config.robot_configs import build_config_ot3
-from opentrons.hardware_control.types import Axis, OT3AxisKind, OT3Mount
+from opentrons.hardware_control.types import Axis, OT3AxisKind, OT3Mount, TipStateType
 from opentrons.types import Point
 from opentrons_shared_data.errors.exceptions import StallOrCollisionDetectedError
 
@@ -225,6 +225,81 @@ def test_full_volume_reports_without_other_fixture_axes(
         for row in samples
         if row["phase"] == "Aspirate"
     )
+    if stem == "eight_channel":
+        assert result["parameters"]["z_speed"] is None
+        assert result["resolved_z_speed_mm_s"] == 100.0
+        z_speeds = [
+            call.args[2]
+            for call in captured["api"]._backend.move.await_args_list
+            if set(call.args[1]) == {Axis.Z_L}
+        ]
+        assert 100.0 in z_speeds
+
+
+@pytest.mark.parametrize("stem", ["eight_channel", "ninety_six"])
+@pytest.mark.parametrize("sensor", ["ABSENT", "PRESENT", "READ_ERROR", "DISABLED"])
+def test_tip_checks_warn_without_failing_motion(
+    stem: str, sensor: str, tmp_path: Path
+) -> None:
+    """Continue on sensor mismatch while retaining hardware read error handling."""
+    module = importlib.import_module(
+        f"hardware_testing.scripts.{stem}_rail_lifetime_test"
+    )
+    original = helpers_ot3.build_async_ot3_hardware_api
+    captured: dict[str, Any] = {}
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original(**kwargs)
+        status = (
+            AsyncMock(side_effect=RuntimeError("sensor communication failed"))
+            if sensor == "READ_ERROR"
+            else AsyncMock(
+                return_value=TipStateType.PRESENT
+                if sensor == "PRESENT"
+                else TipStateType.ABSENT
+            )
+        )
+        api.get_tip_presence_status = status
+        api.verify_tip_presence = AsyncMock(
+            side_effect=AssertionError("asserting tip check used")
+        )
+        captured["status"] = status
+        return api
+
+    args = _args(module, stem, 1000, tmp_path)
+    args.check_tip = sensor != "DISABLED"
+    with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build):
+        if sensor == "READ_ERROR":
+            with pytest.raises(RuntimeError, match="sensor communication"):
+                asyncio.run(module._main(args))
+        else:
+            asyncio.run(module._main(args))
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    rows = _rows(run / "samples.csv")
+    if sensor == "READ_ERROR":
+        assert result["status"] == "failed"
+        assert (run / "fault.json").exists()
+        return
+    assert result["status"] == "completed" and result["completed_cycles"] == 3
+    assert not (run / "fault.json").exists()
+    if sensor == "DISABLED":
+        captured["status"].assert_not_awaited()
+        assert result["tip_checks"] == {"matched": 0, "mismatched": 0}
+        assert all(row["tip_check_result"] == "NOT_CHECKED" for row in rows)
+        return
+    assert captured["status"].await_count == 6
+    assert result["tip_checks"] == {"matched": 3, "mismatched": 3}
+    warnings = [row for row in rows if row["status"] == "WARN"]
+    assert len(warnings) == 3
+    expected_phase = "PickUp" if sensor == "ABSENT" else "Eject"
+    assert all(
+        row["phase"] == expected_phase
+        and row["tip_check_result"] == "MISMATCH"
+        and row["tip_actual"] == sensor
+        for row in warnings
+    )
+    assert not any(row["status"] == "FAIL" for row in rows)
 
 
 @pytest.mark.parametrize("stem", ["eight_channel", "ninety_six"])

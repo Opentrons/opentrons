@@ -9,7 +9,8 @@ robot approach/retract motions because the fixture positions the components.
 Aspirate volume is per channel and defaults to the selected pipette's maximum
 capacity. Liquid is only aspirated if the fixture puts
 liquid at the tips; motion completion alone does not verify liquid transfer.
-Use --check-tip to verify physical tip attachment/removal with the tip sensor.
+Use --check-tip to record physical tip attachment/removal with the tip sensor;
+state mismatches warn and continue.
 Repeated pickup requires a fixture that retains/repositions the ejected tips.
 
 Simulation example::
@@ -62,6 +63,9 @@ HEADER = [
     "plunger_sample_elapsed_s",
     "phase_duration_s",
     "error_details_json",
+    "tip_expected",
+    "tip_actual",
+    "tip_check_result",
 ]
 
 
@@ -104,7 +108,11 @@ def _parser() -> argparse.ArgumentParser:
         help="Motion stop threshold in mm; not a validated rail acceptance limit",
     )
     parser.add_argument("--action-timeout", type=_positive, default=60, help="Seconds")
-    parser.add_argument("--check-tip", action="store_true")
+    parser.add_argument(
+        "--check-tip",
+        action="store_true",
+        help="Record tip sensor status; mismatches warn and continue",
+    )
     parser.add_argument("--expected-sn", default=None, help="Expected pipette SN")
     parser.add_argument("--fixture-id", default="UNKNOWN")
     parser.add_argument("--simulate", action="store_true")
@@ -197,7 +205,9 @@ async def _liquid(
             )
 
 
-async def _pickup(api: OT3API, tip_length: float, check_tip: bool) -> None:
+async def _pickup(
+    api: OT3API, tip_length: float, check_tip: bool, motion: PlungerRecorder
+) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
     spec = api._pipette_handler.plan_ht_pick_up_tip(96)
     # Deliberately use only the internal cam sequence; the fixed fixture replaces
@@ -207,20 +217,20 @@ async def _pickup(api: OT3API, tip_length: float, check_tip: bool) -> None:
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, True)
     if check_tip:
-        await api.verify_tip_presence(MOUNT, TipStateType.PRESENT)
+        await motion.observe_tip(api, TipStateType.PRESENT)
     api.add_tip(MOUNT, tip_length)
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = True
 
 
-async def _eject(api: OT3API, check_tip: bool) -> None:
+async def _eject(api: OT3API, check_tip: bool, motion: PlungerRecorder) -> None:
     spec = api._pipette_handler.plan_ht_drop_tip()
     async with api._motion_lock:
         await api._tip_motor_action(MOUNT, spec.tip_action_moves)
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, False)
     if check_tip:
-        await api.verify_tip_presence(MOUNT, TipStateType.ABSENT)
+        await motion.observe_tip(api, TipStateType.ABSENT)
     api.remove_tip(MOUNT)
 
 
@@ -234,7 +244,12 @@ async def _cycle(
     await stage("Prepare", _prepare(api, args.position_tolerance, motion))
     await stage(
         "PickUp",
-        _pickup(api, instrument.active_tip_settings.default_tip_length, args.check_tip),
+        _pickup(
+            api,
+            instrument.active_tip_settings.default_tip_length,
+            args.check_tip,
+            motion,
+        ),
     )
 
     async def aspirate() -> None:
@@ -256,7 +271,7 @@ async def _cycle(
     await stage("Aspirate", aspirate())
     await asyncio.sleep(args.hold_time)
     await stage("DispenseReset", reset())
-    await stage("Eject", _eject(api, args.check_tip))
+    await stage("Eject", _eject(api, args.check_tip, motion))
 
 
 def _save(path: Path, result: dict[str, Any]) -> None:
@@ -337,6 +352,7 @@ async def _main(args: argparse.Namespace) -> None:
 
             async def stage(phase: str, action: Awaitable[None]) -> None:
                 result["phase"] = phase
+                motion.tip_observation = {}
                 _save(summary, result)
                 phase_started = time.monotonic()
                 error = ""
@@ -371,7 +387,11 @@ async def _main(args: argparse.Namespace) -> None:
                             api._backend.gear_motor_position,
                             instrument.current_volume,
                             "ENABLED" if args.check_tip else "NOT_CHECKED",
-                            "FAIL" if error else "OK",
+                            "FAIL"
+                            if error
+                            else "WARN"
+                            if motion.tip_observation.get("result") == "MISMATCH"
+                            else "OK",
                             error,
                             "last_known"
                             if error and snapshot
@@ -381,6 +401,12 @@ async def _main(args: argparse.Namespace) -> None:
                             snapshot.get("elapsed_s"),
                             round(time.monotonic() - phase_started, 6),
                             json.dumps(details, ensure_ascii=False),
+                            motion.tip_observation.get("expected", ""),
+                            motion.tip_observation.get("actual", ""),
+                            motion.tip_observation.get(
+                                "result",
+                                "NOT_SAMPLED" if args.check_tip else "NOT_CHECKED",
+                            ),
                         ]
                     )
                     output.flush()

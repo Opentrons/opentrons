@@ -36,8 +36,10 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 显式传入 `--rate` 仍会缩放系统流速。吸液前柱塞准备采用系统 P 轴速度及原生
 消隙距离/准备电流。`--z-speed` 仅控制工装接近、液路定位和退头后的停车运动。
 固定工装使用换算或显式指定的装头高度及固定液路位置，不执行整机 X/Y
-摇动或台面定位。默认工装接近速度仍为 10 mm/s，可通过 `--z-speed` 显式指定；
-系统压装速度单独来自原生装头配置。
+摇动或台面定位。默认工装接近、液路定位和停车运动使用系统 Z 轴正常速度
+（当前默认配置为 100 mm/s），可通过 `--z-speed` 显式覆盖；系统压装速度仍
+单独来自原生装头配置，不会用接近速度强行替代。实际接近速度写入
+`summary.json` 的 `resolved_z_speed_mm_s`。
 
 ### nohup 后台运行并保存日志
 
@@ -128,7 +130,17 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 - `error_details_json`：底层提供的错误码、名称、详情及嵌套异常；底层没有提供的
   原始固件信息不会被推测补齐。
 
-异常时脚本保存已取得的反馈，首次失败后停止，不自动回零重试。
+`--check-tip` 在两个脚本中都仅记录传感器状态，不再因状态不匹配停止测试。
+`PickUp` 期望 `PRESENT`、`Eject` 期望 `ABSENT`；不匹配时日志打印 WARNING，
+阶段 CSV 的 `status` 为 `WARN`，增加 `tip_expected`、`tip_actual`、
+`tip_check_result`（MATCH/MISMATCH）字段。其他阶段为 NOT_SAMPLED，未启用
+检查时为 NOT_CHECKED；每阶段独立记录，不复用上一阶段的检测结果。
+`summary.json.tip_checks` 累计 matched/mismatched 次数。即使状态不匹配，
+程序仍按预定动作更新逻辑吸头状态并继续吸排液；完成循环不代表物理吸头安装
+或实际移液成功。传感器状态匹配不作为运动合格判据。
+
+电机堵转、位置超差、超时以及通信/硬件读取异常仍保存故障记录并停止，
+不自动回零重试。
 动作超时会在子动作中记录 `CancelledError`，外层阶段和 `fault.json` 记录
 `TimeoutError`，两者是同一次超时在不同调用层的表现。
 

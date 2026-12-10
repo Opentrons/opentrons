@@ -20,7 +20,8 @@ height and full press-fit stroke must fit the actual fixture clearance.
 
 Volume is per channel and defaults to the selected pipette's maximum capacity.
 Motor completion does not verify liquid transfer.
-Use --check-tip to check the attachment/removal sensor. On the first fault,
+Use --check-tip to record attachment/removal sensor status; mismatches warn
+and continue. On the first motion or hardware fault,
 save the phase and completed cycles, stop and exit without automatic recovery.
 Requires the existing OT-3 controller, CAN, Head, rear panel and emergency stop.
 Loads saved system robot settings. Pickup presses/current/speed and liquid
@@ -86,6 +87,9 @@ HEADER = [
     "plunger_sample_elapsed_s",
     "phase_duration_s",
     "error_details_json",
+    "tip_expected",
+    "tip_actual",
+    "tip_check_result",
 ]
 
 
@@ -118,7 +122,10 @@ def _parser() -> argparse.ArgumentParser:
         "--clearance", type=_positive, default=10, help="Upward parking distance, mm"
     )
     parser.add_argument(
-        "--z-speed", type=_positive, default=10, help="Approach/retract speed, mm/s"
+        "--z-speed",
+        type=_positive,
+        default=None,
+        help="Override approach/retract speed in mm/s (default: system Z speed)",
     )
     parser.add_argument(
         "--volume",
@@ -143,7 +150,11 @@ def _parser() -> argparse.ArgumentParser:
         help="Motion stop threshold in mm; not a validated rail acceptance limit",
     )
     parser.add_argument("--action-timeout", type=_positive, default=60, help="Seconds")
-    parser.add_argument("--check-tip", action="store_true")
+    parser.add_argument(
+        "--check-tip",
+        action="store_true",
+        help="Record tip sensor status; mismatches warn and continue",
+    )
     parser.add_argument("--expected-sn", default=None, help="Expected pipette SN")
     parser.add_argument("--fixture-id", default="UNKNOWN")
     parser.add_argument("--simulate", action="store_true")
@@ -346,7 +357,9 @@ async def _liquid(
             )
 
 
-async def _pickup(api: OT3API, args: argparse.Namespace) -> None:
+async def _pickup(
+    api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
+) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
     spec = api._pipette_handler.plan_lt_pick_up_tip(
         MOUNT, instrument.nozzle_manager.current_configuration.tip_count, None, None
@@ -370,7 +383,7 @@ async def _pickup(api: OT3API, args: argparse.Namespace) -> None:
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, True)
     if args.check_tip:
-        await api.verify_tip_presence(MOUNT, TipStateType.PRESENT)
+        await motion.observe_tip(api, TipStateType.PRESENT)
     api.add_tip(MOUNT, instrument.active_tip_settings.default_tip_length)
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = True
@@ -399,7 +412,7 @@ async def _eject(
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, False)
     if args.check_tip:
-        await api.verify_tip_presence(MOUNT, TipStateType.ABSENT)
+        await motion.observe_tip(api, TipStateType.ABSENT)
     api.remove_tip(MOUNT)
     await _move_z(
         api, args.pickup_height - args.clearance, args.z_speed, args.position_tolerance
@@ -414,7 +427,7 @@ async def _cycle(
 ) -> None:
     instrument = api._pipette_handler.get_pipette(MOUNT)
     await stage("Prepare", _prepare(api, args.position_tolerance, motion))
-    await stage("PickUp", _pickup(api, args))
+    await stage("PickUp", _pickup(api, args, motion))
 
     async def aspirate() -> None:
         spec = api._pipette_handler.plan_check_aspirate(MOUNT, args.volume, args.rate)
@@ -504,6 +517,14 @@ async def _main(args: argparse.Namespace) -> None:
             ):
                 raise ValueError("Pipette SN mismatch")
             result["pickup_geometry"] = _resolve_pickup_height(api, args)
+            if args.z_speed is None:
+                args.z_speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
+                    api, Axis.Z_L
+                ).max_speed
+            if not math.isfinite(args.z_speed) or args.z_speed <= 0:
+                raise ValueError("System Z speed must be finite and positive")
+            result["resolved_z_speed_mm_s"] = args.z_speed
+            print(f"Approach/retract Z speed: {args.z_speed} mm/s", flush=True)
             _validate(args)
             print(
                 f"Pickup geometry: {json.dumps(result['pickup_geometry'])}", flush=True
@@ -526,6 +547,7 @@ async def _main(args: argparse.Namespace) -> None:
 
             async def stage(phase: str, action: Awaitable[None]) -> None:
                 result["phase"] = phase
+                motion.tip_observation = {}
                 _save(summary, result)
                 phase_started = time.monotonic()
                 error = ""
@@ -562,7 +584,11 @@ async def _main(args: argparse.Namespace) -> None:
                             else "",
                             instrument.current_volume,
                             "ENABLED" if args.check_tip else "NOT_CHECKED",
-                            "FAIL" if error else "OK",
+                            "FAIL"
+                            if error
+                            else "WARN"
+                            if motion.tip_observation.get("result") == "MISMATCH"
+                            else "OK",
                             error,
                             "last_known"
                             if error and snapshot
@@ -572,6 +598,12 @@ async def _main(args: argparse.Namespace) -> None:
                             snapshot.get("elapsed_s"),
                             round(time.monotonic() - phase_started, 6),
                             json.dumps(details, ensure_ascii=False),
+                            motion.tip_observation.get("expected", ""),
+                            motion.tip_observation.get("actual", ""),
+                            motion.tip_observation.get(
+                                "result",
+                                "NOT_SAMPLED" if args.check_tip else "NOT_CHECKED",
+                            ),
                         ]
                     )
                     output.flush()

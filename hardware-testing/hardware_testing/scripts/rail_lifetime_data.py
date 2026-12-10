@@ -12,7 +12,7 @@ from typing import Any, TextIO
 
 from opentrons.hardware_control.backends.types import HWStopCondition
 from opentrons.hardware_control.ot3api import OT3API
-from opentrons.hardware_control.types import Axis
+from opentrons.hardware_control.types import Axis, OT3Mount, TipStateType
 
 
 MOVE_HEADER = [
@@ -124,6 +124,9 @@ class PlungerRecorder:
         self.started = started
         self.result = result
         self.last_position: dict[str, Any] = {}
+        self.tip_observation: dict[str, Any] = {}
+        self.tip_counts = {"matched": 0, "mismatched": 0}
+        result["tip_checks"] = self.tip_counts
         self.output: TextIO | None = None
         self.writer: Any = None
         self.stats: dict[str, Any] = {
@@ -167,6 +170,22 @@ class PlungerRecorder:
         }
         self.result["error_details"] = fault["error_details"]
         save_json(self.path / "fault.json", fault)
+
+    async def observe_tip(self, api: OT3API, expected: TipStateType) -> None:
+        """Record sensor mismatches as warnings; retain hardware error handling."""
+        actual = await api.get_tip_presence_status(OT3Mount.LEFT)
+        matches = actual == expected
+        self.tip_observation = {
+            "expected": expected.name,
+            "actual": actual.name,
+            "result": "MATCH" if matches else "MISMATCH",
+        }
+        self.tip_counts["matched" if matches else "mismatched"] += 1
+        print(
+            f"Tip check {'OK' if matches else 'WARNING'}: cycle={self.result['attempted_cycles']} "
+            f"phase={self.result['phase']} expected={expected.name} actual={actual.name}",
+            flush=True,
+        )
 
     async def move(
         self,
