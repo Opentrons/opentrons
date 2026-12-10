@@ -25,6 +25,8 @@ The `/docs` directory is organized to support multiple documentation publication
   | `docs/stacker/`                 | Flex Stacker Module manual            |
   | `docs/temperature-module/`      | Temperature Module manual             |
   | `docs/thermocycler/`            | Thermocycler Module manual            |
+  | `docs/vacuum/`                  | Vacuum Module manual                  |
+
 - **Each publication** is a self-contained MkDocs project, but shares a unified build/serve flow via the monorepo and the `mkdocs-monorepo-plugin`.
 - New publications may be added for new (or newly documented) software or hardware products.
 - Top-level `/docs/mkdocs.yml` aggregates all publications for the overall site, referencing their content via the monorepo plugin.
