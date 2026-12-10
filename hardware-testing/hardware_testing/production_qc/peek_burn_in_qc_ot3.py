@@ -42,8 +42,9 @@ from hardware_testing.data import ui
 from hardware_testing.drivers.data_center_client import upload_data_to_google_drive # test data auto upload
 
 DEFAULT_TRIALS = 10 # The number of trials each current speed check does
-DEFAULT_CYCLES = 40 # The number of burn-in cycles
+DEFAULT_CYCLES = 50 # 50 burn-in blocks of 500 plunger cycles = 25,000 cycles
 TRIALS_PER_CYCLE = 500 # number of plunger cycles in one burn in cycle
+DEFAULT_PROGRESS = "1_4"
 
 STALL_THRESHOLD_MM = 0.1
 TEST_ACCELERATION = 1500  # used during gravimetric tests
@@ -851,11 +852,14 @@ async def _main(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--simulate", action="store_true")
-    parser.add_argument("--cycles", type=int, default=DEFAULT_CYCLES)
+    parser.add_argument(
+        "--cycles", type=int, default=DEFAULT_CYCLES,
+        help=f"Burn-in blocks of {TRIALS_PER_CYCLE} plunger cycles (default: {DEFAULT_CYCLES}, totaling {DEFAULT_CYCLES * TRIALS_PER_CYCLE} cycles)",
+    )
     parser.add_argument("--trials", type=int, default=DEFAULT_TRIALS)
     parser.add_argument(
-        "--progress", type=_progress_label,
-        help="Lifetime stage label for reports (1_4, 1_2, 3_4, or 1_1); does not change cycles",
+        "--progress", type=_progress_label, default=DEFAULT_PROGRESS,
+        help=f"Lifetime stage label for reports (1_4, 1_2, 3_4, or 1_1; default: {DEFAULT_PROGRESS}); does not change cycles",
     )
     parser.add_argument("--continue-after-stall", action="store_true")
     parser.add_argument(
