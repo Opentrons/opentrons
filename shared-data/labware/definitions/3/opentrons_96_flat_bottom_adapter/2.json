@@ -55,5 +55,6 @@
   "namespace": "opentrons",
   "version": 2,
   "schemaVersion": 3,
-  "allowedRoles": ["adapter"]
+  "allowedRoles": ["adapter"],
+  "$otSharedSchema": "#/labware/schemas/3"
 }
