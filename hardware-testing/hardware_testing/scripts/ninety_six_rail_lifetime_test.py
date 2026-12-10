@@ -75,7 +75,9 @@ def _positive(value: str) -> float:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipette", type=int, choices=[200, 1000], default=1000)
-    parser.add_argument("--cycles", type=int, default=1)
+    parser.add_argument(
+        "--cycles", type=int, default=65000, help="Number of cycles (default: 65000)"
+    )
     parser.add_argument(
         "--progress",
         type=progress_label,

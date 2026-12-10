@@ -19,6 +19,7 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 8 通道高度必须按实际工装设定。省略 `--volume` 时，每通道按所选型号最大量程
 吸液和吐液；手动传入时仍不能超过最大量程。添加 `--simulate` 仅验证软件流程，
 不产生实测机械或液量数据。可用 `--output-dir` 指定报告根目录。
+省略 `--cycles` 时默认运行 65000 次，显式指定时使用传入的循环次数。
 
 ### nohup 后台运行并保存日志
 
@@ -26,11 +27,11 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 mkdir -p /data/logs
 
 nohup python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
-  --pipette 1000 --pickup-height 100 --cycles 12500 --progress 1_4 --check-tip \
+  --pipette 1000 --pickup-height 100 --cycles 65000 --progress 1_4 --check-tip \
   > /data/logs/eight_channel_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
 
 nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
-  --pipette 1000 --cycles 12500 --progress 1_4 --check-tip \
+  --pipette 1000 --cycles 65000 --progress 1_4 --check-tip \
   > /data/logs/ninety_six_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
 ```
 
