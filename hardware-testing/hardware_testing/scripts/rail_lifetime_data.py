@@ -1,5 +1,6 @@
 """Pipette-only motion evidence for fixed-fixture lifetime tests."""
 
+import argparse
 import csv
 import json
 import math
@@ -54,6 +55,13 @@ MOVE_HEADER = [
     "error",
     "error_details_json",
 ]
+
+
+def progress_label(value: str) -> str:
+    """Accept the same lifetime stage labels as the gantry tests."""
+    if value not in {"1_4", "1_2", "3_4", "1_1", "1"}:
+        raise argparse.ArgumentTypeError("Progress must be 1_4, 1_2, 3_4, or 1_1")
+    return "1_1" if value == "1" else value
 
 
 def save_json(path: Path, value: dict[str, Any]) -> None:

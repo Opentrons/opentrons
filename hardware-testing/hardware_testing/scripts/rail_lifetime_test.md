@@ -20,6 +20,36 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 吸液和吐液；手动传入时仍不能超过最大量程。添加 `--simulate` 仅验证软件流程，
 不产生实测机械或液量数据。可用 `--output-dir` 指定报告根目录。
 
+### nohup 后台运行并保存日志
+
+```sh
+mkdir -p /data/logs
+
+nohup python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
+  --pipette 1000 --pickup-height 100 --cycles 12500 --progress 1_4 --check-tip \
+  > /data/logs/eight_channel_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
+
+nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
+  --pipette 1000 --cycles 12500 --progress 1_4 --check-tip \
+  > /data/logs/ninety_six_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
+```
+
+以上是两套工装各自的命令；同一个控制端一次只运行一个硬件测试。
+`-u` 让标准输出和错误及时写入日志。8 通道的高度按实际工装修改。
+8 通道 50 µL 型号使用 `--pipette 50`，96 通道 200 µL 型号使用 `--pipette 200`。
+
+`--progress` 支持 `1_4`、`1_2`、`3_4`、`1_1`；`1` 等同于 `1_1`。
+这是本次测试的寿命阶段标签，不会自动计算或修改 `--cycles`，也不会自动续跑。
+标签写入结果目录后缀 `_progress-1_4` 以及 `summary.json` 的 `progress` 和
+`parameters.progress`。省略时保持原有运行方式，记录值为 `null`。
+
+查看实时日志：
+
+```sh
+tail -f /data/logs/eight_channel_rail_lifetime_test_1_4.log
+tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
+```
+
 ## 输出文件
 
 每次运行创建独立目录：

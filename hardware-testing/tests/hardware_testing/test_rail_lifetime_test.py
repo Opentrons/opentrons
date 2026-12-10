@@ -28,6 +28,8 @@ MODELS = [
 def _args(module: Any, stem: str, capacity: int, path: Path) -> Any:
     argv = [
         "--simulate",
+        "--progress",
+        "1_4",
         "--check-tip",
         "--cycles",
         "3",
@@ -77,6 +79,8 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert result["status"] == "completed"
     assert result["completed_cycles"] == 3
     assert result["parameters"]["volume"] == capacity
+    assert result["progress"] == result["parameters"]["progress"] == "1_4"
+    assert run.name.endswith("_progress-1_4")
     assert not (run / "fault.json").exists()
     moves = _rows(run / "plunger_moves.csv")
     expected_steps = 6 if stem == "eight_channel" else 4

@@ -36,6 +36,7 @@ from hardware_testing.scripts.rail_lifetime_data import (
     PlungerRecorder,
     error_details,
     plunger_position as _plunger_position,
+    progress_label,
 )
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
@@ -75,6 +76,12 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipette", type=int, choices=[200, 1000], default=1000)
     parser.add_argument("--cycles", type=int, default=1)
+    parser.add_argument(
+        "--progress",
+        type=progress_label,
+        default=None,
+        help="Lifetime stage for results, for example 1_4, 1_2, 3_4, or 1_1",
+    )
     parser.add_argument(
         "--volume",
         type=_positive,
@@ -264,7 +271,8 @@ async def _main(args: argparse.Namespace) -> None:
         args.output_dir
         or data.get_testing_data_directory() / "ninety_six_rail_lifetime_test"
     )
-    run_path = root / f"{data.create_run_id()}-{uuid4().hex[:8]}"
+    progress_tag = f"_progress-{args.progress}" if args.progress else ""
+    run_path = root / f"{data.create_run_id()}-{uuid4().hex[:8]}{progress_tag}"
     run_path.mkdir(parents=True, exist_ok=False)
     result: dict[str, Any] = {
         "parameters": {
@@ -274,12 +282,17 @@ async def _main(args: argparse.Namespace) -> None:
         "attempted_cycles": 0,
         "completed_cycles": 0,
         "phase": "Setup",
+        "progress": args.progress,
         "report_schema_version": 2,
         "error": "",
     }
     summary = run_path / "summary.json"
     _save(summary, result)
     print(f"Results: {run_path}", flush=True)
+    print(
+        f"Progress: {args.progress or 'UNSPECIFIED'}; cycles: {args.cycles}; volume: {args.volume} uL/channel",
+        flush=True,
+    )
     api = None
     motion = None
     started = time.monotonic()
