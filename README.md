@@ -49,5 +49,5 @@ For bug reports, contact Opentrons Support at <support@opentrons.com>.
 
 Enjoy!
 
-[dev_setup]: ./DEVELOPMENT.md
+[dev_setup]: ./DEV_SETUP.md
 [contributing]: ./CONTRIBUTING.md
