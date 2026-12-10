@@ -19,17 +19,16 @@ pipette.aspirate(location=trough['A1'], volume=30)
 pipette.dispense(location=well_plate['A1'], volume=30)
 ```
 
-This example tells the Opentrons OT-2 to pipette 30 µL of liquid from a trough to well plate. Learn more here:
+This example tells an Opentrons robot to pipette 30 µL of liquid from a trough to well plate. Learn more here:
 
-- [Documentation](http://docs.opentrons.com)
+- [Documentation](http://docs.opentrons.com/python-api/)
 - [Source code](./api)
 
 ## Opentrons App
 
 Easily upload a protocol, calibrate positions, and run your experiment from your computer.
 
-- [Download Here](https://opentrons.com/ot-app)
-- [Documentation](https://support.opentrons.com/)
+- [Download Here](https://opentrons.com/app)
 - [Source code](./app)
 
 ![The Opentrons App, showing a sortable list of four protocols on the Protocols page. Each entry shows a small map of the OT-2 deck and lists the protocol's name, pipettes and modules used, and when the protocol was updated.](.github/images/opentrons_app.png)
@@ -39,7 +38,7 @@ Easily upload a protocol, calibrate positions, and run your experiment from your
 Easily create a protocol to run on your robot with this graphical tool.
 
 - [Access Here](https://designer.opentrons.com/)
-- [Documentation](https://support.opentrons.com/s/protocol-designer)
+- [Documentation](https://docs.opentrons.com/protocol-designer/)
 - [Source code](./protocol-designer)
 
 ## Contributing
