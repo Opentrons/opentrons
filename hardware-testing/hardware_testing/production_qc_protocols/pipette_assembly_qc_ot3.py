@@ -45,7 +45,7 @@ from opentrons.config.defaults_ot3 import (
 from opentrons.hardware_control.ot3api import OT3API
 from opentrons.hardware_control.backends.ot3controller import OT3Controller
 from opentrons.hardware_control.ot3_calibration import (
-    calibrate_pipette,
+    find_pipette_offset,
     EdgeNotFoundError,
     CalibrationStructureNotFoundError,
 )
@@ -147,29 +147,41 @@ async def _get_tip_status_patch(self) -> bool:  # noqa: ANN001
     return result
 
 
+@contextmanager
+def _temporary_pipette_calibration(
+    api: Union[OT3API, SyncHardwareAPI],
+    mount: OT3Mount,
+    offset: Optional[Point] = None,
+) -> Iterator[None]:
+    """Restore the complete in-memory calibration without writing calibration files."""
+    pipette = api.hardware_pipettes[mount.to_mount()]
+    assert pipette
+    original = pipette.pipette_offset
+    if offset is not None:
+        pipette._pipette_offset = replace(original, offset=offset)
+    try:
+        yield
+    finally:
+        pipette._pipette_offset = original
+
+
 async def _calibrate_pipette_patch(
     self, mount: OT3Mount, probe: InstrumentProbeType  # noqa: ANN001
 ) -> Point:
-    try:
-        with _qc_step("calibration.probe", mount=mount, probe=probe, slot=5):
-            offset = await calibrate_pipette(self, mount, slot=5, probe=probe)  # type: ignore[arg-type]
-    except CalibrationStructureNotFoundError as e:
-        if not self.is_simulator:
-            raise e
-        offset = Point(x=0, y=0, z=0)
-    except EdgeNotFoundError:
-        if not self.is_simulator:
-            raise
-        offset = Point(x=0, y=0, z=0)
-    except StallOrCollisionDetectedError:
-        # calibrate_pipette() restores the saved offset for its expected
-        # calibration errors, but not for a firmware collision response. Keep
-        # the probe attached and let the final retract move it clear; homing
-        # the plunger here would re-enter the pressure-protected path.
-        await self.reset_instrument_offset(mount, to_default=False)
-        raise
-    finally:
-        await self.retract(mount)
+    # Finding an offset resets the in-memory calibration during measurement.
+    # Never save the diagnostic result or change the basis used during LPC.
+    with _temporary_pipette_calibration(self, mount):
+        try:
+            with _qc_step("calibration.probe", mount=mount, probe=probe, slot=5):
+                offset = await find_pipette_offset(self, mount, slot=5, probe=probe)  # type: ignore[arg-type]
+        except (CalibrationStructureNotFoundError, EdgeNotFoundError):
+            if not self.is_simulator:
+                raise
+            offset = Point(x=0, y=0, z=0)
+        finally:
+            # Retract before restoring the calibration, including on collision.
+            # Do not home the plunger while the probe is physically attached.
+            await self.retract(mount)
     return offset
 
 
@@ -2268,6 +2280,32 @@ def _test_encoder(
     _qc_call(helpers_ot3.move_plunger_absolute_ot3_sync, api, cfg.mount, bottom)
 
 
+def _read_calibration_square(
+    api: SyncHardwareAPI,
+    cfg: TestConfig,
+    sensor_id: SensorId,
+    offset: Point,
+) -> float:
+    """Check the square using the measured offset only for this verification."""
+    with _temporary_pipette_calibration(api, cfg.mount, offset):
+        try:
+            probe_pos = helpers_ot3.get_slot_calibration_square_position_ot3(5)
+            probe_pos += Point(13, 13, 0)
+            if sensor_id == SensorId.S1:
+                probe_pos += Point(x=0, y=9 * 7, z=0)
+            _qc_call(api.add_tip, cfg.mount, api.config.calibration.probe_length)
+            probe_start_mm = probe_pos.z + 5
+            current_pos = _qc_call(api.gantry_position, cfg.mount)
+            if current_pos.z < probe_start_mm:
+                _qc_call(api.move_to, cfg.mount, current_pos._replace(z=probe_start_mm))
+                current_pos = _qc_call(api.gantry_position, cfg.mount)
+            _qc_call(api.move_to, cfg.mount, probe_pos._replace(z=current_pos.z))
+            _qc_call(api.move_to, cfg.mount, probe_pos)
+            return _read_and_average(api, cfg.mount, SensorType.capacitive, sensor_id)
+        finally:
+            _qc_call(api.retract, cfg.mount)
+
+
 @_qc_traced
 def _test_cap_sensors(
     api: SyncHardwareAPI,
@@ -2353,7 +2391,7 @@ def _test_cap_sensors(
                         sensor=sensor_id,
                         trial=trial + 1,
                     ):
-                        _qc_call(
+                        offset = _qc_call(
                             api._calibrate_pipette,
                             cfg.mount,
                             sensor_to_probe[sensor_id],
@@ -2395,9 +2433,6 @@ def _test_cap_sensors(
                     FINAL_TEST_FAIL_INFOR.append(failure)
                     ctx.comment(f"Calibration failed; recording FAIL: {failure}")
                     break
-                pip = api.hardware_pipettes[cfg.mount.to_mount()]
-                assert pip
-                offset = pip.pipette_offset.offset
             report_offset = [round(offset.x, 2), round(offset.y, 2), round(offset.z, 2)]
             report(section, f"probe-slot-{sensor_id.name}-{trial}", report_offset)
             offsets.append(offset)
@@ -2427,23 +2462,7 @@ def _test_cap_sensors(
             cap_pass = cap_pass and calibrate_pass
 
             # Test calibration square
-            probe_pos = helpers_ot3.get_slot_calibration_square_position_ot3(5)
-            probe_pos += Point(13, 13, 0)
-            if sensor_id == SensorId.S1:
-                probe_pos += Point(x=0, y=9 * 7, z=0)
-            _qc_call(api.add_tip, cfg.mount, api.config.calibration.probe_length)
-            _probe_start_mm = probe_pos.z + 5
-            current_pos = _qc_call(api.gantry_position, cfg.mount)
-            if current_pos.z < _probe_start_mm:
-                _qc_call(
-                    api.move_to, cfg.mount, current_pos._replace(z=_probe_start_mm)
-                )
-                current_pos = _qc_call(api.gantry_position, cfg.mount)
-            _qc_call(api.move_to, cfg.mount, probe_pos._replace(z=current_pos.z))
-            _qc_call(api.move_to, cfg.mount, probe_pos)
-            near_square = _read_and_average(
-                api, cfg.mount, SensorType.capacitive, sensor_id
-            )
+            near_square = _read_calibration_square(api, cfg, sensor_id, offsets[-1])
             near_square_pass = (
                 CAP_THRESH_SQUARE[cfg.pipette_channels][0]
                 <= near_square
