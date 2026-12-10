@@ -124,15 +124,23 @@ STALL_CHECK_FAIL_REASON = "STALL_CHECK_FAIL_REASON"
 PEEK_BURN_IN_TEST_NAME = "peek-burn-in"
 
 
+def _progress_label(value: str) -> str:
+    """Accept the same lifetime stage labels as the gantry tests."""
+    if value not in {"1_4", "1_2", "3_4", "1_1", "1"}:
+        raise argparse.ArgumentTypeError("Progress must be 1_4, 1_2, 3_4, or 1_1")
+    return "1_1" if value == "1" else value
+
+
 def _get_run_output_paths(
-    run_id: str, sn: str, mount: types.OT3Mount
+    run_id: str, sn: str, mount: types.OT3Mount, progress: Optional[str] = None
 ) -> tuple[Path, Path]:
     """Return results/recorder paths under testing_data/peek-burn-in/{run_id}/."""
     test_folder = create_folder_for_test_data(PEEK_BURN_IN_TEST_NAME)
     run_folder = create_folder_for_test_data(test_folder / run_id)
     mount_tag = mount.name.lower()
-    results_path = run_folder / f"{PEEK_BURN_IN_TEST_NAME}_{sn}_{mount_tag}-results.csv"
-    recorder_path = run_folder / f"{PEEK_BURN_IN_TEST_NAME}_{sn}_{mount_tag}-recorder.csv"
+    progress_tag = f"_progress-{progress}" if progress else ""
+    results_path = run_folder / f"{PEEK_BURN_IN_TEST_NAME}_{sn}_{mount_tag}{progress_tag}-results.csv"
+    recorder_path = run_folder / f"{PEEK_BURN_IN_TEST_NAME}_{sn}_{mount_tag}{progress_tag}-recorder.csv"
     return results_path, recorder_path
 
 
@@ -656,16 +664,18 @@ async def _reset_gantry(api: OT3API) -> None:
     )
 
 
-def _dry_run_reports(cycles: int, trials: int) -> None:
+def _dry_run_reports(cycles: int, trials: int, progress: Optional[str] = None) -> None:
     """Build and save sample reports without hardware (smoke test)."""
-    run_id = create_run_id()
+    progress_tag = f"_progress-{progress}" if progress else ""
+    run_id = f"{create_run_id()}{progress_tag}"
     sn = "DRY-RUN-SN"
     mount = types.OT3Mount.LEFT
     results_report = _build_results_report(cycles=cycles, trials=trials, run_id=run_id)
     recorder_report = _build_recorder_report(cycles=cycles, trials=trials, run_id=run_id)
     results_report._test_name = PEEK_BURN_IN_TEST_NAME
     recorder_report._test_name = PEEK_BURN_IN_TEST_NAME
-    results_report(META_DATA_TITLE, META_DATA_TEST_TAG, [f"{sn}-results"])
+    results_report(META_DATA_TITLE, META_DATA_TEST_TAG, [f"{sn}{progress_tag}-results"])
+    recorder_report(META_DATA_TITLE, META_DATA_TEST_TAG, [f"{sn}{progress_tag}-recorder"])
     results_report(META_DATA_TITLE, META_DATA_TEST_DEVICE_ID, ["DRY", "DRY", CSVResult.PASS])
     results_report(
         _get_cycling_section_tag(),
@@ -678,7 +688,7 @@ def _dry_run_reports(cycles: int, trials: int) -> None:
     results_report(SUMMARY_SECTION_TITLE, CURRENTS_SPEEDS_CHECK_FAIL_REASON, ["N/A"])
     results_report(SUMMARY_SECTION_TITLE, STALL_CHECK_FAIL_REASON, ["N/A"])             
     _set_peek_summary_results_overview(results_report, "PASS")
-    results_path, recorder_path = _get_run_output_paths(run_id, sn, mount)
+    results_path, recorder_path = _get_run_output_paths(run_id, sn, mount, progress)
     _save_report_to_path(results_report, results_path)
     _save_report_to_path(recorder_report, recorder_path)
     overview = results_report[RESULTS_OVERVIEW_TITLE]
@@ -702,7 +712,15 @@ def _upload_data_to_google_drive(
         if upload_count > 2:
             break
 
-async def _main(is_simulating: bool, cycles: int, trials: int, continue_after_stall: bool) -> None:
+async def _main(
+    is_simulating: bool,
+    cycles: int,
+    trials: int,
+    continue_after_stall: bool,
+    progress: Optional[str] = None,
+) -> None:
+    progress_tag = f"_progress-{progress}" if progress else ""
+    print(f"Progress: {progress or 'UNSPECIFIED'}; cycles: {cycles}; trials: {trials}", flush=True)
     api = await helpers_ot3.build_async_ot3_hardware_api(
         is_simulating=is_simulating,
         pipette_left="p1000_multi_v3.4",
@@ -719,7 +737,7 @@ async def _main(is_simulating: bool, cycles: int, trials: int, continue_after_st
             #     continue
 
             # Create shared run_id for both reports
-            run_id = create_run_id()
+            run_id = f"{create_run_id()}{progress_tag}"
 
             dut = helpers_ot3.DeviceUnderTest.by_mount(mount)
             dut_str = str(dut)
@@ -734,13 +752,13 @@ async def _main(is_simulating: bool, cycles: int, trials: int, continue_after_st
             # Set meta data on both reports (do not use set_csv_report_meta_data_ot3:
             # it calls set_tag() which auto-saves a single CSV via save_to_disk())
             _set_csv_report_meta_data_no_save(
-                api, results_report, dut, meta_tag=f"{sn}-results"
+                api, results_report, dut, meta_tag=f"{sn}{progress_tag}-results"
             )
             _set_csv_report_meta_data_no_save(
-                api, recorder_report, dut, meta_tag=f"{sn}-recorder"
+                api, recorder_report, dut, meta_tag=f"{sn}{progress_tag}-recorder"
             )
 
-            results_path, recorder_path = _get_run_output_paths(run_id, sn, mount)
+            results_path, recorder_path = _get_run_output_paths(run_id, sn, mount, progress)
 
             def _save_recorder() -> None:
                 _save_report_to_path(recorder_report, recorder_path)
@@ -835,6 +853,10 @@ if __name__ == "__main__":
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument("--cycles", type=int, default=DEFAULT_CYCLES)
     parser.add_argument("--trials", type=int, default=DEFAULT_TRIALS)
+    parser.add_argument(
+        "--progress", type=_progress_label,
+        help="Lifetime stage label for reports (1_4, 1_2, 3_4, or 1_1); does not change cycles",
+    )
     parser.add_argument("--continue-after-stall", action="store_true")
     parser.add_argument(
         "--dry-run-reports",
@@ -843,6 +865,6 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     if args.dry_run_reports:
-        _dry_run_reports(args.cycles, args.trials)
+        _dry_run_reports(args.cycles, args.trials, args.progress)
     else:
-        asyncio.run(_main(args.simulate, args.cycles, args.trials, args.continue_after_stall))
+        asyncio.run(_main(args.simulate, args.cycles, args.trials, args.continue_after_stall, args.progress))
