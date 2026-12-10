@@ -42,7 +42,7 @@ You can stack up to 5 auto-sealing lids on a special [deck riser](https://opentr
 ![Deck riser with PCR lids](images/deck-riser.png)
 
 !!!note
-    You can place lids directly on the deck, though you can only stack a maximum of 3 lids this way. Also, the gripper can pick up lids from the deck without needing the riser. However, use the deck riser if you need to stack more lids or require a sterile environment.
+    You can stack up to 5 lids directly on the deck. The gripper can pick up these lids from the deck without needing the riser. However, use the deck riser if you need to stack more lids or require a sterile environment.
 
 ## Reusable Automation Seals (GEN2)
 
