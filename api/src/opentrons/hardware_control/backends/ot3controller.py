@@ -254,6 +254,20 @@ def requires_update(func: Wrapped) -> Wrapped:
     return cast(Wrapped, wrapper)
 
 
+def requires_provisioned_pipette(func: Wrapped) -> Wrapped:
+    """Prevent motion with a physically mounted pipette of unknown geometry."""
+
+    @wraps(func)
+    async def wrapper(self: OT3Controller, *args: Any, **kwargs: Any) -> Any:
+        if self.left_pipette_needs_provisioning:
+            raise UnsupportedHardwareCommand(
+                "Left pipette identity is blank. Provision it before motion."
+            )
+        return await func(self, *args, **kwargs)
+
+    return cast(Wrapped, wrapper)
+
+
 def requires_estop(func: Wrapped) -> Wrapped:
     """Decorator that raises an exception if the Estop is engaged."""
 
@@ -753,6 +767,7 @@ class OT3Controller(FlexBackend):
 
     @requires_update
     @requires_estop
+    @requires_provisioned_pipette
     async def move(
         self,
         origin: Dict[Axis, float],
@@ -900,6 +915,7 @@ class OT3Controller(FlexBackend):
 
     @requires_update
     @requires_estop
+    @requires_provisioned_pipette
     async def home(
         self, axes: Sequence[Axis], gantry_load: GantryLoad
     ) -> OT3AxisMap[float]:
@@ -962,6 +978,7 @@ class OT3Controller(FlexBackend):
             )
         return new_group
 
+    @requires_provisioned_pipette
     async def home_tip_motors(
         self,
         distance: float,
@@ -1003,6 +1020,7 @@ class OT3Controller(FlexBackend):
 
         return create_tip_action_group(moves[0], [NodeId.pipette_left], "clamp")
 
+    @requires_provisioned_pipette
     async def tip_action(
         self, origin: float, targets: List[Tuple[float, float]]
     ) -> None:
@@ -1029,6 +1047,7 @@ class OT3Controller(FlexBackend):
 
     @requires_update
     @requires_estop
+    @requires_provisioned_pipette
     async def gripper_grip_jaw(
         self,
         duty_cycle: float,
@@ -1045,6 +1064,7 @@ class OT3Controller(FlexBackend):
 
     @requires_update
     @requires_estop
+    @requires_provisioned_pipette
     async def gripper_hold_jaw(
         self,
         encoder_position_um: int,
@@ -1056,6 +1076,7 @@ class OT3Controller(FlexBackend):
 
     @requires_update
     @requires_estop
+    @requires_provisioned_pipette
     async def gripper_home_jaw(self, duty_cycle: float) -> None:
         move_group = create_gripper_jaw_home_group(duty_cycle)
         runner = MoveGroupRunner(move_groups=[move_group])
@@ -1090,7 +1111,7 @@ class OT3Controller(FlexBackend):
     def _build_attached_pip(
         attached: ohc_tool_types.PipetteInformation, mount: OT3Mount
     ) -> AttachedPipette:
-        if attached.name == FirmwarePipetteName.unknown:
+        if attached.identity_blank or attached.name == FirmwarePipetteName.unknown:
             raise InvalidPipetteName(name=attached.name_int, mount=mount.name)
         try:
             # TODO (lc 12-8-2022) We should return model as an int rather than
@@ -1131,7 +1152,7 @@ class OT3Controller(FlexBackend):
     def _generate_attached_instrs(
         attached: ohc_tool_types.ToolSummary,
     ) -> Iterator[Tuple[OT3Mount, OT3AttachedInstruments]]:
-        if attached.left:
+        if attached.left and not attached.left.identity_blank:
             yield (
                 OT3Mount.LEFT,
                 OT3Controller._build_attached_pip(attached.left, OT3Mount.LEFT),
@@ -1147,6 +1168,11 @@ class OT3Controller(FlexBackend):
                 OT3Controller._build_attached_gripper(attached.gripper),
             )
 
+    @property
+    def left_pipette_needs_provisioning(self) -> bool:
+        left = self._subsystem_manager.tools.left
+        return left is not None and left.identity_blank
+
     async def get_attached_instruments(
         self, expected: Mapping[OT3Mount, PipetteName]
     ) -> Dict[OT3Mount, OT3AttachedInstruments]:
@@ -1158,6 +1184,8 @@ class OT3Controller(FlexBackend):
         Returns:
             A map of mount to instrument name.
         """
+        if OT3Mount.LEFT in expected and self.left_pipette_needs_provisioning:
+            raise UnsupportedHardwareCommand("Left pipette identity is blank.")
         return dict(
             OT3Controller._generate_attached_instrs(self._subsystem_manager.tools)
         )
@@ -1527,6 +1555,7 @@ class OT3Controller(FlexBackend):
         else:
             yield
 
+    @requires_provisioned_pipette
     async def touch_probe(self, axis: Axis, speed: float, distance: float) -> float:
         status = await touch_probe(
             messenger=self._messenger,
@@ -1542,6 +1571,7 @@ class OT3Controller(FlexBackend):
 
         return self._position[axis_to_node(axis)]
 
+    @requires_provisioned_pipette
     async def liquid_probe(
         self,
         mount: OT3Mount,
@@ -1616,6 +1646,7 @@ class OT3Controller(FlexBackend):
             )
         return self._position[axis_to_node(Axis.by_mount(mount))]
 
+    @requires_provisioned_pipette
     async def capacitive_probe(
         self,
         mount: OT3Mount,
@@ -1638,6 +1669,7 @@ class OT3Controller(FlexBackend):
         self._position[axis_to_node(moving)] = status.motor_position
         return status.move_ack == MoveCompleteAck.stopped_by_condition
 
+    @requires_provisioned_pipette
     async def capacitive_pass(
         self,
         mount: OT3Mount,

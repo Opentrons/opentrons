@@ -558,6 +558,10 @@ class OT3Simulator(FlexBackend):
             # No instrument detected or expected
             return {"config": None, "id": None}
 
+    @property
+    def left_pipette_needs_provisioning(self) -> bool:
+        return False
+
     @ensure_yield
     async def get_attached_instruments(
         self, expected: Mapping[OT3Mount, Optional[PipetteName]]

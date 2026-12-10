@@ -2,7 +2,7 @@
 
 import asyncio
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Union, cast
 
 import anyio
 from pydantic import BaseModel
@@ -28,7 +28,7 @@ from .python_protocol_wrappers import (
 )
 from .task_queue import TaskQueue
 from opentrons import protocol_reader
-from opentrons.hardware_control import HardwareControlAPI
+from opentrons.hardware_control import HardwareControlAPI, OT3HardwareControlAPI
 from opentrons.legacy_broker import LegacyBroker
 from opentrons.protocol_api import ParameterContext
 from opentrons.protocol_api.core.legacy.load_info import LoadInfo
@@ -258,9 +258,21 @@ class PythonAndLegacyRunner(AbstractRunner):
         )
 
         async def run_func() -> None:
-            await self._protocol_engine.add_and_execute_command(
-                request=initial_home_command
+            bootstrap = (
+                isinstance(protocol, PythonProtocol)
+                and getattr(run_time_parameters_with_overrides, "operation", "bootstrap")
+                == "bootstrap"
+                and protocol.robot_type == "OT-3 Standard"
+                and (protocol.metadata or {}).get("maintenanceProtocol")
+                == "pipetteIdentityProvisioning"
+                and cast(
+                    OT3HardwareControlAPI, self._hardware_api
+                ).left_pipette_needs_provisioning
             )
+            if not bootstrap:
+                await self._protocol_engine.add_and_execute_command(
+                    request=initial_home_command
+                )
             await self._protocol_executor.execute(
                 protocol=protocol,
                 context=context,
