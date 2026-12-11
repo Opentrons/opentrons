@@ -368,7 +368,58 @@ To visualize these limitations, the below deck map shades all wells that have a 
 
 Multiple limitations occur when you use a `SINGLE` configuration that uses the innermost corner nozzle, with respect to the pipette's position on the deck. For example, using nozzle A1 on the 96-channel pipette has multiple limitations in slot D3.
 
-Additionally, column A of plates loaded on a Thermocycler Module is inaccessible by the rightmost nozzles of the 96-channel pipette. Although the API treats such plates as being in slot A1, the physical location of a plate on the Thermocycler is slightly further left than a plate loaded directly on the slot.
+Additionally, partial tip pickup configurations have reach and clearance limits when pipetting into labware loaded on a Thermocycler Module:
+
+* **96-channel column pickup:** Column 1 of plates loaded on a Thermocycler Module is inaccessible by the rightmost nozzles of the 96-channel pipette. Although the API treats such plates as being in slot A1, the physical location of a plate on the Thermocycler is slightly further left than a plate loaded directly on the slot, raising a `PartialTipMovementNotAllowedError` if you attempt to pipette to column 1.
+
+* **8-channel partial column pickup:** Because [partial column layouts](#partial-column-layout) always use the frontmost nozzles (`start="H1"`), the unused rear nozzles overhang the back edge of the labware. On a Thermocycler Module, attempting to target back rows (such as row A) raises a `PartialTipMovementNotAllowedError` because the overhanging nozzles would collide with the module and its open lid.
+
+Additionally, partial tip pickup configurations have reach and clearance limits when pipetting into labware loaded on a Thermocycler Module. Attempting these movements raises a `PartialTipMovementNotAllowedError`:
+
+Additionally, partial tip pickup configurations have reach and clearance limits when pipetting into labware loaded on a Thermocycler Module. Attempting these movements raises a `PartialTipMovementNotAllowedError`:
+
+<table>
+    <thead>
+        <tr>
+            <th>Pipette configuration</th>
+            <th>Inaccessible wells</th>
+            <th>Reason</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>96-channel column (<code>start="A12"</code>)</td>
+            <td>Column 1 (<code>A1–H1</code>)</td>
+            <td>Although the API treats the plate as being in slot A1, the Thermocycler positions it slightly further left than a plate loaded directly in the slot, putting column 1 beyond the reach of the rightmost nozzles.</td>
+        </tr>
+        <tr>
+            <td>8-channel <a href="#partial-column-layout">partial column</a> (<code>start="H1"</code>)</td>
+            <td>Back rows (such as row A)</td>
+            <td>Because partial column layouts always use the frontmost nozzles (<code>start="H1"</code>), unused rear nozzles overhang the back edge of the labware and would collide with the module and its open lid.</td>
+        </tr>
+    </tbody>
+</table>
+
+Additionally, partial tip pickup configurations have reach and clearance limits when pipetting into labware loaded on a Thermocycler Module:
+
+<table>
+    <thead>
+        <tr>
+            <th>Configuration</th>
+            <th>Thermocycler Module limitation</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><strong>96-channel column pickup</strong></td>
+            <td>Column 1 of plates loaded on a Thermocycler Module is inaccessible by the rightmost nozzles of the 96-channel pipette. Although the API treats such plates as being in slot A1, the physical location of a plate on the Thermocycler is slightly further left than a plate loaded directly on the slot, raising a <code>PartialTipMovementNotAllowedError</code> if you attempt to pipette to column 1.</td>
+        </tr>
+        <tr>
+            <td><strong>8-channel <a href="#partial-column-layout">partial column pickup</a></strong></td>
+            <td>Because partial column layouts always use the frontmost nozzles (<code>start="H1"</code>), the unused rear nozzles overhang the back edge of the labware. On a Thermocycler Module, attempting to target back rows (such as row A) raises a <code>PartialTipMovementNotAllowedError</code> because the overhanging nozzles would collide with the module and its open lid.</td>
+        </tr>
+    </tbody>
+</table>
 
 ## Arranging labware
 
