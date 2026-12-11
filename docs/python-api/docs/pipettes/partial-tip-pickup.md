@@ -406,7 +406,7 @@ You would get a similar error trying to aspirate from or dispense into a well pl
 
 ## Vacuum module conflicts
 
-When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, its height can block a multi-channel pipette configured for partial tip pickup or pipetting in an adjacent working slot (A2, A3, or B3). Attempting a partial tip activity in a slot next to a collar raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
+When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, its height can block a multi-channel pipette configured for partial tip pickup or pipetting in an adjacent working slot (A2, A3, or B3). Attempting to pick up tips or pipette from a slot adjacent to a collar raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
 
 <figure class="side-by-side screenshot" markdown>
 ![Flex deck map showing a Vacuum Module collar staged in slot A4 and a well plate in slot A3, where unused pipette nozzles overlap into A4 during partial tip pickup.](../img/collar_staged_A4.svg)
