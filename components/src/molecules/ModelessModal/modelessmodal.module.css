@@ -9,6 +9,11 @@
   box-shadow: 0 3px 6px 0 rgb(22 33 45 / 23%);
 }
 
+.fit_content {
+  height: fit-content;
+  max-height: 90vh;
+}
+
 .modal_header {
   display: flex;
   align-items: center;
@@ -47,7 +52,8 @@
 
 .modal_content {
   overflow: auto;
-  flex: 1;
+  min-height: 0;
+  flex: 1 1 auto;
   padding: 0;
   background-color: transparent;
 }

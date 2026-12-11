@@ -24,6 +24,8 @@ interface ModelessModalProps {
   defaultWidth?: number
   // default height
   defaultHeight?: number
+  // when true, height is sized to content via CSS
+  fitContent?: boolean
 }
 
 export function ModelessModal({
@@ -34,6 +36,7 @@ export function ModelessModal({
   'aria-label': ariaLabel,
   defaultWidth = 400,
   defaultHeight = 400,
+  fitContent = false,
 }: ModelessModalProps): ReactNode {
   const modalRef = useRef<HTMLDivElement>(null)
 
@@ -50,8 +53,14 @@ export function ModelessModal({
     if (modalRef.current != null) {
       modalRef.current.focus()
 
+      const heightForCentering = fitContent
+        ? modalRef.current.offsetHeight
+        : defaultHeight
       const initialLeft = Math.max(0, (window.innerWidth - defaultWidth) / 2)
-      const initialTop = Math.max(0, (window.innerHeight - defaultHeight) / 2)
+      const initialTop = Math.max(
+        0,
+        (window.innerHeight - heightForCentering) / 2
+      )
       setRect(prev => ({
         ...prev,
         subLeft: initialLeft,
@@ -63,7 +72,7 @@ export function ModelessModal({
         dragCleanupRef.current()
       }
     }
-  }, [defaultWidth, defaultHeight])
+  }, [defaultWidth, defaultHeight, fitContent])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
     if (e.key === 'Escape') {
@@ -195,12 +204,16 @@ export function ModelessModal({
   return createPortal(
     <div
       ref={modalRef}
-      className={styles.modal_root}
+      className={
+        fitContent
+          ? `${styles.modal_root} ${styles.fit_content}`
+          : styles.modal_root
+      }
       style={{
         left: `${rect.subLeft}px`,
         top: `${rect.subTop}px`,
         width: `${rect.width}px`,
-        height: `${rect.height}px`,
+        ...(fitContent ? {} : { height: `${rect.height}px` }),
       }}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
