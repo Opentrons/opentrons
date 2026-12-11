@@ -6,13 +6,20 @@ import json
 import math
 import time
 import traceback
+from functools import partial
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
 
 from opentrons.hardware_control.backends.types import HWStopCondition
 from opentrons.hardware_control.ot3api import OT3API
-from opentrons.hardware_control.types import Axis, OT3Mount, TipStateType
+from opentrons.hardware_control.motion_utilities import (
+    machine_from_deck,
+    target_position_from_absolute,
+)
+from opentrons.types import Point
+from opentrons_shared_data.labware import load_definition
+from opentrons.hardware_control.types import Axis, CriticalPoint, OT3Mount, TipStateType
 
 
 MOVE_HEADER = [
@@ -114,6 +121,111 @@ async def plunger_position(
     if not math.isfinite(motor) or not math.isfinite(encoder):
         raise RuntimeError("Nonfinite plunger position")
     return motor, encoder
+
+
+def resolve_pickup_height(
+    api: OT3API, args: argparse.Namespace, mount: OT3Mount, adapter: str | None = None
+) -> dict[str, Any]:
+    """Convert official tiprack well top to the selected Z axis without homing or moving X/Y."""
+    z_axis = Axis.by_mount(mount)
+    if args.pickup_height is not None:
+        return {"source": "explicit_machine_height", "machine_z_mm": args.pickup_height}
+    attitude = api._robot_calibration.deck_calibration.attitude
+    if any(not math.isclose(attitude[2][i], 0.0, abs_tol=1e-9) for i in (0, 1)):
+        raise ValueError(
+            "System deck tilt requires a known X/Y location; supply a measured --pickup-height for this fixed fixture"
+        )
+    name = f"opentrons_flex_96_tiprack_{args.pipette}ul"
+    definition = load_definition(name, 1)
+    well = definition["wells"]["A1"]
+    top = definition["cornerOffsetFromSlot"]["z"] + well["z"] + well["depth"]
+    support_height = 0.0
+    if adapter is not None:
+        support = load_definition(adapter, 1)
+        support_height = (
+            support["cornerOffsetFromSlot"]["z"]
+            + support["dimensions"]["zDimension"]
+            - definition["stackingOffsetWithLabware"][adapter]["z"]
+        )
+        top += support_height
+    target = target_position_from_absolute(
+        mount,
+        Point(0, 0, top),
+        partial(api.critical_point_for, cp_override=CriticalPoint.NOZZLE),
+        Point(*api.config.left_mount_offset),
+        Point(*api.config.right_mount_offset),
+        Point(*api.config.gripper_mount_offset),
+    )
+    machine = machine_from_deck(
+        target, attitude, api._robot_calibration.carriage_offset, "OT-3 Standard"
+    )
+    height = machine[z_axis]
+    if not math.isfinite(height) or height <= 0:
+        raise ValueError(f"Invalid system pickup height: {height}")
+    args.pickup_height = height
+    return {
+        "source": "system_geometry_standard_deck_plane",
+        "tiprack": name,
+        "adapter": adapter,
+        "support_height_mm": support_height,
+        "definition_version": 1,
+        "well": "A1",
+        "deck_top_mm": top,
+        "machine_z_mm": height,
+    }
+
+
+async def z_position(
+    api: OT3API, mount: OT3Mount = OT3Mount.LEFT
+) -> tuple[float, float]:
+    """Read and validate the selected fixture lift feedback."""
+    z_axis = Axis.by_mount(mount)
+    await api.refresh_positions(acquire_lock=False)
+    api._assert_motor_ok([z_axis])
+    if not api.encoder_status_ok(z_axis):
+        raise RuntimeError("Z encoder position invalid")
+    motor = (await api._backend.update_position())[z_axis]
+    encoder = (await api._backend.update_encoder_position())[z_axis]
+    if not math.isfinite(motor) or not math.isfinite(encoder):
+        raise RuntimeError("Nonfinite Z position")
+    return motor, encoder
+
+
+async def move_z(
+    api: OT3API,
+    target: float,
+    speed: float,
+    tolerance: float,
+    expect_stalls: bool = False,
+    mount: OT3Mount = OT3Mount.LEFT,
+) -> None:
+    """Move only the selected lift in machine coordinates with position checks."""
+    z_axis = Axis.by_mount(mount)
+    low, high = api._backend.axis_bounds[z_axis]
+    if not math.isfinite(target) or not low <= target <= high:
+        raise ValueError(f"Z target {target} outside [{low}, {high}]")
+    async with api._motion_lock:
+        motor, _ = await z_position(api, mount)
+        if not math.isclose(motor, target, abs_tol=1e-9):
+            await api._backend.move(
+                {z_axis: motor},
+                {z_axis: target},
+                speed,
+                HWStopCondition.stall if expect_stalls else HWStopCondition.none,
+            )
+        if expect_stalls:
+            # Contact stalls are part of native press-fit pickup. Restore the
+            # motor estimate from the encoder before commanding the retract.
+            await api._update_position_estimation([z_axis])
+        motor, encoder = await z_position(api, mount)
+        if (
+            not expect_stalls
+            and max(abs(motor - encoder), abs(target - encoder), abs(target - motor))
+            > tolerance
+        ):
+            raise RuntimeError(
+                f"Z position error: target={target}, motor={motor}, encoder={encoder}"
+            )
 
 
 class PlungerRecorder:

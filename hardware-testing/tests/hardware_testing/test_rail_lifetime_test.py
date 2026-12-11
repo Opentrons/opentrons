@@ -29,6 +29,137 @@ MODELS = [
 ]
 
 
+@pytest.mark.parametrize("capacity", [200, 1000])
+def test_ninety_six_system_geometry_z_and_q_sequence(
+    capacity: int, tmp_path: Path
+) -> None:
+    """Use saved motion settings and native Q pickup/drop plans between Z moves."""
+    from hardware_testing.scripts import ninety_six_rail_lifetime_test as module
+
+    original = helpers_ot3.build_async_ot3_hardware_api
+    config = build_config_ot3({})
+    for load in (
+        config.motion_settings.default_max_speed.high_throughput_1000,
+        config.motion_settings.default_max_speed.high_throughput_200,
+    ):
+        load[OT3AxisKind.P] = 21.0
+        load[OT3AxisKind.Z] = 37.0
+    events: list[Any] = []
+    captured: dict[str, Any] = {}
+    plans: list[Any] = []
+
+    async def build(**kwargs: Any) -> Any:
+        assert kwargs["use_defaults"] is False
+        api = await original(**kwargs)
+        api._backend._present_axes = {Axis.Z_L, Axis.P_L}
+        api._backend._motor_status.clear()
+        instrument = api._pipette_handler.get_pipette(OT3Mount.LEFT)
+        instrument.aspirate_flow_rate = 111.0
+        instrument.flow_acceleration = 234.0
+        captured["pickup"] = api._pipette_handler.plan_ht_pick_up_tip(96)
+        captured["drop"] = api._pipette_handler.plan_ht_drop_tip()
+        original_move = api._backend.move
+        original_q = api._tip_motor_action
+        original_plan = api._pipette_handler.plan_check_aspirate
+
+        async def move(
+            origin: Any, target: Any, speed: float, *args: Any, **options: Any
+        ) -> None:
+            assert set(target) <= {Axis.Z_L, Axis.P_L}
+            if Axis.Z_L in target:
+                events.append(("Z", target[Axis.Z_L], speed))
+            await original_move(origin, target, speed, *args, **options)
+
+        async def q(mount: Any, moves: Any) -> None:
+            events.append(("Q", moves))
+            await original_q(mount, moves)
+
+        def plan(mount: Any, volume: float, rate: float) -> Any:
+            assert rate == 1
+            spec = original_plan(mount, volume, rate)
+            plans.append(spec)
+            return spec
+
+        api._backend.move = move
+        api._tip_motor_action = q
+        api._pipette_handler.plan_check_aspirate = plan
+        return api
+
+    with (
+        patch.object(helpers_ot3, "load_ot3_config", return_value=config) as loader,
+        patch.object(helpers_ot3, "build_async_ot3_hardware_api", build),
+    ):
+        asyncio.run(module._main(_args(module, "ninety_six", capacity, tmp_path)))
+        loader.assert_called_once_with()
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    geometry = result["pickup_geometry"]
+    assert geometry["adapter"] == "opentrons_flex_96_tiprack_adapter"
+    assert geometry["support_height_mm"] == 11.0
+    assert geometry["deck_top_mm"] == 110.0
+    assert result["resolved_z_speed_mm_s"] == 37.0
+    height = geometry["machine_z_mm"]
+    connection = height - captured["pickup"].z_distance_to_tiprack
+    liquid = connection - captured["pickup"].ending_z_retract_distance
+    # One initial park, then approach/connect/Q/retract/return/Q/park per cycle.
+    assert len(events) == 1 + 7 * 3
+    assert events[0] == ("Z", height - 10, 37.0)
+    for index in range(3):
+        assert events[1 + index * 7 : 1 + (index + 1) * 7] == [
+            ("Z", height, 37.0),
+            ("Z", connection, 37.0),
+            ("Q", captured["pickup"].tip_action_moves),
+            ("Z", liquid, 37.0),
+            ("Z", connection, 37.0),
+            ("Q", captured["drop"].tip_action_moves),
+            ("Z", height - 10, 37.0),
+        ]
+    rows = _rows(run / "plunger_moves.csv")
+    assert all(
+        float(row["speed_mm_s"]) == 21.0 for row in rows if row["phase"] == "Prepare"
+    )
+    for row, spec in zip([r for r in rows if r["phase"] == "Aspirate"], plans):
+        assert float(row["speed_mm_s"]) == spec.speed
+        assert float(row["acceleration_mm_s2"]) == spec.acceleration
+        assert float(row["run_current_setpoint_a"]) == spec.current
+    samples = _rows(run / "samples.csv")
+    assert all(
+        float(row["z_motor_mm"]) == liquid
+        for row in samples
+        if row["phase"] == "Aspirate"
+    )
+
+
+@pytest.mark.parametrize("invalid", ["missing_z", "stroke_out_of_bounds"])
+def test_ninety_six_rejects_invalid_fixture_before_home(
+    invalid: str, tmp_path: Path
+) -> None:
+    """Do not home or move a missing lift or an invalid complete connection stroke."""
+    from hardware_testing.scripts import ninety_six_rail_lifetime_test as module
+
+    original = helpers_ot3.build_async_ot3_hardware_api
+    captured: dict[str, Any] = {}
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original(**kwargs)
+        if invalid == "missing_z":
+            api._backend._present_axes = {Axis.P_L}
+        api.home = AsyncMock(wraps=api.home)
+        api._backend.move = AsyncMock(wraps=api._backend.move)
+        captured["api"] = api
+        return api
+
+    args = _args(module, "ninety_six", 1000, tmp_path)
+    if invalid == "stroke_out_of_bounds":
+        args.pickup_height = 10000.0
+    with patch.object(
+        helpers_ot3, "build_async_ot3_hardware_api", build
+    ), pytest.raises((RuntimeError, ValueError)):
+        asyncio.run(module._main(args))
+    captured["api"].home.assert_not_awaited()
+    captured["api"]._backend.move.assert_not_awaited()
+
+
 @pytest.mark.parametrize("capacity", [50, 1000])
 @pytest.mark.parametrize("left_present", [False, True])
 def test_right_mount_cycles_never_move_or_home_left(
@@ -313,7 +444,7 @@ def test_full_volume_reports_without_other_fixture_axes(
         f"hardware_testing.scripts.{stem}_rail_lifetime_test"
     )
     original = helpers_ot3.build_async_ot3_hardware_api
-    allowed = {Axis.P_L, Axis.Z_L} if stem == "eight_channel" else {Axis.P_L}
+    allowed = {Axis.P_L, Axis.Z_L}
     captured: dict[str, Any] = {}
 
     async def build(**kwargs: Any) -> Any:
