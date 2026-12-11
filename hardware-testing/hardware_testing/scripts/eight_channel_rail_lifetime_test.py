@@ -105,13 +105,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--pipette", type=int, choices=[50, 1000], default=1000)
     parser.add_argument(
-        "--cycles", type=int, default=65000, help="Number of cycles (default: 65000)"
+        "--cycles", type=int, default=10000, help="Number of cycles (default: 10000)"
     )
     parser.add_argument(
         "--progress",
         type=progress_label,
-        default=None,
-        help="Lifetime stage for results, for example 1_4, 1_2, 3_4, or 1_1",
+        default="1_4",
+        help="Lifetime stage for results: 1_4, 1_2, 3_4, or 1_1 (default: 1_4)",
     )
     parser.add_argument(
         "--pickup-height",

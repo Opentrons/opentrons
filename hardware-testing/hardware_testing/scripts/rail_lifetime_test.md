@@ -25,7 +25,7 @@ python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
 ```sh
 mkdir -p /data/logs
 nohup python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
-  --mount right --pipette 1000 --cycles 65000 --progress 1_4 --check-tip \
+  --mount right --pipette 1000 --cycles 10000 --progress 1_4 --check-tip \
   > /data/logs/eight_channel_rail_lifetime_test_right_1_4.log 2>&1 < /dev/null &
 ```
 
@@ -69,7 +69,7 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 省略 `--volume` 时，每通道按所选型号最大量程
 吸液和吐液；手动传入时仍不能超过最大量程。添加 `--simulate` 仅验证软件流程，
 不产生实测机械或液量数据。可用 `--output-dir` 指定报告根目录。
-省略 `--cycles` 时默认运行 65000 次，显式指定时使用传入的循环次数。
+省略 `--cycles` 时默认运行 10000 次，显式指定时使用传入的循环次数。
 
 两个脚本都加载工装已保存的系统机器人配置。8 通道装头的压装次数、递增距离、
 压装速度和电流来自系统移液器定义及当前吸头/喷嘴配置；装头动作未指定速度
@@ -92,11 +92,11 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 mkdir -p /data/logs
 
 nohup python3 -u -m hardware_testing.scripts.eight_channel_rail_lifetime_test \
-  --pipette 1000 --cycles 65000 --progress 1_4 --check-tip \
+  --pipette 1000 --cycles 10000 --progress 1_4 --check-tip \
   > /data/logs/eight_channel_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
 
 nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
-  --pipette 1000 --cycles 65000 --progress 1_4 --check-tip \
+  --pipette 1000 --cycles 10000 --progress 1_4 --check-tip \
   > /data/logs/ninety_six_rail_lifetime_test_1_4.log 2>&1 < /dev/null &
 ```
 
@@ -107,7 +107,7 @@ nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 `--progress` 支持 `1_4`、`1_2`、`3_4`、`1_1`；`1` 等同于 `1_1`。
 这是本次测试的寿命阶段标签，不会自动计算或修改 `--cycles`，也不会自动续跑。
 标签写入结果目录后缀 `_progress-1_4` 以及 `summary.json` 的 `progress` 和
-`parameters.progress`。省略时保持原有运行方式，记录值为 `null`。
+`parameters.progress`。省略时默认为 `1_4`（1/4 寿命阶段）。
 
 查看实时日志：
 
