@@ -160,7 +160,7 @@ def run(protocol: protocol_api.ProtocolContext):
 
 ## Adding tip racks
 
-The `load_instrument()` method includes the optional argument `tip_racks`. This parameter accepts a list of tip rack labware objects, which lets you to specify as many tip racks as you want. You can also edit a pipette's tip racks after loading it by setting its [`InstrumentContext.tip_racks`][opentrons.protocol_api.InstrumentContext.tip_racks] property.
+The `load_instrument()` method includes the optional `tip_racks` parameter. It accepts a list of tip rack labware objects, which lets you specify as many tip racks as you want. You can also edit a pipette's tip racks after loading it by setting its [`InstrumentContext.tip_racks`][opentrons.protocol_api.InstrumentContext.tip_racks] property.
 
 !!! note
     Some methods, like [`configure_nozzle_layout()`][opentrons.protocol_api.InstrumentContext.configure_nozzle_layout], reset a pipette's tip racks. See [Partial Tip Pickup](partial-tip-pickup.md) for more information.
