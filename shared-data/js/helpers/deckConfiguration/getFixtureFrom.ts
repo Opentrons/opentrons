@@ -1,6 +1,5 @@
 import isEqual from 'lodash/isEqual'
 
-import { getCutoutIdForSlotName, getDeckDefFromRobotType } from '..'
 import {
   ABSORBANCE_READER_V1_FIXTURE,
   COMBO_FIXTURE_TO_FIXTURE_MAP,
@@ -29,6 +28,8 @@ import {
   WASTE_CHUTE_WITH_FAKE_FIXTURES,
 } from '../../constants'
 import { getAAByAAId, getVisualSlotIdForAA } from '../../fixtures'
+import { getDeckDefFromRobotType } from '../getDeckDefFromRobotType'
+import { getCutoutIdForSlotName } from '../getSimplestFlexDeckConfig'
 import {
   getAAsToFixtureIdFromDeckDefWithFakes,
   getAAWithFakesFromCutoutFixtureId,

@@ -1,31 +1,24 @@
 import {
   FLEX_STACKER_MODULE_TYPE,
-  SPAN7_8_10_11_SLOT,
-  TC_MODULE_LOCATION_OT2,
-  TC_MODULE_LOCATION_OT3,
-  THERMOCYCLER_MODULE_V1,
-  THERMOCYCLER_MODULE_V2,
   VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
   VACUUM_MODULE_TYPE,
 } from '../constants'
-import { getCutoutDisplayName } from '../fixtures'
 import { getModuleType } from '../modules'
-import { getSlotDisplayNameFromAAWithFakes } from './deckConfiguration/getVisualSlotFrom'
 import { getLabwareDefinitionsByURIForProtocol } from './getLabwareDefinitionsByURIForProtocol'
 import { getLabwareDefURI } from './getLabwareDefURI'
 import { getLiquidsByIdForLabware } from './getLiquidsByIdForLabware'
+import { getLocationsFrozenByCommand } from './getLocationsFrozenByCommand'
+import {
+  getLocationNameFromLocationSequence,
+  getLocationPartsFromSequence,
+  getStackerLocationFromSlotName,
+} from './startingDeckLocationNames'
 import { locationIsOnLabware } from './symbolicPositionHelpers'
 
-import type { AddressableAreaName, CutoutId } from '../../deck'
 import type {
-  FlexStackerFillRunTimeCommand,
-  FlexStackerSetStoredLabwareRunTimeCommand,
   LoadLabwareRunTimeCommand,
   LoadLidParams,
   LoadLidRunTimeCommand,
-  LoadLidStackRunTimeCommand,
-  OnAddressableAreaLocationSequenceComponent,
-  OnCutoutFixtureLocationSequenceComponent,
   LabwareLocationSequence,
   RunTimeCommand,
 } from '../../protocol'
@@ -61,7 +54,7 @@ interface StackAtLocation {
   stack: StackItem[]
 }
 
-interface NewStackedItemsOnDeck {
+interface InProgressStackedItemsOnDeck {
   [location: string]: StackAtLocation
 }
 
@@ -100,54 +93,7 @@ const getIsExtensionOfExistingStack = (
   )
 }
 
-export function getStackerLocationFromSlotName(slotName: string): string {
-  return `STACKER ${slotName.charAt(0)}`
-}
-
-function getLocationPartsFromSequence(seq: LabwareLocationSequence): {
-  cutoutId: string | undefined
-  addressableArea: AddressableAreaName | undefined
-} {
-  return {
-    cutoutId: seq.find(
-      (i): i is OnCutoutFixtureLocationSequenceComponent =>
-        i.kind === 'onCutoutFixture'
-    )?.cutoutId,
-    addressableArea: seq.find(
-      (i): i is OnAddressableAreaLocationSequenceComponent =>
-        i.kind === 'onAddressableArea'
-    )?.addressableAreaName,
-  }
-}
-
-function getLocationNameFromLocationSequence(
-  locationSequence: LabwareLocationSequence,
-  loadedModules: LoadedModule[]
-): string | null {
-  const { cutoutId, addressableArea } =
-    getLocationPartsFromSequence(locationSequence)
-  const isOnThermocycler = locationSequence.some(sequenceItem => {
-    return (
-      sequenceItem.kind === 'onModule' &&
-      !!loadedModules.find(module => {
-        return (
-          module.id === sequenceItem.moduleId &&
-          (module.model === THERMOCYCLER_MODULE_V1 ||
-            module.model === THERMOCYCLER_MODULE_V2)
-        )
-      })
-    )
-  })
-  if (isOnThermocycler) {
-    return TC_MODULE_LOCATION_OT3
-  }
-  if (cutoutId == null && addressableArea == null) {
-    return null
-  }
-  return addressableArea != null
-    ? getSlotDisplayNameFromAAWithFakes(addressableArea)
-    : getCutoutDisplayName(cutoutId as CutoutId)
-}
+export { getStackerLocationFromSlotName }
 
 function getStackFromLocationSequence(
   locationSequence: LabwareLocationSequence,
@@ -280,14 +226,15 @@ function getValidVacuumStackCombination(
 }
 
 function placeStackAtLocation(
-  acc: NewStackedItemsOnDeck,
+  acc: InProgressStackedItemsOnDeck,
   location: string,
   stack: StackItem[],
-  labwareDefinitions: LabwareDefinitionsByURI
-): NewStackedItemsOnDeck {
+  labwareDefinitions: LabwareDefinitionsByURI,
+  setFrozen: boolean = false
+): InProgressStackedItemsOnDeck {
   // if location is empty and not frozen, add the stack there
   if (acc[location] == null) {
-    return { ...acc, [location]: { stack, frozen: false } }
+    return { ...acc, [location]: { stack, frozen: setFrozen } }
   }
   const { stack: existingStack, frozen: locationFrozen } = acc[location]
   // If the location is frozen, this must be a late load command. add this stack off deck instead
@@ -338,8 +285,6 @@ function placeStackAtLocation(
   }
 }
 
-function getLocationsFrozenByCommand(command: RunTimeCommand): string[] {}
-
 /**
  * This function parses all commands that load labware in reverse order and makes a map of
  * shape [location]: ordered list of stacked items in slot at the start of a protocol, returning
@@ -363,11 +308,11 @@ export function getStackedItemsOnStartingDeck(
       locationIsOnLabware(command.params.location)
   )
 
-  const stacks = commands.reduce<NewStackedItemsOnDeck>(
+  const stacks = commands.reduce<InProgressStackedItemsOnDeck>(
     (
-      acc: NewStackedItemsOnDeck,
+      acc: InProgressStackedItemsOnDeck,
       command: RunTimeCommand
-    ): NewStackedItemsOnDeck => {
+    ): InProgressStackedItemsOnDeck => {
       if (command.commandType === 'loadLabware') {
         const commandLocation = command.params.location
         if (commandLocation === 'systemLocation') {
@@ -466,242 +411,8 @@ export function getStackedItemsOnStartingDeck(
         // result, location sequence, or definitions are null
         return acc
       }
-
-      return acc
-    },
-    {}
-  )
-
-  // Accumulate every stack with a unique key. Diverging stacks at the
-  // same location each get their own entry, and we merge if necessary.
-  const rawStacks = commands
-    .filter(
-      (
-        command
-      ): command is LoadLabwareRunTimeCommand | LoadLidStackRunTimeCommand =>
-        ['loadLabware', 'loadLidStack'].includes(command.commandType)
-    )
-    .toReversed()
-    .reduce<StackedItemsOnDeck>((acc, command) => {
-      let stackFromCommand: StackItem[] = []
-      let location = ''
-      if (command.params.location === 'systemLocation') return acc
-      else if (
-        command.params.location === 'offDeck' &&
-        command.result != null
-      ) {
-        const existingItems = acc.offDeck?.[0] ?? []
-        if (command.commandType === 'loadLabware') {
-          return {
-            ...acc,
-            offDeck: [[...existingItems, offDeckItem]],
-          }
-        } else if (
-          command.commandType === 'loadLidStack' &&
-          command.result?.definition != null
-        ) {
-          const newLids = command.result.labwareIds.map(labwareId => ({
-            labwareId,
-            definitionUri: getLabwareDefURI(command.result?.definition!),
-            displayName: command.result?.definition?.metadata.displayName ?? '',
-          }))
-          return {
-            ...acc,
-            offDeck: [[...existingItems, ...newLids]],
-          }
-        }
-        return acc
-      } else if (
-        command.commandType === 'loadLabware' &&
-        command.result?.locationSequence != null
-      ) {
-        const locationSequence = command.result.locationSequence
-        const cutoutId = locationSequence.find(
-          (
-            sequenceItem
-          ): sequenceItem is OnCutoutFixtureLocationSequenceComponent =>
-            sequenceItem.kind === 'onCutoutFixture'
-        )?.cutoutId
-        const addressableArea = locationSequence.find(
-          (
-            sequenceItem
-          ): sequenceItem is OnAddressableAreaLocationSequenceComponent =>
-            sequenceItem.kind === 'onAddressableArea'
-        )?.addressableAreaName
-        if (cutoutId == null && addressableArea == null) return acc
-        location =
-          addressableArea != null
-            ? getSlotDisplayNameFromAAWithFakes(addressableArea)
-            : getCutoutDisplayName(cutoutId as CutoutId)
-
-        const topLabware: LabwareInStack = {
-          labwareId: command.result.labwareId,
-          definitionUri: getLabwareDefURI(command.result.definition),
-          displayName:
-            command.params.displayName ??
-            command.result.definition.metadata.displayName,
-        }
-        const lidCommand = loadLidCommands.find(
-          lidCommand =>
-            lidCommand.params.location.labwareId === command.result?.labwareId
-        )
-        topLabware.lidDisplayName =
-          lidCommand?.result != null
-            ? lidCommand.result.definition.metadata.displayName
-            : undefined
-        topLabware.lidId =
-          lidCommand?.result != null ? lidCommand.result.labwareId : undefined
-
-        stackFromCommand = locationSequence.reduce<StackItem[]>(
-          (sequenceAcc, sequenceItem) => {
-            if (sequenceItem.kind === 'onLabware') {
-              const labware = loadedLabware.find(
-                lw => lw.id === sequenceItem.labwareId
-              )
-              if (labware == null) return sequenceAcc
-              const labwareDef = labwareDefinitions[labware.definitionUri]
-              const labwareStackItem: LabwareInStack = {
-                definitionUri: labware.definitionUri,
-                displayName:
-                  labware.displayName ?? labwareDef.metadata.displayName,
-                labwareId: sequenceItem.labwareId,
-              }
-              const lid =
-                sequenceItem.lidId != null
-                  ? loadedLabware.find(lw => lw.id === sequenceItem.lidId)
-                  : null
-              if (sequenceItem.lidId != null && lid != null) {
-                const lidDef = labwareDefinitions[lid.definitionUri]
-                labwareStackItem.lidDisplayName = lidDef.metadata.displayName
-                labwareStackItem.lidId = sequenceItem.lidId
-              }
-              sequenceAcc.push(labwareStackItem)
-              return sequenceAcc
-            } else if (sequenceItem.kind === 'onModule') {
-              const module = loadedModules.find(
-                lm =>
-                  lm.id === sequenceItem.moduleId &&
-                  getModuleType(lm.model) !== FLEX_STACKER_MODULE_TYPE &&
-                  !(
-                    getModuleType(lm.model) === VACUUM_MODULE_TYPE &&
-                    addressableArea === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
-                  )
-              )
-              if (module == null) return sequenceAcc
-              const moduleSlotName =
-                module.location.slotName === SPAN7_8_10_11_SLOT
-                  ? '7'
-                  : module.location.slotName
-              const moduleStackItem: ModuleInStack = {
-                moduleId: sequenceItem.moduleId,
-                moduleModel: module.model,
-                moduleSlotName,
-              }
-              if (
-                module.model === THERMOCYCLER_MODULE_V2 ||
-                module.model === THERMOCYCLER_MODULE_V1
-              ) {
-                location =
-                  module.location.slotName === '7'
-                    ? TC_MODULE_LOCATION_OT2
-                    : TC_MODULE_LOCATION_OT3
-              }
-              sequenceAcc.push(moduleStackItem)
-            }
-            return sequenceAcc
-          },
-          [topLabware]
-        )
-      } else if (
-        command.commandType === 'loadLidStack' &&
-        command.result?.definition != null &&
-        command.result?.stackLocationSequence != null
-      ) {
-        const locationSequence = command.result.stackLocationSequence
-        const cutoutId = locationSequence.find(
-          (
-            sequenceItem
-          ): sequenceItem is OnCutoutFixtureLocationSequenceComponent =>
-            sequenceItem.kind === 'onCutoutFixture'
-        )?.cutoutId
-        const addressableArea = locationSequence.find(
-          (
-            sequenceItem
-          ): sequenceItem is OnAddressableAreaLocationSequenceComponent =>
-            sequenceItem.kind === 'onAddressableArea'
-        )?.addressableAreaName
-        if (cutoutId == null && addressableArea == null) return acc
-        location =
-          addressableArea != null
-            ? getSlotDisplayNameFromAAWithFakes(addressableArea)
-            : getCutoutDisplayName(cutoutId as CutoutId)
-        if (cutoutId == null || Object.keys(acc).includes(location)) {
-          return acc
-        }
-        const lidsArray: LabwareInStack[] =
-          command.result.labwareIds.toReversed().map(lidId => {
-            return {
-              labwareId: lidId,
-              definitionUri: getLabwareDefURI(command.result?.definition!),
-              displayName:
-                command.result?.definition?.metadata.displayName ?? '',
-            }
-          }) ?? []
-        stackFromCommand = command.result.stackLocationSequence.reduce<
-          StackItem[]
-        >((sequenceAcc, sequenceItem) => {
-          if (sequenceItem.kind === 'onLabware') {
-            const labware = loadedLabware.find(
-              lw => lw.id === sequenceItem.labwareId
-            )
-            if (labware == null) return sequenceAcc
-            const labwareDef = labwareDefinitions[labware.definitionUri]
-            const labwareStackItem: LabwareInStack = {
-              definitionUri: labware.definitionUri,
-              displayName:
-                labware.displayName ?? labwareDef.metadata.displayName,
-              labwareId: sequenceItem.labwareId,
-            }
-            sequenceAcc.push(labwareStackItem)
-          }
-          return sequenceAcc
-        }, lidsArray)
-      }
-      if (location === '') return acc
-      const existingStacks = acc[location] ?? []
-      if (
-        existingStacks.some(existingStack =>
-          getIsExtensionOfExistingStack(existingStack, stackFromCommand)
-        )
-      ) {
-        return acc
-      }
-      return {
-        ...acc,
-        [location]: [...existingStacks, stackFromCommand],
-      }
-    }, {})
-
-  const labwareAndLidOnDeck = rawStacks
-
-  // add stacker labware after as we don't want the order of these commands reversed
-  const allLabwareOnDeck = commands
-    .filter(
-      (
-        command
-      ): command is
-        | FlexStackerSetStoredLabwareRunTimeCommand
-        | FlexStackerFillRunTimeCommand =>
-        ['flexStacker/setStoredLabware', 'flexStacker/fill'].includes(
-          command.commandType
-        )
-    )
-    .reduce<StackedItemsOnDeck>((acc, command) => {
-      if (command.result == null) return acc
-      const stackFromCommand: StackItem[] = []
-      let location = ''
-      const offDeckArray = [...(acc.offDeck?.[0] ?? [])]
       if (command.commandType === 'flexStacker/setStoredLabware') {
+        if (command.result == null) return acc
         const definitionUri = getLabwareDefURI(
           command.result.primaryLabwareDefinition
         )
@@ -718,40 +429,32 @@ export function getStackedItemsOnStartingDeck(
         const hopperLocation = getStackerLocationFromSlotName(
           stackerModule.location.slotName
         )
-        // after the first setStoredLabware, future labware will be treated as offdeck
-        if (Object.keys(acc).includes(hopperLocation)) {
-          command.result.storedLabware?.forEach(labwareGroup => {
-            offDeckArray.push({
+        const labwareInHopper: StackItem[] =
+          command.result.storedLabware?.toReversed().map(labwareGroup => {
+            return {
               definitionUri,
               displayName,
               labwareId: labwareGroup.primaryLabwareId,
               lidDisplayName,
               lidId: labwareGroup.lidLabwareId ?? undefined,
-            })
-          })
-          return { ...acc, offDeck: [offDeckArray] }
-        } else {
-          // reverse the order of this array so we add the labware in top to bottom
-          const labwareInHopper: StackItem[] =
-            command.result.storedLabware?.toReversed().map(labwareGroup => {
-              return {
-                definitionUri,
-                displayName,
-                labwareId: labwareGroup.primaryLabwareId,
-                lidDisplayName,
-                lidId: labwareGroup.lidLabwareId ?? undefined,
-              }
-            }) ?? []
-          labwareInHopper.push({
-            moduleModel: stackerModule.model,
-            moduleId: command.params.moduleId,
-            moduleSlotName: stackerModule.location.slotName,
-          })
-
-          return { ...acc, [hopperLocation]: [labwareInHopper] }
-        }
-      } else if (command.commandType === 'flexStacker/fill') {
-        location = 'offDeck'
+            }
+          }) ?? []
+        labwareInHopper.push({
+          moduleModel: stackerModule.model,
+          moduleId: command.params.moduleId,
+          moduleSlotName: stackerModule.location.slotName,
+        })
+        // setting the stacker labware should freeze the hopper location, as you can only really do this once.
+        return placeStackAtLocation(
+          acc,
+          hopperLocation,
+          labwareInHopper,
+          labwareDefinitions,
+          true
+        )
+      }
+      if (command.commandType === 'flexStacker/fill') {
+        if (command.result == null) return acc
         const definitionUri = command.result.primaryLabwareURI
         const displayName =
           labwareDefinitions[definitionUri].metadata.displayName
@@ -760,8 +463,9 @@ export function getStackedItemsOnStartingDeck(
           lidDefinitionUri != null
             ? labwareDefinitions[lidDefinitionUri].metadata.displayName
             : undefined
+        const newLabware: StackItem[] = []
         command.result.addedLabware?.forEach(labwareGroup => {
-          offDeckArray.push({
+          newLabware.push({
             definitionUri,
             displayName,
             labwareId: labwareGroup.primaryLabwareId,
@@ -769,22 +473,46 @@ export function getStackedItemsOnStartingDeck(
             lidId: labwareGroup.lidLabwareId ?? undefined,
           })
         })
-        return { ...acc, offDeck: [offDeckArray] }
+        return {
+          ...acc,
+          offDeck: {
+            stack: [...(acc.offDeck?.stack ?? []), ...newLabware],
+            frozen: false,
+          },
+        }
       }
-      return { ...acc, [location]: [stackFromCommand] }
-    }, labwareAndLidOnDeck)
 
-  const labwareAndModulesOnDeck = loadedModules.reduce<StackedItemsOnDeck>(
-    (acc, module) => {
+      // if command is destructive, freeze all locations it affects.
+      const locationsFrozen = getLocationsFrozenByCommand(
+        command,
+        loadedModules,
+        acc
+      )
+      return locationsFrozen.reduce<InProgressStackedItemsOnDeck>(
+        (
+          newAcc: InProgressStackedItemsOnDeck,
+          location: string
+        ): InProgressStackedItemsOnDeck => {
+          return {
+            ...newAcc,
+            [location]: { stack: newAcc[location]?.stack ?? [], frozen: true },
+          }
+        },
+        acc
+      )
+    },
+    {}
+  )
+
+  const labwareAndModulesOnDeck =
+    loadedModules.reduce<InProgressStackedItemsOnDeck>((acc, module) => {
       const moduleId = module.id
       if (
-        Object.values(acc).some(stacks =>
-          stacks
-            .flat()
-            .some(
-              (stackItem): stackItem is ModuleInStack =>
-                'moduleId' in stackItem && stackItem.moduleId === moduleId
-            )
+        Object.values(acc).some(({ stack }) =>
+          stack?.some(
+            (stackItem): stackItem is ModuleInStack =>
+              'moduleId' in stackItem && stackItem.moduleId === moduleId
+          )
         )
       ) {
         return acc
@@ -798,12 +526,15 @@ export function getStackedItemsOnStartingDeck(
           moduleId,
           moduleSlotName: module.location.slotName,
         }
-        return { ...acc, [slotName]: [[moduleOnDeck]] }
+        return { ...acc, [slotName]: { stack: [moduleOnDeck], frozen: false } }
       }
-    },
-    allLabwareOnDeck
+    }, stacks)
+
+  const finalStacks: StackedItemsOnDeck = {}
+  Object.entries(labwareAndModulesOnDeck).forEach(
+    ([location, { stack }]) => (finalStacks[location] = [stack])
   )
-  return labwareAndModulesOnDeck
+  return finalStacks
 }
 
 export function getLabwareLiquidRenderInfoFromStack(
