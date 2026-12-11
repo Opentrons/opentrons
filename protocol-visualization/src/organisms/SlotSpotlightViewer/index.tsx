@@ -28,8 +28,9 @@ import type {
 } from '@opentrons/step-generation'
 import type { AppType } from '../../types'
 
-// Note: use the desktop app's width; height fits content
+// Note: use the desktop app's sizes
 const DEFAULT_WIDTH_PX = 500
+const DEFAULT_HEIGHT_PX = 464
 
 const HEADER_ID = 'slot-spotlight-header'
 
@@ -98,7 +99,7 @@ export function SlotSpotlightViewer(
       aria-label={t('close_slot_spotlight')}
       onClose={onClose}
       defaultWidth={DEFAULT_WIDTH_PX}
-      fitContent
+      defaultHeight={DEFAULT_HEIGHT_PX}
     >
       <SlotDetails
         slotId={slotId}
