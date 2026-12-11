@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { SlotDetails } from '/app/organisms/Desktop/ProtocolVisualization/SlotDetails'
@@ -25,6 +25,17 @@ interface StepDetailViewerParams {
   protocolKey: string
 }
 
+function fitWindowToContent(element: HTMLElement): void {
+  const frameHeight = window.outerHeight - window.innerHeight
+  const height = Math.ceil(element.offsetHeight) + frameHeight
+  const width = window.outerWidth
+  window.resizeTo(width, height)
+  window.moveTo(
+    Math.max(0, Math.round((window.screen.availWidth - width) / 2)),
+    Math.max(0, Math.round((window.screen.availHeight - height) / 2))
+  )
+}
+
 export function StepDetailViewer(): ReactNode {
   const { protocolKey } = useParams<
     keyof StepDetailViewerParams
@@ -32,6 +43,7 @@ export function StepDetailViewer(): ReactNode {
 
   const [data, setData] = useState<StepDetailData | null>(null)
   const [loading, setLoading] = useState(true)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -76,6 +88,12 @@ export function StepDetailViewer(): ReactNode {
     }
   }, [protocolKey])
 
+  useLayoutEffect(() => {
+    if (contentRef.current != null) {
+      fitWindowToContent(contentRef.current)
+    }
+  }, [data])
+
   if (loading) {
     return <SkeletonForSlotDetail />
   }
@@ -85,12 +103,14 @@ export function StepDetailViewer(): ReactNode {
   const { slot, robotState, invariantContext, analysis, liquids } = data
 
   return (
-    <SlotDetails
-      slotId={slot}
-      robotState={robotState}
-      invariantContext={invariantContext}
-      analysis={analysis}
-      liquids={liquids}
-    />
+    <div ref={contentRef}>
+      <SlotDetails
+        slotId={slot}
+        robotState={robotState}
+        invariantContext={invariantContext}
+        analysis={analysis}
+        liquids={liquids}
+      />
+    </div>
   )
 }

@@ -10,8 +10,10 @@
 }
 
 .fit_content {
+  overflow: hidden auto;
+  max-width: 90vw;
   height: fit-content;
-  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .modal_header {
@@ -56,6 +58,12 @@
   flex: 1 1 auto;
   padding: 0;
   background-color: transparent;
+}
+
+.fit_content .modal_content {
+  overflow: visible;
+  min-height: unset;
+  flex: 0 0 auto;
 }
 
 .resizer {
