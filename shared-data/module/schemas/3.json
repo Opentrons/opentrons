@@ -189,6 +189,33 @@
               "type": "number"
             }
           }
+        },
+        "wellGrid96AsParent": {
+          "description": "The offset of the center of Well A1 of a parent from the parent origin.",
+          "type": "object",
+          "required": ["topZ", "a1CenterX", "a1CenterY"],
+          "properties": {
+            "topZ": {
+              "description": "The height of the top of the metal wells.",
+              "type": "number"
+            },
+            "floorZ": {
+              "description": "The surface of the parent at the base of its wells.",
+              "type": "number"
+            },
+            "a1CenterX": {
+              "description": "The X distance from the corner of the module to the center of the A1 well.",
+              "type": "number"
+            },
+            "a1CenterY": {
+              "description": "The X distance from the corner of the module to the center of the A1 well.",
+              "type": "number"
+            },
+            "moduleCorrectiveOffset": {
+              "description": "The +x,+y,+z coordinate offset from the module's origin by which well positions may be corrected. Inferred from historical extent positions of the module relative to coordinates of module's wells.",
+              "$ref": "#/definitions/vector3D"
+            }
+          }
         }
       }
     },

@@ -215,6 +215,26 @@ class MagneticBlockWellAsParentFeature(TypedDict):
     a1CenterY: float
 
 
+class WellGrid96ModuleCorrectiveOffset(TypedDict):
+    x: float
+    y: float
+    z: float
+
+
+class WellGrid96AsParentFeature(TypedDict):
+    topZ: float
+    floorZ: float
+    a1CenterX: float
+    a1CenterY: float
+    moduleCorrectiveOffset: WellGrid96ModuleCorrectiveOffset
+
+
+class WellGrid96AsChildFeature(TypedDict):
+    a1CenterX: float
+    a1CenterY: float
+    zOverlap: float
+
+
 class LocatingFeatures(TypedDict):
     """A dictionary of locating features."""
 
@@ -231,6 +251,8 @@ class LocatingFeatures(TypedDict):
     screwAnchoredAsParent: NotRequired[ScrewAnchoredAsParentFeature]
     screwAnchoredAsChild: NotRequired[ScrewAnchoredAsChildFeature]
     magneticBlockWellAsParent: NotRequired[MagneticBlockWellAsParentFeature]
+    wellGrid96AsParent: NotRequired[WellGrid96AsParentFeature]
+    wellGrid96AsChild: NotRequired[WellGrid96AsChildFeature]
 
 
 class LabwareDefinition2(TypedDict):

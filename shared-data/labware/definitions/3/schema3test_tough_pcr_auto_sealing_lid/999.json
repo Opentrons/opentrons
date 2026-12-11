@@ -83,20 +83,8 @@
       },
       "dropOffset": {
         "x": 0,
-        "y": 0.52,
-        "z": -6
-      }
-    },
-    "lidOffsets": {
-      "pickUpOffset": {
-        "x": 0.5,
         "y": 0,
-        "z": -5
-      },
-      "dropOffset": {
-        "x": 0.5,
-        "y": 0,
-        "z": -1
+        "z": 0
       }
     },
     "lidDisposalOffsets": {

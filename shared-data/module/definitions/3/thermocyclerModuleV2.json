@@ -7,7 +7,20 @@
     "y": 68.8,
     "z": 108.96
   },
-  "features": {},
+  "features": {
+    "wellGrid96AsParent": {
+      "topZ": 0,
+      "floorZ": 0.0,
+      "a1CenterX": 14.38,
+      "a1CenterY": 74.24,
+      "moduleCorrectiveOffset": {
+        "x": 1.0,
+        "y": -0.73,
+        "z": 0.0
+      },
+      "$dev_comment": "The TC corrective offset is based on a stackup error from early extents data that shifts the center of the thermocycler slot. EXEC-1267 for more details."
+    }
+  },
   "dimensions": {
     "bareOverallHeight": 108.96,
     "overLabwareHeight": 0.0,

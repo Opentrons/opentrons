@@ -1,0 +1,91 @@
+{
+  "ordering": [["A1", "B1"]],
+  "brand": {
+    "brand": "Opentrons",
+    "brandId": []
+  },
+  "metadata": {
+    "displayName": "Opentrons Calibration Adapter - Thermocycler Module",
+    "displayCategory": "other",
+    "displayVolumeUnits": "mL",
+    "tags": []
+  },
+  "dimensions": {
+    "xDimension": 116.25,
+    "yDimension": 80.5,
+    "zDimension": 26.4
+  },
+  "stackingOffsetWithModule": {
+    "thermocyclerModuleV2": {
+      "x": 0,
+      "y": 0,
+      "z": 11.0
+    }
+  },
+  "wells": {
+    "A1": {
+      "depth": 4.75,
+      "totalLiquidVolume": 0,
+      "shape": "rectangular",
+      "xDimension": 20,
+      "yDimension": 20,
+      "x": 92.88,
+      "y": -40.25,
+      "z": 21.65
+    },
+    "B1": {
+      "depth": 0,
+      "totalLiquidVolume": 0,
+      "shape": "circular",
+      "diameter": 1,
+      "x": 105.88,
+      "y": -27.25,
+      "z": 26.4
+    }
+  },
+  "groups": [
+    {
+      "metadata": {
+        "wellBottomShape": "flat"
+      },
+      "wells": ["A1", "B1"]
+    }
+  ],
+  "parameters": {
+    "format": "irregular",
+    "quirks": [],
+    "isTiprack": false,
+    "isMagneticModuleCompatible": false,
+    "loadName": "schema3test_opentrons_calibration_adapter_thermocycler_module"
+  },
+  "namespace": "opentrons",
+  "version": 999,
+  "schemaVersion": 3,
+  "cornerOffsetFromSlot": {
+    "x": 5.875,
+    "y": 2.75,
+    "z": 0
+  },
+  "features": {
+    "wellGrid96AsChild": {
+      "a1CenterX": -83.5,
+      "a1CenterY": 31.5,
+      "zOverlap": 11.0
+    }
+  },
+  "extents": {
+    "total": {
+      "backLeftBottom": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "frontRightTop": {
+        "x": 116.25,
+        "y": -80.5,
+        "z": 26.4
+      }
+    }
+  },
+  "$otSharedSchema": "#/labware/schemas/3"
+}
