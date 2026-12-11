@@ -82,17 +82,40 @@ tiprack = protocol.load_labware(
 )
 ```
 
-You might need multiple lids during your protocol. Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to five Opentrons Tough Auto-Sealing Lids on a deck slot, or use [`Labware.load_lid_stack()`][opentrons.protocol_api.labware.Labware.load_lid_stack] to stack them on the riser or other compatible adapter.
+Tip rack lids can't be stacked or placed on the deck.
+
+## Loading lid stacks 
+
+You might need multiple lids during your protocol. Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to five compatible lids on a deck slot, or use [`Labware.load_lid_stack()`][opentrons.protocol_api.labware.Labware.load_lid_stack] to stack Opentrons Tough Auto-Sealing Lids on the deck riser or other compatible adapter.
 
 ```python
 lid_stack = protocol.load_lid_stack(
-    load_name="opentrons_tough_pcr_auto_sealing_lid",
+    load_name="opentrons_tough_universal_lid",
     location="B2",
     quantity=4
 )
 ```
 
-Tip rack lids can't be stacked or placed on the deck.
+You'll also use the [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] method to load a single lid directly on the deck, creating a stack of a single lid. 
+
+
+Once you move or use every lid in the stack, you won't be able to call your lid stack again. To restack your lids in the same place, create a new lid stack while using [`ProtocolContext.move_lid()`][opentrons.protocol_api.ProtocolContext.move_lid]:
+
+```python
+new_lid_stack = protocol.move_lid(
+    source_location="C2",
+    new_location="B2",
+    use_gripper=True
+)
+
+protocol.move_lid(
+    source_location="B1",
+    new_location=new_lid_stack,
+    use_gripper=True
+)
+```
+
+This example moves a lid back to your original lid stack location and creates a `new_lid_stack`. Then, a second move step is used to stack a second lid on top. 
 
 *New in version 2.23*
 

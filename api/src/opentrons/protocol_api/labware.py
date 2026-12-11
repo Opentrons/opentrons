@@ -788,10 +788,10 @@ class Labware:
         version: Optional[int] = None,
     ) -> Labware:
         """
-        Load a stack of Opentrons Tough Auto-Sealing Lids onto a valid deck location or adapter.
+        Load a stack of compatible lids onto a valid deck location or adapter. Use this method to load a single lid directly on the deck, to stack Opentrons Tough Auto-Sealing Lids onto a deck riser, or to stack compatible lids on an open deck slot.
 
         Args:
-            load_name (str): A string to use for looking up a lid definition.
+            load_name (str): A string to use for looking up a compatible lid definition.
                 You can find the `load_name` for any standard lid on the Opentrons
                 [Labware Library](https://labware.opentrons.com).
             quantity (int): The quantity of lids to be loaded in the stack.
