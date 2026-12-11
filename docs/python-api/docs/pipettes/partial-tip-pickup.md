@@ -368,7 +368,29 @@ To visualize these limitations, the below deck map shades all wells that have a 
 
 Multiple limitations occur when you use a `SINGLE` configuration that uses the innermost corner nozzle, with respect to the pipette's position on the deck. For example, using nozzle A1 on the 96-channel pipette has multiple limitations in slot D3.
 
-Additionally, column A of plates loaded on a Thermocycler Module is inaccessible by the rightmost nozzles of the 96-channel pipette. Although the API treats such plates as being in slot A1, the physical location of a plate on the Thermocycler is slightly further left than a plate loaded directly on the slot.
+Additionally, partial tip pickup configurations have reach and clearance limits when pipetting into labware loaded on a Thermocycler Module.
+
+<table>
+    <thead>
+        <tr>
+            <th>Pipette configuration</th>
+            <th>Inaccessible wells</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>96-channel column (<code>start="A12"</code>)</td>
+            <td>Column 1<br>(<code>A1–H1</code>)</td>
+            <td>Although the API considers the plate to be in slot A1, it is offset to the left when placed on a Thermocycler. This puts column 1 beyond the reach of the rightmost pipette nozzles.</td>
+        </tr>
+        <tr>
+            <td>8-channel <a href="#partial-column-layout">partial column</a> (<code>start="H1"</code>)</td>
+            <td>Back rows<br>(<code>A1–A12</code>)</td>
+            <td>Because partial column layouts always use the frontmost nozzles (<code>start="H1"</code>), the body of the pipette overhangs the back edge of the platek and would collide with the open lid of the Thermocycler.</td>
+        </tr>
+    </tbody>
+</table>
 
 ## Arranging labware
 
