@@ -60,6 +60,7 @@ async def get_file_provider(
     """Return the engine `FileProvider` which accepts callbacks from FileProviderWrapper."""
     file_provider = FileProvider(
         data_files_write_file_cb=file_provider_executor.write_file_cb,
+        store_video_file_cd=file_provider_executor.store_video_cb,
     )
     register_file_provider_to_pyro_resource(app_state, file_provider)
 

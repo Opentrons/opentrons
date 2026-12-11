@@ -5,11 +5,13 @@ import { MIME_TYPES } from './constants'
 export interface RunGeneratedDataFileIdsByType {
   csv: string[]
   jpeg: string[]
+  mp4: string[]
 }
 
 const DEFAULT_DATA_FILES_BY_TYPE: RunGeneratedDataFileIdsByType = {
   csv: [],
   jpeg: [],
+  mp4: [],
 }
 
 // Returns lists of data file ids for each run-generated data file mime type.
@@ -30,6 +32,11 @@ export function useRunGeneratedDataFiles(
           return {
             ...acc,
             jpeg: [...acc.jpeg, data.id],
+          }
+        case MIME_TYPES.VIDEO:
+          return {
+            ...acc,
+            mp4: [...acc.mp4, data.id],
           }
       }
     }, DEFAULT_DATA_FILES_BY_TYPE) ?? DEFAULT_DATA_FILES_BY_TYPE

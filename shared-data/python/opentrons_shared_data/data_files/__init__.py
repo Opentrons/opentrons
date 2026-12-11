@@ -10,6 +10,7 @@ from .types import (
     MimeType,
     OutputDataFileInfo,
     RunFileNameMetadata,
+    VideoSourceType,
 )
 
 __all__ = [
@@ -19,6 +20,7 @@ __all__ = [
     "IODataFileInfo",
     "CmdDataFileInfo",
     "MimeType",
+    "VideoSourceType",
     "DataFileSource",
     "RunFileNameMetadata",
     "DataFileInfoWithCommands",

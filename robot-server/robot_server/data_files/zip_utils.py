@@ -27,6 +27,7 @@ def collect_existing_run_images(
     data_files_store: DataFilesStore,
     *,
     archive_prefix: Optional[str] = None,
+    include_video: Optional[bool] = None,
 ) -> List[Tuple[Path, str]]:
     """Collect existing JPEG image files for a run.
 
@@ -36,6 +37,7 @@ def collect_existing_run_images(
         archive_prefix: Optional directory prefix inside the zip
             (e.g. ``"images"`` -> ``images/foo.jpeg``). When ``None``,
             files are stored using their basename.
+        include_video: Optional field to determine if any stored videos should be included.
 
     Returns:
         A list of ``(filesystem_path, archive_path)`` tuples for files
@@ -58,6 +60,22 @@ def collect_existing_run_images(
                 else file_info.name
             )
             entries.append((image_path, archive_name))
+    if include_video:
+        extended_info_slice = data_files_store.get_files_info_by_run_mime_type(
+            run_id=run_id,
+            mime_type=MimeType.VIDEO_MP4,
+            offset=0,
+            limit=None,
+        )
+        for video_file_info in extended_info_slice.file_info:
+            video_path = Path(video_file_info.path)
+            if video_path.exists() and video_path.is_file():
+                archive_name = (
+                    f"{archive_prefix}/{video_file_info.name}"
+                    if archive_prefix is not None
+                    else video_file_info.name
+                )
+                entries.append((video_path, archive_name))
     return entries
 
 

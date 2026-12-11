@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Tuple
 
 from opentrons_shared_data.robot.types import RobotType
@@ -110,4 +111,31 @@ async def ffmpeg_capture_image_bytes(
             code=str(subprocess.returncode)
             if subprocess.returncode is not None
             else None,
+        )
+
+
+async def ffmpeg_store_video_from_source(
+    source: str, destination: Path, length_s: int
+) -> None:
+    """Execute an FFMPEG command to store the cached live stream video buffer to memory at a given destination."""
+    command = ["ffmpeg", "-i", source, "-c", "copy"]
+
+    # Optionally attach a video length, a length of 0 is interpreted as copying the full source
+    if length_s > 0:
+        command.append("-t")
+        command.append(str(length_s))
+
+    command.append(str(destination))
+
+    subprocess = await asyncio.create_subprocess_exec(
+        *command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await subprocess.communicate()
+    if subprocess.returncode == 0:
+        log.info(f"Stored video to {destination}")
+    else:
+        log.error(
+            f"Failed to store video to {destination}, returncode: {subprocess.returncode}, stdout: {stdout.decode()}, stderr: {stderr.decode()}"
         )

@@ -4,7 +4,7 @@ import asyncio
 from logging import getLogger
 from typing import List, Optional, Protocol
 
-from opentrons_shared_data.data_files import MimeType
+from opentrons_shared_data.data_files import MimeType, VideoSourceType
 from opentrons_shared_data.errors.exceptions import (
     EnumeratedError,
     EStopActivatedError,
@@ -48,6 +48,9 @@ from opentrons.protocol_engine.execution.error_recovery_hardware_state_synchroni
 from opentrons.protocol_engine.notes import make_error_recovery_debug_note
 
 log = getLogger(__name__)
+
+
+_CAPTURE_VIDEO_ERROR = False # TODO: TESTING ONLY - REMOVE AND REPLACE - ENABLE TO USE
 
 
 class CommandNoteTrackerProvider(Protocol):
@@ -266,7 +269,6 @@ class CommandExecutor:
                 camera_enablement.cameraEnabled
                 and camera_enablement.errorRecoveryCameraEnabled
             ):
-                # todo(chb, 2025-10-25): Eventually we will need to pass in client provided global settings here
                 image_data = await self._camera_provider.capture_image(
                     self._state_store.config.robot_type, ImageParameters()
                 )
@@ -287,6 +289,23 @@ class CommandExecutor:
                     )
                     log.info(
                         f"Image captured of error event with file name: {write_result.name}"
+                    )
+
+                if camera_enablement.liveStreamEnabled and _CAPTURE_VIDEO_ERROR:
+                    video_write_result = await self._file_provider.store_video_file(
+                        source=VideoSourceType.LIVESTREAM,
+                        mime_type=MimeType.VIDEO_MP4,
+                        command_metadata=ImageCaptureCmdFileNameMetadata(
+                            command_id=running_command.id,
+                            prev_command_id=prev_command_id,
+                            step_number=len(commands),
+                            base_filename="error_video",
+                            command_timestamp=running_command.createdAt,
+                            file_id=None,
+                        ),
+                    )
+                    log.info(
+                        f"Video captured of error event with file name: {video_write_result.name}"
                     )
         except Exception as e:
             log.info(
