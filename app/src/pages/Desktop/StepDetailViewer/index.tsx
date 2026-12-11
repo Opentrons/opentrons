@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { SlotDetails } from '/app/organisms/Desktop/ProtocolVisualization/SlotDetails'
+import { remote } from '/app/redux/shell/remote'
 
 import { SkeletonForSlotDetail } from './SkeletonForSlotDetail'
 
@@ -32,6 +33,7 @@ export function StepDetailViewer(): ReactNode {
 
   const [data, setData] = useState<StepDetailData | null>(null)
   const [loading, setLoading] = useState(true)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -76,6 +78,12 @@ export function StepDetailViewer(): ReactNode {
     }
   }, [protocolKey])
 
+  useLayoutEffect(() => {
+    if (contentRef.current != null) {
+      remote.secondaryWindow.fitToContent(contentRef.current.offsetHeight)
+    }
+  }, [data])
+
   if (loading) {
     return <SkeletonForSlotDetail />
   }
@@ -85,12 +93,14 @@ export function StepDetailViewer(): ReactNode {
   const { slot, robotState, invariantContext, analysis, liquids } = data
 
   return (
-    <SlotDetails
-      slotId={slot}
-      robotState={robotState}
-      invariantContext={invariantContext}
-      analysis={analysis}
-      liquids={liquids}
-    />
+    <div ref={contentRef}>
+      <SlotDetails
+        slotId={slot}
+        robotState={robotState}
+        invariantContext={invariantContext}
+        analysis={analysis}
+        liquids={liquids}
+      />
+    </div>
   )
 }
