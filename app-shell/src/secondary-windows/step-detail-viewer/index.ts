@@ -105,13 +105,11 @@ export function createStepDetailViewerUi({
     ...SECONDARY_WINDOW_OPTS,
     width: WINDOW_WIDTH_PX,
     minWidth: WINDOW_WIDTH_PX,
-    center: true,
   })
 
   stepDetailViewerWindow.once('ready-to-show', () => {
     log.debug('Step detail viewer window ready to show')
     stepDetailViewerWindow.setTitle('Slot Spotlight')
-    stepDetailViewerWindow.center()
     stepDetailViewerWindow.show()
   })
 
