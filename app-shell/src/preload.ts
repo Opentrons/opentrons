@@ -11,8 +11,17 @@ const getFilePathFrom = (file: File): Promise<string> => {
   return Promise.resolve(webUtils.getPathForFile(file))
 }
 
+const secondaryWindow = {
+  closeSelf: (): void => {
+    ipcRenderer.send('secondary-window:close-self')
+  },
+  fitToContent: (height: number): void => {
+    ipcRenderer.send('secondary-window:fit-to-content', { height })
+  },
+}
+
 // @ts-expect-error can't get TS to recognize global.d.ts
-global.APP_SHELL_REMOTE = { ipcRenderer, getFilePathFrom }
+global.APP_SHELL_REMOTE = { ipcRenderer, getFilePathFrom, secondaryWindow }
 
 /**
  * contextBridge exposes a safe, limited API from the main process to renderer processes.
@@ -48,9 +57,5 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.once(channel, listener)
     },
   },
-  secondaryWindow: {
-    closeSelf: () => {
-      ipcRenderer.send('secondary-window: close-self')
-    },
-  },
+  secondaryWindow,
 })

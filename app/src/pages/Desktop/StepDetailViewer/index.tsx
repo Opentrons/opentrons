@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { SlotDetails } from '/app/organisms/Desktop/ProtocolVisualization/SlotDetails'
+import { remote } from '/app/redux/shell/remote'
 
 import { SkeletonForSlotDetail } from './SkeletonForSlotDetail'
 
@@ -23,17 +24,6 @@ interface StepDetailData {
 }
 interface StepDetailViewerParams {
   protocolKey: string
-}
-
-function fitWindowToContent(element: HTMLElement): void {
-  const frameHeight = window.outerHeight - window.innerHeight
-  const height = Math.ceil(element.offsetHeight) + frameHeight
-  const width = window.outerWidth
-  window.resizeTo(width, height)
-  window.moveTo(
-    Math.max(0, Math.round((window.screen.availWidth - width) / 2)),
-    Math.max(0, Math.round((window.screen.availHeight - height) / 2))
-  )
 }
 
 export function StepDetailViewer(): ReactNode {
@@ -90,7 +80,7 @@ export function StepDetailViewer(): ReactNode {
 
   useLayoutEffect(() => {
     if (contentRef.current != null) {
-      fitWindowToContent(contentRef.current)
+      remote.secondaryWindow.fitToContent(contentRef.current.offsetHeight)
     }
   }, [data])
 

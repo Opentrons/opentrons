@@ -20,6 +20,10 @@ export interface Remote {
   }
   /* The renderer process isn't allowed the file path for security reasons. */
   getFilePathFrom: (file: File) => Promise<string>
+  secondaryWindow: {
+    closeSelf: () => void
+    fitToContent: (height: number) => void
+  }
 }
 
 export type IpcListener = (

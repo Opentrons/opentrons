@@ -208,6 +208,18 @@ async function startUp(): Promise<void> {
     }
   })
 
+  ipcMain.on(
+    'secondary-window:fit-to-content',
+    (event, size: { height: number }) => {
+      const senderWindow = BrowserWindow.fromWebContents(event.sender)
+      if (senderWindow != null && !senderWindow.isDestroyed()) {
+        const [width] = senderWindow.getContentSize()
+        senderWindow.setContentSize(width, Math.ceil(size.height))
+        senderWindow.center()
+      }
+    }
+  )
+
   ipcMain.on('dispatch', (event, action) => {
     log.debug('Received action via IPC from renderer', { action })
 
