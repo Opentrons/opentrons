@@ -56,38 +56,39 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 吸头顶部距地板为 **110 mm**；这不是 Z_L 机器坐标，脚本仍通过系统偏移换算。
 非标准安装可用 `--pickup-height` 指定吸头架顶部对应的机器坐标。
 
-两个脚本装头后均抬升到**整支吸头离开支架**的工装安全高度；不再只抬升系统
-装头配置中的 2 mm。默认计算为：
+8 通道默认装头后抬升到整支吸头离开支架的位置：
 
 ```text
 safe_machine_z = pickup_machine_z - full_system_tip_length - clearance
 ```
 
-使用系统完整名义吸头长度保守计算，`--clearance` 默认 10 mm 是额外间隙。
-Z 机器坐标向下为正，数值越小位置越高。可用 `--safe-height` 指定更高的机器
-位置（包括 0）；不得低于上述净空要求或越过轴行程，否则运动前报错退出。
+**96 通道固定工装默认使用系统回架退头高度作为装头后、吸液、吐液、退头和停车的位置。**
+吸头允许仍在原来的孔位内，不要求整支吸头拔出吸头架。装头/Q 对接完成后上抬到此位置，
+然后执行移液和退头；无需每轮先抬到接近 Z 原点的位置。
+96 通道 `--clearance` 为喷嘴端面至架顶的最小间隙（默认 10 mm）；若系统回架高度
+的喷嘴间隙不足此值，工作和停车位置会再向上调整，退头位置仍使用系统值。
+8 通道 `--clearance` 继续表示整支吸头脱离架顶后的额外间隙。
 
-96 通道从停车位到吸头顶部，再按系统 connect_tiprack_distance_mm 下降对接，
-Q 装头完成后直接抬升到安全高度。8 通道压装完成后同样抬升到安全高度。
-**取头后抬升到安全高度，吸液和吐液保持该高度；退头前按系统 `return_tip()`
-几何将吸头插回原孔位，再执行退头，最后抬升到安全高度停车。**
-回架退头位置与装头压装/对接位置不同，不再高位自由落头，也不下降到压装位置退头。
-
-`summary.json.pickup_geometry` 和启动日志会记录 safe_machine_z_mm、
-full_tip_length_mm、minimum_tip_clearance_mm、liquid_machine_z_mm、
-eject_machine_z_mm 和 parking_machine_z_mm。液路和停车位置为安全高度，
-退头位置单独按官方吸头长度、系统最新吸头重叠量和 return-tip 比例计算：
+退头位置按官方吸头长度、系统最新吸头重叠量和 return-tip 比例计算：
 
 ```text
 effective_tip_length = rack_tip_length - system_tip_overlap
 eject_machine_z = pickup_machine_z - effective_tip_length + rack_tip_length * return_tip_scale
 ```
 
-这与协议引擎 `well.top(-rack_tip_length * return_tip_scale)` 的吸头末端位置一致；
-回架时喷嘴仍在吸头架顶部上方，吸头下段已进入对应孔位，避免从高处自由落下后倾倒。
-系统逻辑吸头长度也使用扣除重叠量后的有效长度。96CH 1000 µL 标准几何下，
-装头顶部 Z=140 mm、Q 对接 Z=147 mm、安全 Z=34.4 mm、回架退头 Z≈122.486 mm。
-工装需在安全高度供液，吸头架应保持与喷嘴阵列对准，且无遮挡回架路径。
+这与协议引擎 `well.top(-rack_tip_length * return_tip_scale)` 的吸头末端位置一致。
+96CH 1000 µL 装头顶部 Z=140 mm、Q 对接 Z=147 mm；测试机当前系统 return-tip 比例
+为 0.69 时，默认工作/退头/停车 Z≈120.574 mm（系统默认比例 0.71 时约 122.486 mm）。
+按机器实际配置计算，不固定写死坐标，也不使用照片推算坐标。
+
+可用 `--safe-height` 覆盖工作/停车机器坐标，0 表示 Z 原点；不改变系统退头高度。
+Z 机器坐标向下为正，数值越小位置越高。8 通道仍要求完整吸头净空；
+96 通道要求喷嘴与架顶保持 `--clearance` 间隙，所有端点必须在轴行程内。
+
+`summary.json.pickup_geometry` 记录各位置、safe_height_source、full_tip_clearance_required、
+nozzle_above_rack_at_safe_height_mm 和 tip_end_above_rack_at_safe_height_mm。
+最后一项为负值表示吸头末端仍在架顶下方，在 96 通道固定孔位工装中是允许的。
+工装需在所选工作高度供液，吸头架应保持与喷嘴阵列对准，且无遮挡回架路径。
 软件几何检查无法验证未知的工装突出物或吸头实际是否脱落。
 
 省略 `--volume` 时，每通道按所选型号最大量程
@@ -145,12 +146,12 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 
 每轮按系统硬件 API 的取头/移液/退头语义执行，并保留工装固定液路：
 
-1. `PickUp`：取头前将空柱塞定位到 bottom 并按条件消隙，再装吸头并抬升到整支吸头离开支架的安全高度。
+1. `PickUp`：取头前将空柱塞定位到 bottom 并按条件消隙，再装吸头并抬升到工作高度（8CH 默认整支吸头离架，96CH 默认系统回架退头高度）。
 2. `Prepare`：已装头后再次执行系统吸液准备，完成后才设置 ready_to_aspirate。
 3. `Aspirate`：按系统规划吸液，并更新逻辑体积。
 4. `Dispense`：按系统全量吐液规划执行，使用默认 push-out（不是额外 blow-out），逻辑体积归零。
 5. `Eject`：先在安全高度按系统复位柱塞，再下降到系统回架位置，将吸头插入原孔位，执行原生柱塞退头或 Q 退头。
-6. `Park`：退头结束后抬升到安全位置，再进入下一轮。
+6. `Park`：退头结束后到达停车位置，再进入下一轮；96CH 默认停车位与退头位相同。
 
 工装不执行整机跨槽位移动或 X/Y 摇动。液体必须在**装头后的安全高度**
 供给；不能仅靠执行吸液动作保证液体实际进入吸头。位置见
@@ -164,7 +165,7 @@ pickup_geometry.liquid_machine_z_mm。
 | --- | --- |
 | `samples.csv` | 每个阶段一行，保留原有字段，并新增位置来源、采样时间、阶段耗时和结构化错误 |
 | `plunger_moves.csv` | 每个 P_L 子动作一行，包含无位移动作及失败动作 |
-| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；格式版本为 4 |
+| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；8CH 格式版本为 4，96CH 为 5 |
 | `fault.json` | 仅异常时生成，包含失败阶段、最后已知位置、最后一段柱塞动作、异常码/详情及调用栈 |
 
 `samples.csv` 中的 `plunger_sample_source`：
@@ -260,6 +261,6 @@ pickup_geometry.liquid_machine_z_mm。
 
 旧版在安全高度直接退头，吸头可能散落在架顶，下一轮下降取头时触发碰撞。
 `--check-tip` 的 ABSENT 只能证明传感位置已脱头，不能证明 96 支吸头已全部落回原孔。
-已改为系统回架退头，再抬升停车。若已发生散头，运行前应人工清除架顶及喷嘴残留吸头，
+已改为系统回架退头；96CH 进一步按工装需求复用退头高度进行吸吐液和停车。若已发生散头，运行前应人工清除架顶及喷嘴残留吸头，
 检查吸头、喷嘴和工装，换用排列完好的吸头架；软件不能自动整理散乱吸头。
-应先用 `--cycles 1 --check-tip` 观察回架、退头和抬升，再验证多轮重复。
+应先用 `--cycles 1 --check-tip` 观察装头后上抬、工作位置和退头，再验证多轮重复。

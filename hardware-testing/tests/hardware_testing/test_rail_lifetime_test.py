@@ -101,8 +101,9 @@ def test_protocol_preparation_and_system_dispense(
 
 
 @pytest.mark.parametrize("capacity", [200, 1000])
+@pytest.mark.parametrize("return_scale", [0.69, 0.71])
 def test_ninety_six_system_geometry_z_and_q_sequence(
-    capacity: int, tmp_path: Path
+    capacity: int, return_scale: float, tmp_path: Path
 ) -> None:
     """Use saved motion settings and native Q pickup/drop plans between Z moves."""
     from hardware_testing.scripts import ninety_six_rail_lifetime_test as module
@@ -125,6 +126,8 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
         api._backend._present_axes = {Axis.Z_L, Axis.P_L}
         api._backend._motor_status.clear()
         instrument = api._pipette_handler.get_pipette(OT3Mount.LEFT)
+        instrument._active_tip_settings = deepcopy(instrument.active_tip_settings)
+        instrument.active_tip_settings.default_return_tip_height = return_scale
         instrument.aspirate_flow_rate = 111.0
         instrument.flow_acceleration = 234.0
         captured["pickup"] = api._pipette_handler.plan_ht_pick_up_tip(96)
@@ -173,23 +176,30 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
     connection = height - captured["pickup"].z_distance_to_tiprack
     liquid = geometry["safe_machine_z_mm"]
     return_height = geometry["eject_machine_z_mm"]
-    assert liquid < return_height < height < connection
+    assert liquid <= return_height < height < connection
+    assert geometry["full_tip_clearance_required"] is False
+    assert geometry["nozzle_above_rack_at_safe_height_mm"] >= 10
+    assert geometry["tip_end_above_rack_at_safe_height_mm"] < 0
     if capacity == 1000:
-        assert return_height == pytest.approx(122.486)
+        assert return_height == pytest.approx(
+            122.486 if return_scale == 0.71 else 120.574
+        )
         assert geometry["effective_tip_length_mm"] == pytest.approx(85.39)
-    # Return attached tips into the rack BEFORE Q releases, then retract again.
-    assert len(events) == 1 + 7 * 3
+        assert liquid == return_height
+    # Native return-tip height is also the working height on the fixed fixture.
+    per_cycle = [
+        ("Z", height, 37.0),
+        ("Z", connection, 37.0),
+        ("Q", captured["pickup"].tip_action_moves),
+        ("Z", liquid, 37.0),
+    ]
+    if liquid != return_height:
+        per_cycle.append(("Z", return_height, 37.0))
+    per_cycle.append(("Q", captured["drop"].tip_action_moves))
+    if liquid != return_height:
+        per_cycle.append(("Z", liquid, 37.0))
     assert events[0] == ("Z", liquid, 37.0)
-    for index in range(3):
-        assert events[1 + index * 7 : 1 + (index + 1) * 7] == [
-            ("Z", height, 37.0),
-            ("Z", connection, 37.0),
-            ("Q", captured["pickup"].tip_action_moves),
-            ("Z", liquid, 37.0),
-            ("Z", return_height, 37.0),
-            ("Q", captured["drop"].tip_action_moves),
-            ("Z", liquid, 37.0),
-        ]
+    assert events[1:] == per_cycle * 3
     rows = _rows(run / "plunger_moves.csv")
     assert all(
         float(row["speed_mm_s"]) == 21.0 for row in rows if row["phase"] == "Prepare"
@@ -595,7 +605,7 @@ def test_full_volume_reports_without_other_fixture_axes(
     safe = geometry["safe_machine_z_mm"]
     returned = geometry["eject_machine_z_mm"]
     assert geometry["eject_height_source"] == "system_return_tip"
-    assert safe < returned < geometry["machine_z_mm"]
+    assert safe <= returned < geometry["machine_z_mm"]
     # The tip ends are inserted into the wells; the nozzles stay above the rack.
     insertion = (
         returned + geometry["effective_tip_length_mm"] - geometry["machine_z_mm"]
@@ -605,10 +615,14 @@ def test_full_volume_reports_without_other_fixture_axes(
     )
     if capacity == 1000 and stem == "eight_channel":
         assert returned == pytest.approx(143.462)
-    assert (
-        safe + geometry["full_tip_length_mm"] + result["parameters"]["clearance"]
-        <= geometry["machine_z_mm"] + 1e-6
-    )
+    if stem == "eight_channel":
+        assert (
+            safe + geometry["full_tip_length_mm"] + result["parameters"]["clearance"]
+            <= geometry["machine_z_mm"] + 1e-6
+        )
+    else:
+        assert safe + result["parameters"]["clearance"] <= geometry["machine_z_mm"]
+        assert geometry["full_tip_clearance_required"] is False
     for row in samples:
         if row["phase"] in {
             "PickUp",

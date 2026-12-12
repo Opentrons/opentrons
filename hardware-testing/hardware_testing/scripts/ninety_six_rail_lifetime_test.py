@@ -1,15 +1,17 @@
 """Age a fixed 96-channel fixture using tip pickup and aspiration cycles.
 
 Each cycle: pre-pick plunger positioning -> approach/connect/Q pickup ->
-Z retract -> post-pick aspirate preparation -> aspirate -> system full dispense
+Z retract to return-tip height -> post-pick aspirate preparation -> aspirate -> system full dispense
 -> pre-drop plunger positioning -> return to rack -> Q eject -> retract/park. Only Z_L, P_L and the internal Q mechanism
 are used; X/Y and other mount axes are never moved or homed.
 
 Default pickup height is calculated from the official Flex tiprack on the
 standard 96-channel tiprack adapter at the OT-3 deck-height plane. Override
 --pickup-height for other fixture geometry (machine mm down from home).
-The fixture supplies liquid at safe height (full tip clearance). Tips return
-to their original rack using system return-tip geometry before ejection.
+The fixture supplies liquid at the system return-tip height. Attached tips may
+remain inside their aligned rack wells; full tip clearance is not required.
+The same position is used for liquid handling, ejection and parking by default.
+An explicit --safe-height changes liquid/parking height, not return-tip geometry.
 There is no XY movement to a reservoir.
 Loads saved system settings; Q and liquid motions use native pipette plans.
 --z-speed defaults to the system Z speed; --rate defaults to 1 (unscaled).
@@ -111,13 +113,13 @@ def _parser() -> argparse.ArgumentParser:
         "--safe-height",
         type=float,
         default=None,
-        help="Override safe machine Z, mm down from home; 0 allowed (default: pickup height minus full system tip length and clearance)",
+        help="Override working/parking machine Z, mm down from home; 0 allowed (default: system return-tip height, subject to minimum nozzle clearance)",
     )
     parser.add_argument(
         "--clearance",
         type=_positive,
         default=10,
-        help="Extra tip-to-rack gap at safe height, mm (default: 10)",
+        help="Minimum nozzle-to-rack gap at working/parking height, mm; tips may remain in wells (default: 10)",
     )
     parser.add_argument(
         "--z-speed",
@@ -178,7 +180,7 @@ def _validate(args: argparse.Namespace) -> None:
 def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, Any]:
     """Use the official 96CH adapter stack and the system nozzle transform."""
     geometry = resolve_pickup_height(api, args, MOUNT, adapter=TIPRACK_ADAPTER)
-    geometry.update(resolve_safe_height(api, args, MOUNT))
+    geometry.update(resolve_safe_height(api, args, MOUNT, clear_tips=False))
     return geometry
 
 
@@ -411,7 +413,7 @@ async def _main(args: argparse.Namespace) -> None:
         "z_axis": "Z_L",
         "plunger_axis": "P_L",
         "progress": args.progress,
-        "report_schema_version": 4,
+        "report_schema_version": 5,
         "error": "",
     }
     summary = run_path / "summary.json"

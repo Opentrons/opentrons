@@ -128,7 +128,11 @@ async def plunger_position(
 
 
 def resolve_safe_height(
-    api: OT3API, args: argparse.Namespace, mount: OT3Mount
+    api: OT3API,
+    args: argparse.Namespace,
+    mount: OT3Mount,
+    *,
+    clear_tips: bool = True,
 ) -> dict[str, Any]:
     """Resolve carry clearance and native return-to-rack geometry before movement."""
     instrument = api._pipette_handler.get_pipette(mount)
@@ -147,29 +151,39 @@ def resolve_safe_height(
     # Convert that tip-end location back to a nozzle-only machine Z target.
     args.effective_tip_length = effective_length
     args.return_height = args.pickup_height - effective_length + rack_length * scale
-    maximum = args.pickup_height - length - args.clearance
+    maximum = args.pickup_height - (length if clear_tips else 0.0) - args.clearance
+    source = "explicit_machine_height"
     if args.safe_height is None:
-        args.safe_height = maximum
+        args.safe_height = maximum if clear_tips else min(args.return_height, maximum)
+        source = (
+            "full_tip_clearance"
+            if clear_tips
+            else "system_return_tip_with_nozzle_clearance"
+        )
     low, high = api._backend.axis_bounds[Axis.by_mount(mount)]
     if not math.isfinite(args.safe_height) or not max(
         0.0, low
     ) <= args.safe_height <= min(high, maximum):
         raise ValueError(
-            f"Safe Z {args.safe_height} cannot clear the tiprack with attached tips; must be within [{max(0.0, low)}, {min(high, maximum)}] mm"
+            f"Safe Z {args.safe_height} violates fixture clearance; must be within [{max(0.0, low)}, {min(high, maximum)}] mm"
         )
     if (
         not all(math.isfinite(v) for v in (effective_length, scale, args.return_height))
         or not 0 < effective_length <= rack_length
         or not 0 < scale < 1
-        or not max(low, args.safe_height)
-        < args.return_height
-        < min(high, args.pickup_height)
+        or not low <= args.return_height < min(high, args.pickup_height)
     ):
         raise ValueError(
             "Invalid system return-tip geometry; nozzle must remain above the rack"
         )
     return {
         "safe_machine_z_mm": args.safe_height,
+        "safe_height_source": source,
+        "full_tip_clearance_required": clear_tips,
+        "nozzle_above_rack_at_safe_height_mm": args.pickup_height - args.safe_height,
+        "tip_end_above_rack_at_safe_height_mm": args.pickup_height
+        - args.safe_height
+        - effective_length,
         "liquid_machine_z_mm": args.safe_height,
         "eject_machine_z_mm": args.return_height,
         "eject_height_source": "system_return_tip",
@@ -180,7 +194,8 @@ def resolve_safe_height(
         "rack_tip_length_mm": rack_length,
         "parking_machine_z_mm": args.safe_height,
         "full_tip_length_mm": length,
-        "minimum_tip_clearance_mm": args.clearance,
+        "minimum_tip_clearance_mm": args.clearance if clear_tips else None,
+        "minimum_nozzle_clearance_mm": args.clearance if not clear_tips else None,
     }
 
 
