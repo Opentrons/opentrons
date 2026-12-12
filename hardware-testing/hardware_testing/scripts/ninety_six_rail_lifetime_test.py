@@ -2,14 +2,15 @@
 
 Each cycle: pre-pick plunger positioning -> approach/connect/Q pickup ->
 Z retract -> post-pick aspirate preparation -> aspirate -> system full dispense
--> pre-drop plunger positioning at safe height -> Q eject -> park. Only Z_L, P_L and the internal Q mechanism
+-> pre-drop plunger positioning -> return to rack -> Q eject -> retract/park. Only Z_L, P_L and the internal Q mechanism
 are used; X/Y and other mount axes are never moved or homed.
 
 Default pickup height is calculated from the official Flex tiprack on the
 standard 96-channel tiprack adapter at the OT-3 deck-height plane. Override
 --pickup-height for other fixture geometry (machine mm down from home).
-The fixture supplies liquid at safe height (full tip clearance) and retains
-or repositions ejected tips. There is no XY movement to a reservoir.
+The fixture supplies liquid at safe height (full tip clearance). Tips return
+to their original rack using system return-tip geometry before ejection.
+There is no XY movement to a reservoir.
 Loads saved system settings; Q and liquid motions use native pipette plans.
 --z-speed defaults to the system Z speed; --rate defaults to 1 (unscaled).
 
@@ -18,7 +19,7 @@ capacity. Liquid is only aspirated if the fixture puts
 liquid at the tips; motion completion alone does not verify liquid transfer.
 Use --check-tip to record physical tip attachment/removal with the tip sensor;
 state mismatches warn and continue.
-Repeated pickup requires a fixture that retains/repositions the ejected tips.
+Repeated pickup requires the rack to remain aligned with all nozzles.
 
 Simulation example::
 
@@ -197,6 +198,7 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> dict[str, float]
         connection,
         liquid,
         args.safe_height,
+        args.return_height,
     )
     low, high = api._backend.axis_bounds[Axis.Z_L]
     if any(
@@ -322,7 +324,7 @@ async def _pickup(
         api._backend._update_tip_state(MOUNT, True)
     if args.check_tip:
         await motion.observe_tip(api, TipStateType.PRESENT)
-    api.add_tip(MOUNT, instrument.active_tip_settings.default_tip_length)
+    api.add_tip(MOUNT, args.effective_tip_length)
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = False
 
@@ -331,6 +333,7 @@ async def _eject(
     api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
 ) -> None:
     await _prepare(api, args.position_tolerance, motion)
+    await _fixture_z(api, args, args.return_height)
     spec = api._pipette_handler.plan_ht_drop_tip()
     async with api._motion_lock:
         await api._tip_motor_action(MOUNT, spec.tip_action_moves)
@@ -408,7 +411,7 @@ async def _main(args: argparse.Namespace) -> None:
         "z_axis": "Z_L",
         "plunger_axis": "P_L",
         "progress": args.progress,
-        "report_schema_version": 3,
+        "report_schema_version": 4,
         "error": "",
     }
     summary = run_path / "summary.json"

@@ -172,16 +172,23 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
     height = geometry["machine_z_mm"]
     connection = height - captured["pickup"].z_distance_to_tiprack
     liquid = geometry["safe_machine_z_mm"]
-    # One initial safe park, then approach/connect/Q/full retract/Q per cycle.
-    assert len(events) == 1 + 5 * 3
+    return_height = geometry["eject_machine_z_mm"]
+    assert liquid < return_height < height < connection
+    if capacity == 1000:
+        assert return_height == pytest.approx(122.486)
+        assert geometry["effective_tip_length_mm"] == pytest.approx(85.39)
+    # Return attached tips into the rack BEFORE Q releases, then retract again.
+    assert len(events) == 1 + 7 * 3
     assert events[0] == ("Z", liquid, 37.0)
     for index in range(3):
-        assert events[1 + index * 5 : 1 + (index + 1) * 5] == [
+        assert events[1 + index * 7 : 1 + (index + 1) * 7] == [
             ("Z", height, 37.0),
             ("Z", connection, 37.0),
             ("Q", captured["pickup"].tip_action_moves),
             ("Z", liquid, 37.0),
+            ("Z", return_height, 37.0),
             ("Q", captured["drop"].tip_action_moves),
+            ("Z", liquid, 37.0),
         ]
     rows = _rows(run / "plunger_moves.csv")
     assert all(
@@ -200,7 +207,8 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
 
 
 @pytest.mark.parametrize(
-    "invalid", ["missing_z", "stroke_out_of_bounds", "unsafe_height"]
+    "invalid",
+    ["missing_z", "stroke_out_of_bounds", "unsafe_height", "invalid_return_geometry"],
 )
 def test_ninety_six_rejects_invalid_fixture_before_home(
     invalid: str, tmp_path: Path
@@ -215,6 +223,9 @@ def test_ninety_six_rejects_invalid_fixture_before_home(
         api = await original(**kwargs)
         if invalid == "missing_z":
             api._backend._present_axes = {Axis.P_L}
+        if invalid == "invalid_return_geometry":
+            instrument = api._pipette_handler.get_pipette(OT3Mount.LEFT)
+            instrument._versioned_tip_overlap_dictionary = {"v0": {"default": -1.0}}
         api.home = AsyncMock(wraps=api.home)
         api._backend.move = AsyncMock(wraps=api._backend.move)
         captured["api"] = api
@@ -582,6 +593,18 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert len(samples) == 18
     geometry = result["pickup_geometry"]
     safe = geometry["safe_machine_z_mm"]
+    returned = geometry["eject_machine_z_mm"]
+    assert geometry["eject_height_source"] == "system_return_tip"
+    assert safe < returned < geometry["machine_z_mm"]
+    # The tip ends are inserted into the wells; the nozzles stay above the rack.
+    insertion = (
+        returned + geometry["effective_tip_length_mm"] - geometry["machine_z_mm"]
+    )
+    assert insertion == pytest.approx(
+        geometry["rack_tip_length_mm"] * geometry["return_tip_length_scale"]
+    )
+    if capacity == 1000 and stem == "eight_channel":
+        assert returned == pytest.approx(143.462)
     assert (
         safe + geometry["full_tip_length_mm"] + result["parameters"]["clearance"]
         <= geometry["machine_z_mm"] + 1e-6
@@ -592,10 +615,11 @@ def test_full_volume_reports_without_other_fixture_axes(
             "Prepare",
             "Aspirate",
             "Dispense",
-            "Eject",
             "Park",
         }:
             assert float(row["z_motor_mm"]) == pytest.approx(safe)
+        elif row["phase"] == "Eject":
+            assert float(row["z_motor_mm"]) == pytest.approx(returned)
     assert [row["phase"] for row in samples] == [
         "PickUp",
         "Prepare",

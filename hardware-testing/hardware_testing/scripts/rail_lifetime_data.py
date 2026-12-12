@@ -18,6 +18,10 @@ from opentrons.hardware_control.motion_utilities import (
     target_position_from_absolute,
 )
 from opentrons.types import Point
+from opentrons.protocol_engine.resources.pipette_data_provider import (
+    get_latest_tip_overlap_before_version,
+    validate_and_default_tip_overlap_version,
+)
 from opentrons_shared_data.labware import load_definition
 from opentrons.hardware_control.types import Axis, CriticalPoint, OT3Mount, TipStateType
 
@@ -126,11 +130,23 @@ async def plunger_position(
 def resolve_safe_height(
     api: OT3API, args: argparse.Namespace, mount: OT3Mount
 ) -> dict[str, Any]:
-    """Clear the rack with attached tips, using full nominal tip length conservatively."""
+    """Resolve carry clearance and native return-to-rack geometry before movement."""
     instrument = api._pipette_handler.get_pipette(mount)
     length = instrument.active_tip_settings.default_tip_length
     if not math.isfinite(length) or length <= 0:
         raise ValueError("System tip length must be finite and positive")
+    name = f"opentrons_flex_96_tiprack_{args.pipette}ul"
+    definition = load_definition(name, 1)
+    rack_length = definition["parameters"]["tipLength"]
+    version = validate_and_default_tip_overlap_version(None)
+    overlaps = get_latest_tip_overlap_before_version(instrument.tip_overlap, version)
+    overlap = overlaps.get(f"opentrons/{name}/1", overlaps["default"])
+    effective_length = rack_length - overlap
+    scale = instrument.active_tip_settings.default_return_tip_height
+    # Protocol Engine returns the tip end to well.top(-rack_length * scale).
+    # Convert that tip-end location back to a nozzle-only machine Z target.
+    args.effective_tip_length = effective_length
+    args.return_height = args.pickup_height - effective_length + rack_length * scale
     maximum = args.pickup_height - length - args.clearance
     if args.safe_height is None:
         args.safe_height = maximum
@@ -141,10 +157,27 @@ def resolve_safe_height(
         raise ValueError(
             f"Safe Z {args.safe_height} cannot clear the tiprack with attached tips; must be within [{max(0.0, low)}, {min(high, maximum)}] mm"
         )
+    if (
+        not all(math.isfinite(v) for v in (effective_length, scale, args.return_height))
+        or not 0 < effective_length <= rack_length
+        or not 0 < scale < 1
+        or not max(low, args.safe_height)
+        < args.return_height
+        < min(high, args.pickup_height)
+    ):
+        raise ValueError(
+            "Invalid system return-tip geometry; nozzle must remain above the rack"
+        )
     return {
         "safe_machine_z_mm": args.safe_height,
         "liquid_machine_z_mm": args.safe_height,
-        "eject_machine_z_mm": args.safe_height,
+        "eject_machine_z_mm": args.return_height,
+        "eject_height_source": "system_return_tip",
+        "return_tip_length_scale": scale,
+        "tip_overlap_version_limit": version,
+        "tip_overlap_mm": overlap,
+        "effective_tip_length_mm": effective_length,
+        "rack_tip_length_mm": rack_length,
         "parking_machine_z_mm": args.safe_height,
         "full_tip_length_mm": length,
         "minimum_tip_clearance_mm": args.clearance,

@@ -2,7 +2,7 @@
 
 Cycle: pre-pick plunger positioning -> Z press-fit pickup/retract ->
 post-pick aspirate preparation -> aspirate -> system full dispense ->
-pre-drop plunger positioning -> plunger ejection -> park.
+pre-drop plunger positioning -> return to rack -> plunger ejection -> retract/park.
 The selected mount uses Z_L/P_L (left) or Z_R/P_R (right); X/Y, Q and other mount motors are never moved or
 homed. An 8-channel pipette needs a Z drive to press tips on; unlike the
 96-channel pipette, it has no internal Q pickup mechanism.
@@ -16,8 +16,9 @@ into Z requires an explicit measured --pickup-height instead.
 tips (mm down from home, not deck Z). The native press-fit profile
 moves further down at its configured current, allowing contact stalls, then
 retracts to a fixture safe height that clears the rack with attached tips.
-The fixture must retain/reposition ejected tips for the next cycle and supply
-a liquid path at this safe height. Ejection also takes place at safe height. There is no XY travel to a reservoir.
+The fixture must supply a liquid path at this safe height. Tips return to their
+original rack using system return-tip geometry before ejection.
+There is no XY travel to a reservoir.
 --clearance is the extra gap above the rack after allowing for full tip length.
 --safe-height overrides the safe machine Z; lower numbers mean higher positions. The supplied
 height and full press-fit stroke must fit the actual fixture clearance.
@@ -230,6 +231,7 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> None:
         target -= move.distance  # deck-relative up is machine-axis negative
         targets.append(target)
     targets.append(args.safe_height)
+    targets.append(args.return_height)
     low, high = api._backend.axis_bounds[z_axis]
     if any(not low <= target <= high for target in targets):
         raise ValueError(f"Pickup stroke exceeds {z_axis.name} range [{low}, {high}]")
@@ -370,7 +372,7 @@ async def _pickup(
         api._backend._update_tip_state(mount, True)
     if args.check_tip:
         await motion.observe_tip(api, TipStateType.PRESENT)
-    api.add_tip(mount, instrument.active_tip_settings.default_tip_length)
+    api.add_tip(mount, args.effective_tip_length)
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = False
 
@@ -381,6 +383,9 @@ async def _eject(
     mount = motion.mount
     plunger_axis = motion.plunger_axis
     await _prepare(api, args.position_tolerance, motion)
+    await _move_z(
+        api, args.return_height, args.z_speed, args.position_tolerance, mount=mount
+    )
     spec = api._pipette_handler.plan_lt_drop_tip(mount)
     speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
         api, plunger_axis
@@ -485,7 +490,7 @@ async def _main(args: argparse.Namespace) -> None:
         "z_axis": z_axis.name,
         "plunger_axis": plunger_axis.name,
         "progress": args.progress,
-        "report_schema_version": 3,
+        "report_schema_version": 4,
         "error": "",
     }
     summary = run_path / "summary.json"

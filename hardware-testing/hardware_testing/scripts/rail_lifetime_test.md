@@ -69,13 +69,25 @@ Z 机器坐标向下为正，数值越小位置越高。可用 `--safe-height` �
 
 96 通道从停车位到吸头顶部，再按系统 connect_tiprack_distance_mm 下降对接，
 Q 装头完成后直接抬升到安全高度。8 通道压装完成后同样抬升到安全高度。
-**吸液、吐液和退头全程保持安全高度，退头前不再下降到吸头架或对接高度。**
-退头结束后的 Park 保持同一安全位置，下一轮才允许下降重新装头。
+**取头后抬升到安全高度，吸液和吐液保持该高度；退头前按系统 `return_tip()`
+几何将吸头插回原孔位，再执行退头，最后抬升到安全高度停车。**
+回架退头位置与装头压装/对接位置不同，不再高位自由落头，也不下降到压装位置退头。
 
 `summary.json.pickup_geometry` 和启动日志会记录 safe_machine_z_mm、
 full_tip_length_mm、minimum_tip_clearance_mm、liquid_machine_z_mm、
-eject_machine_z_mm 和 parking_machine_z_mm。后三个位置均为安全高度。
-工装需在此高度供液，并收集、保留或复位从安全位置退出的吸头。
+eject_machine_z_mm 和 parking_machine_z_mm。液路和停车位置为安全高度，
+退头位置单独按官方吸头长度、系统最新吸头重叠量和 return-tip 比例计算：
+
+```text
+effective_tip_length = rack_tip_length - system_tip_overlap
+eject_machine_z = pickup_machine_z - effective_tip_length + rack_tip_length * return_tip_scale
+```
+
+这与协议引擎 `well.top(-rack_tip_length * return_tip_scale)` 的吸头末端位置一致；
+回架时喷嘴仍在吸头架顶部上方，吸头下段已进入对应孔位，避免从高处自由落下后倾倒。
+系统逻辑吸头长度也使用扣除重叠量后的有效长度。96CH 1000 µL 标准几何下，
+装头顶部 Z=140 mm、Q 对接 Z=147 mm、安全 Z=34.4 mm、回架退头 Z≈122.486 mm。
+工装需在安全高度供液，吸头架应保持与喷嘴阵列对准，且无遮挡回架路径。
 软件几何检查无法验证未知的工装突出物或吸头实际是否脱落。
 
 省略 `--volume` 时，每通道按所选型号最大量程
@@ -137,8 +149,8 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 2. `Prepare`：已装头后再次执行系统吸液准备，完成后才设置 ready_to_aspirate。
 3. `Aspirate`：按系统规划吸液，并更新逻辑体积。
 4. `Dispense`：按系统全量吐液规划执行，使用默认 push-out（不是额外 blow-out），逻辑体积归零。
-5. `Eject`：保持安全高度，先按系统复位柱塞，再执行原生柱塞退头或 Q 退头。
-6. `Park`：退头结束后保持安全位置，再进入下一轮。
+5. `Eject`：先在安全高度按系统复位柱塞，再下降到系统回架位置，将吸头插入原孔位，执行原生柱塞退头或 Q 退头。
+6. `Park`：退头结束后抬升到安全位置，再进入下一轮。
 
 工装不执行整机跨槽位移动或 X/Y 摇动。液体必须在**装头后的安全高度**
 供给；不能仅靠执行吸液动作保证液体实际进入吸头。位置见
@@ -152,7 +164,7 @@ pickup_geometry.liquid_machine_z_mm。
 | --- | --- |
 | `samples.csv` | 每个阶段一行，保留原有字段，并新增位置来源、采样时间、阶段耗时和结构化错误 |
 | `plunger_moves.csv` | 每个 P_L 子动作一行，包含无位移动作及失败动作 |
-| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；格式版本为 3 |
+| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；格式版本为 4 |
 | `fault.json` | 仅异常时生成，包含失败阶段、最后已知位置、最后一段柱塞动作、异常码/详情及调用栈 |
 
 `samples.csv` 中的 `plunger_sample_source`：
@@ -243,3 +255,11 @@ pickup_geometry.liquid_machine_z_mm。
 
 `volume_ul` 仍是软件状态。位置正常不能证明吸排液准确、各通道一致或气密性
 正常；这些故障需要压力、称重或其他独立测量。
+
+## 高位退头散头故障（2026-12-12）
+
+旧版在安全高度直接退头，吸头可能散落在架顶，下一轮下降取头时触发碰撞。
+`--check-tip` 的 ABSENT 只能证明传感位置已脱头，不能证明 96 支吸头已全部落回原孔。
+已改为系统回架退头，再抬升停车。若已发生散头，运行前应人工清除架顶及喷嘴残留吸头，
+检查吸头、喷嘴和工装，换用排列完好的吸头架；软件不能自动整理散乱吸头。
+应先用 `--cycles 1 --check-tip` 观察回架、退头和抬升，再验证多轮重复。
