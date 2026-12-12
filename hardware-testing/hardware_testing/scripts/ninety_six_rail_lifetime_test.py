@@ -52,6 +52,15 @@ from hardware_testing.scripts.rail_lifetime_data import (
     resolve_safe_height,
     move_z as _move_z,
 )
+from hardware_testing.scripts.rail_lifetime_recovery import (
+    add_arguments as add_recovery_arguments,
+    fixture_lock,
+    install_read_retries,
+    record_exit,
+    run_cycles,
+    tip_action,
+    with_shutdown,
+)
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
 from opentrons.hardware_control.ot3api import OT3API
@@ -159,14 +168,19 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--fixture-id", default="UNKNOWN")
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=None)
+    add_recovery_arguments(parser)
     return parser
 
 
 def _validate(args: argparse.Namespace) -> None:
+    if args.fault_policy is None:
+        args.fault_policy = "stop" if args.simulate else "pause"
     if args.volume is None:
         args.volume = float(args.pipette)
     if args.cycles < 1:
         raise ValueError("Cycles must be positive")
+    if args.read_retries < 0:
+        raise ValueError("Read retries must be nonnegative")
     for name in ("hold_time", "cycle_delay"):
         value = getattr(args, name)
         if not math.isfinite(value) or value < 0:
@@ -320,7 +334,7 @@ async def _pickup(
     await _fixture_z(api, args, args.pickup_height)
     await _fixture_z(api, args, connection)
     async with api._motion_lock:
-        await api._tip_motor_action(MOUNT, spec.tip_action_moves)
+        await tip_action(api, spec.tip_action_moves, motion)
     await _fixture_z(api, args, liquid)
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, True)
@@ -338,7 +352,7 @@ async def _eject(
     await _fixture_z(api, args, args.return_height)
     spec = api._pipette_handler.plan_ht_drop_tip()
     async with api._motion_lock:
-        await api._tip_motor_action(MOUNT, spec.tip_action_moves)
+        await tip_action(api, spec.tip_action_moves, motion)
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, False)
     if args.check_tip:
@@ -349,6 +363,18 @@ async def _eject(
 async def _park(api: OT3API, args: argparse.Namespace, motion: PlungerRecorder) -> None:
     """Park only after tip ejection completes."""
     await _fixture_z(api, args, args.safe_height)
+
+
+async def _recover_fixture(api: OT3API, args: argparse.Namespace) -> None:
+    """Rehome only after the operator confirms empty nozzles and a clear fixture."""
+    instrument = api._pipette_handler.get_pipette(MOUNT)
+    await api._execution_manager.reset()
+    if instrument.has_tip:
+        api.remove_tip(MOUNT)
+    instrument.set_current_volume(0)
+    instrument.ready_to_aspirate = False
+    await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
+    await asyncio.wait_for(_fixture_z(api, args, args.safe_height), args.action_timeout)
 
 
 async def _cycle(
@@ -413,7 +439,10 @@ async def _main(args: argparse.Namespace) -> None:
         "z_axis": "Z_L",
         "plunger_axis": "P_L",
         "progress": args.progress,
-        "report_schema_version": 5,
+        "report_schema_version": 6,
+        "fault_count": 0,
+        "recovery_count": 0,
+        "position_read_retries": 0,
         "error": "",
     }
     summary = run_path / "summary.json"
@@ -460,6 +489,7 @@ async def _main(args: argparse.Namespace) -> None:
             if not math.isfinite(args.z_speed) or args.z_speed <= 0:
                 raise ValueError("System Z speed must be finite and positive")
             result["resolved_z_speed_mm_s"] = args.z_speed
+            install_read_retries(api, args, motion)
             _validate(args)
             result["pickup_geometry"].update(_validate_fixture(api, args))
             print(
@@ -542,31 +572,18 @@ async def _main(args: argparse.Namespace) -> None:
                     output.flush()
                     _save(summary, result)
 
-            for cycle in range(1, args.cycles + 1):
-                result["attempted_cycles"] = cycle
-                _save(summary, result)
-                await _cycle(api, args, stage, motion)
-                result["completed_cycles"] = cycle
-                _save(summary, result)
-                print(f"Cycle {cycle}/{args.cycles} completed", flush=True)
-                await asyncio.sleep(args.cycle_delay)
-            result["status"] = "completed"
+            completed = await run_cycles(
+                api,
+                args,
+                motion,
+                lambda: _cycle(api, args, stage, motion),
+                lambda: _recover_fixture(api, args),
+                lambda: _save(summary, result),
+            )
+            if completed:
+                result["status"] = "completed"
     except BaseException as exc:
-        result["status"] = (
-            "interrupted"
-            if isinstance(exc, (KeyboardInterrupt, asyncio.CancelledError))
-            else "failed"
-        )
-        result["error"] = f"{type(exc).__name__}: {exc}"
-        if api is not None:
-            try:
-                await api.halt()
-            except Exception as halt_error:
-                result["halt_error"] = str(halt_error)
-        result["error_details"] = error_details(exc)
-        if motion is not None:
-            motion.save_fault(exc)
-        raise
+        raise await record_exit(api, motion, result, exc)
     finally:
         try:
             if api is not None:
@@ -589,4 +606,16 @@ if __name__ == "__main__":
         _validate(arguments)
     except ValueError as exc:
         parser.error(str(exc))
-    asyncio.run(_main(arguments))
+    try:
+        with fixture_lock(arguments.simulate):
+            asyncio.run(with_shutdown(_main(arguments)))
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        print(
+            "Stopped by operator; progress and interruption evidence saved.", flush=True
+        )
+    except Exception as exc:
+        print(
+            f"Test stopped: {exc}. See summary.json and fault.json for details.",
+            flush=True,
+        )
+        raise SystemExit(1) from None
