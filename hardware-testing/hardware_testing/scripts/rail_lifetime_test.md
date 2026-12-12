@@ -83,8 +83,9 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 单独来自原生装头配置，不会用接近速度强行替代。实际接近速度写入
 `summary.json` 的 `resolved_z_speed_mm_s`。
 96 通道的接近、对接和抬升同样默认使用系统 Z 速度；Q 机构的速度、电流和
-行程按系统 96 通道装头/退头规划执行。两者的柱塞准备速度均使用系统 P 轴
-正常速度，吸排液速度、电流、加速度及位移由系统原生规划给出。
+行程按系统 96 通道装头/退头规划执行。两者的柱塞准备按系统条件进行消隙；有湿吸头且柱塞在 bottom 以下时，
+返回 bottom 使用系统吸液速度，其余准备使用系统 P 轴正常速度。
+吸排液速度、电流、加速度及位移由系统原生规划给出。
 
 ### nohup 后台运行并保存日志
 
@@ -116,6 +117,21 @@ tail -f /data/logs/eight_channel_rail_lifetime_test_1_4.log
 tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 ```
 
+## 协议执行顺序
+
+每轮按系统硬件 API 的取头/移液/退头语义执行，并保留工装固定液路：
+
+1. `PickUp`：取头前将空柱塞定位到 bottom 并按条件消隙，再装吸头并完成系统规定的 Z 抬升。
+2. `Prepare`：已装头后再次执行系统吸液准备，完成后才设置 ready_to_aspirate。
+3. `Aspirate`：按系统规划吸液，并更新逻辑体积。
+4. `Dispense`：按系统全量吐液规划执行，使用默认 push-out（不是额外 blow-out），逻辑体积归零。
+5. `Eject`：下降到固定回收位置，先按系统复位柱塞，再执行原生柱塞退头或 Q 退头。
+6. `Park`：退头结束后抬升停车，再进入下一轮。
+
+工装不执行整机跨槽位移动或 X/Y 摇动。液体必须在**装头后的系统抬升位置**
+供给；不能仅靠执行吸液动作保证液体实际进入吸头。8 通道抬升位置为吸头顶部
+机器坐标减系统 ending_z_retract_distance；96 通道位置见 pickup_geometry.liquid_machine_z_mm。
+
 ## 输出文件
 
 每次运行创建独立目录：
@@ -124,7 +140,7 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 | --- | --- |
 | `samples.csv` | 每个阶段一行，保留原有字段，并新增位置来源、采样时间、阶段耗时和结构化错误 |
 | `plunger_moves.csv` | 每个 P_L 子动作一行，包含无位移动作及失败动作 |
-| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；格式版本为 2 |
+| `summary.json` | 参数、SN、循环计数、最终状态、累计行程及分动作参考统计；格式版本为 3 |
 | `fault.json` | 仅异常时生成，包含失败阶段、最后已知位置、最后一段柱塞动作、异常码/详情及调用栈 |
 
 `samples.csv` 中的 `plunger_sample_source`：
@@ -138,14 +154,16 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 
 | 阶段 / step | 动作 |
 | --- | --- |
-| `Prepare / BacklashTakeup` | 按原生配置进行消隙运动 |
-| `Prepare / BottomReturn` | 返回准备位置 |
+| `PickUp、Prepare、Eject / BacklashTakeup` | 按原生条件和配置进行消隙运动 |
+| `PickUp、Prepare、Eject / BottomReturn` | 返回柱塞 bottom |
 | `Aspirate / LiquidStroke` | 吸液行程 |
-| `DispenseReset / LiquidStroke` | 吐液复位行程 |
+| `Dispense / LiquidStroke` | 系统全量吐液（含默认 push-out） |
 | `Eject / EjectPress` | 8 通道柱塞退头 |
 | `Eject / EjectReturn` | 8 通道退头后柱塞返回 |
 
-正常情况下，8 通道每轮 6 行，96 通道每轮 4 行。柱塞数据来自所选侧的 P_L/P_R。
+当前默认配置下，8 通道每轮通常 9 行，96 通道 1000 µL 每轮通常 7 行、
+200 µL 每轮通常 8 行。
+准备动作遵循系统条件判断，实际行数随起点和配置变化。柱塞数据来自所选侧的 P_L/P_R。
 装卸头使用 Q 的 96 通道
 不会把 Q 行程计入柱塞行程。初始回零不计入子动作行程；此统计也不是产品从
 出厂起的累计里程。

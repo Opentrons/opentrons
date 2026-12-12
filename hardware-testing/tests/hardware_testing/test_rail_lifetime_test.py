@@ -29,6 +29,77 @@ MODELS = [
 ]
 
 
+@pytest.mark.parametrize("stem,capacity", MODELS)
+def test_protocol_preparation_and_system_dispense(
+    stem: str, capacity: int, tmp_path: Path
+) -> None:
+    """Prepare both before/after pickup and before drop, and use system push-out."""
+    module = importlib.import_module(
+        f"hardware_testing.scripts.{stem}_rail_lifetime_test"
+    )
+    original_build = helpers_ot3.build_async_ot3_hardware_api
+    original_prepare = module._prepare
+    preparation: list[Any] = []
+    dispense: list[Any] = []
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original_build(**kwargs)
+        original_plan = api._pipette_handler.plan_check_dispense
+
+        def plan(mount: Any, volume: float, rate: float, **options: Any) -> Any:
+            assert options == {"push_out": None, "is_full_dispense": True}
+            instrument = api._pipette_handler.get_pipette(mount)
+            assert instrument.current_volume == capacity
+            spec = original_plan(mount, volume, rate, **options)
+            dispense.append(spec)
+            return spec
+
+        api._pipette_handler.plan_check_dispense = plan
+        return api
+
+    async def prepare(api: Any, tolerance: float, motion: PlungerRecorder) -> None:
+        instrument = api._pipette_handler.get_pipette(motion.mount)
+        assert instrument.current_volume == 0
+        preparation.append((motion.result["phase"], instrument.has_tip))
+        await original_prepare(api, tolerance, motion)
+        assert instrument.ready_to_aspirate == instrument.has_tip
+
+    with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build), patch.object(
+        module, "_prepare", prepare
+    ):
+        asyncio.run(module._main(_args(module, stem, capacity, tmp_path)))
+    assert preparation == [("PickUp", False), ("Prepare", True), ("Eject", True)] * 3
+    rows = _rows(next(tmp_path.rglob("plunger_moves.csv")))
+    disp_rows = [row for row in rows if row["phase"] == "Dispense"]
+    assert len(disp_rows) == len(dispense) == 3
+    for row, spec in zip(disp_rows, dispense):
+        assert float(row["target_mm"]) == spec.plunger_distance
+        # Current native profiles include a push-out beyond bottom; drop prep
+        # must return at aspirate speed, with conditional backlash takeup.
+        assert spec.plunger_distance > spec.instr.plunger_positions.bottom
+    drop_prep = [
+        row for row in rows if row["phase"] == "Eject" and row["step"] == "BottomReturn"
+    ]
+    assert len(drop_prep) == 3
+    takeup = [
+        row
+        for row in rows
+        if row["phase"] == "Eject" and row["step"] == "BacklashTakeup"
+    ]
+    needs_takeup = (
+        dispense[0].plunger_distance
+        < dispense[0].instr.plunger_positions.bottom
+        + dispense[0].instr.backlash_distance
+    )
+    assert len(takeup) == (3 if needs_takeup else 0)
+    for row, spec in zip(drop_prep, dispense):
+        expected_speed = spec.instr.aspirate_flow_rate / spec.instr.ul_per_mm(
+            spec.instr.working_volume, "aspirate"
+        )
+        assert float(row["speed_mm_s"]) == pytest.approx(round(expected_speed, 6))
+        assert float(row["target_mm"]) == spec.instr.plunger_positions.bottom
+
+
 @pytest.mark.parametrize("capacity", [200, 1000])
 def test_ninety_six_system_geometry_z_and_q_sequence(
     capacity: int, tmp_path: Path
@@ -476,7 +547,7 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert run.name.endswith("_progress-1_4")
     assert not (run / "fault.json").exists()
     moves = _rows(run / "plunger_moves.csv")
-    expected_steps = 6 if stem == "eight_channel" else 4
+    expected_steps = 9 if stem == "eight_channel" else 8 if capacity == 200 else 7
     assert len(moves) == 3 * expected_steps
     assert {row["axis"] for row in moves} == {"P_L"}
     assert all(row["status"] in {"OK", "SKIPPED"} for row in moves)
@@ -506,7 +577,15 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert all(float(row["baseline_encoder_delta_mm"]) == 0 for row in aspirations)
     assert all(row["baseline_duration_delta_s"] != "" for row in aspirations)
     samples = _rows(run / "samples.csv")
-    assert len(samples) == 15
+    assert len(samples) == 18
+    assert [row["phase"] for row in samples] == [
+        "PickUp",
+        "Prepare",
+        "Aspirate",
+        "Dispense",
+        "Eject",
+        "Park",
+    ] * 3
     assert all(row["plunger_sample_source"] == "fresh_phase_end" for row in samples)
     assert all(
         float(row["volume_ul"]) == capacity
@@ -753,6 +832,10 @@ def test_pickup_height_uses_offsets_and_rejects_unknown_xy_for_tilt(
                 assert module._resolve_pickup_height(api, args) == {
                     "source": "explicit_machine_height",
                     "machine_z_mm": 123.0,
+                    "liquid_machine_z_mm": 123.0
+                    - api._pipette_handler.get_pipette(
+                        OT3Mount.LEFT
+                    ).config.end_tip_action_retract_distance_mm,
                 }
                 move.assert_not_awaited()
         finally:
