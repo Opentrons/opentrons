@@ -168,6 +168,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--fixture-id", default="UNKNOWN")
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument(
+        "--home-interval",
+        type=int,
+        default=50,
+        help="Home Z and pipette after this many completed cycles; 0 disables (default: 50)",
+    )
     add_recovery_arguments(parser)
     return parser
 
@@ -179,6 +185,8 @@ def _validate(args: argparse.Namespace) -> None:
         args.volume = float(args.pipette)
     if args.cycles < 1:
         raise ValueError("Cycles must be positive")
+    if args.home_interval < 0:
+        raise ValueError("Home interval must be nonnegative")
     if args.read_retries < 0:
         raise ValueError("Read retries must be nonnegative")
     if args.max_auto_recoveries < 0:
@@ -400,6 +408,16 @@ async def _auto_recover_fixture(
     await asyncio.wait_for(_park(api, args, motion), args.action_timeout)
 
 
+async def _periodic_home(api: OT3API, args: argparse.Namespace) -> None:
+    """Home the fixture only after a complete cycle has released its tips."""
+    instrument = api._pipette_handler.get_pipette(MOUNT)
+    if instrument.has_tip or instrument.current_volume != 0:
+        raise RuntimeError("Periodic home requires the completed tip-ejection cycle")
+    await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
+    instrument.ready_to_aspirate = False
+    await asyncio.wait_for(_fixture_z(api, args, args.safe_height), args.action_timeout)
+
+
 async def _cycle(
     api: OT3API,
     args: argparse.Namespace,
@@ -462,7 +480,8 @@ async def _main(args: argparse.Namespace) -> None:
         "z_axis": "Z_L",
         "plunger_axis": "P_L",
         "progress": args.progress,
-        "report_schema_version": 7,
+        "report_schema_version": 8,
+        "periodic_home_count": 0,
         "fault_count": 0,
         "recovery_count": 0,
         "position_read_retries": 0,
@@ -605,6 +624,7 @@ async def _main(args: argparse.Namespace) -> None:
                 lambda: _recover_fixture(api, args),
                 lambda: _save(summary, result),
                 auto_recover=lambda: _auto_recover_fixture(api, args, motion),
+                periodic_home=lambda: _periodic_home(api, args),
             )
             if completed:
                 result["status"] = "completed"

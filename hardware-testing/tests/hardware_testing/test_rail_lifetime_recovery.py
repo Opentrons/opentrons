@@ -40,6 +40,123 @@ async def _paused(path: Path, previous_token: str = "") -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
+    "interval,cycles,expected", [(2, 5, 2), (2, 4, 2), (0, 3, 0), (50, 3, 0)]
+)
+def test_periodic_home_runs_only_after_completed_ejection(
+    interval: int, cycles: int, expected: int, tmp_path: Path
+) -> None:
+    """Periodic homing includes exact final boundaries and supports disabling."""
+
+    async def run() -> None:
+        original_build = helpers_ot3.build_async_ot3_hardware_api
+        homes: list[tuple[bool, float]] = []
+
+        async def build(**kwargs: Any) -> Any:
+            api = await original_build(**kwargs)
+            original_home = api.home
+
+            async def home(*args: Any, **options: Any) -> None:
+                instrument = api._pipette_handler.get_pipette(script.MOUNT)
+                homes.append((instrument.has_tip, instrument.current_volume))
+                await original_home(*args, **options)
+
+            api.home = home
+            return api
+
+        args = script._parser().parse_args(
+            [
+                "--simulate",
+                "--cycles",
+                str(cycles),
+                "--home-interval",
+                str(interval),
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
+        with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build):
+            await script._main(args)
+        summary = json.loads(next(tmp_path.glob("*/summary.json")).read_text())
+        assert summary["status"] == "completed"
+        assert summary["completed_cycles"] == summary["cycle_attempts"] == cycles
+        assert summary["periodic_home_count"] == expected
+        assert homes == [(False, 0)] * (1 + expected)
+        if expected:
+            assert (
+                summary["last_periodic_home_cycle"] == (cycles // interval) * interval
+            )
+
+    asyncio.run(run())
+
+
+def test_periodic_home_failure_preserves_completed_cycle_and_pauses(
+    tmp_path: Path,
+) -> None:
+    """Failed maintenance homing cannot repeat or discard a completed test cycle."""
+
+    async def run() -> None:
+        api = AsyncMock()
+        result: dict[str, Any] = {
+            "attempted_cycles": 0,
+            "completed_cycles": 0,
+            "phase": "Park",
+        }
+        summary = tmp_path / "summary.json"
+        cycle = AsyncMock()
+        home = AsyncMock(side_effect=RuntimeError("home failed"))
+        recover = AsyncMock()
+        args = argparse.Namespace(
+            cycles=3, cycle_delay=0, fault_policy="auto-home", home_interval=2
+        )
+        with PlungerRecorder(tmp_path, 0, result) as motion:
+            task = asyncio.create_task(
+                run_cycles(
+                    api,
+                    args,
+                    motion,
+                    cycle,
+                    recover,
+                    lambda: save_json(summary, result),
+                    periodic_home=home,
+                )
+            )
+            try:
+                paused = await _paused(summary)
+                assert paused["completed_cycles"] == paused["cycle_attempts"] == 2
+                assert paused["phase"] == "PeriodicHome"
+                assert paused.get("periodic_home_count", 0) == 0
+                save_json(
+                    tmp_path / "control.json",
+                    {
+                        "action": "resume",
+                        "fault_id": paused["recovery_fault_id"],
+                        "fixture_ready": True,
+                    },
+                )
+                assert await asyncio.wait_for(task, 3)
+                assert result["completed_cycles"] == result["cycle_attempts"] == 3
+                assert cycle.await_count == 3
+                home.assert_awaited_once()
+                recover.assert_awaited_once()
+            finally:
+                if not task.done():
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+
+    asyncio.run(run())
+
+
+def test_periodic_home_interval_default_and_validation() -> None:
+    """Use 50 by default and reject negative intervals before hardware access."""
+    args = script._parser().parse_args([])
+    assert args.home_interval == 50
+    args.home_interval = -1
+    with pytest.raises(ValueError, match="Home interval"):
+        script._validate(args)
+
+
+@pytest.mark.parametrize(
     "kind,expected",
     [
         ("plunger_unknown", True),

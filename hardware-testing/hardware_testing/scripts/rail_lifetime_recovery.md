@@ -1,6 +1,6 @@
 # 96 通道工装异常处理
 
-适用于 `ninety_six_rail_lifetime_test.py`，报告格式版本为 7。工作高度继续采用系统回架退头高度。
+适用于 `ninety_six_rail_lifetime_test.py`，报告格式版本为 8。工作高度继续采用系统回架退头高度。
 
 ## 默认行为
 
@@ -18,7 +18,7 @@
 ```bash
 nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
   --pipette 1000 --cycles 10000 --progress 1_4 --check-tip \
-  --fault-policy auto-home --max-auto-recoveries 3 \
+  --fault-policy auto-home --max-auto-recoveries 3 --home-interval 50 \
   > /data/logs/ninety_six_rail_lifetime_test.log 2>&1 < /dev/null &
 ```
 
@@ -64,3 +64,14 @@ nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 
 最近日志中的第 12 轮 Q 动作 `CancelledError` 与人工 Ctrl+C/重启操作相符，
 不能以此判定 Q 或移液器滑轨故障，也不应以捕获取消异常后继续运动的方式处理。
+
+## 定期回零
+
+`--home-interval N`：每完成 N 轮完整测试后，在退头、停车完成后 home 左侧 Z_L、
+柱塞 P_L 以及系统 96CH Q 机构，再返回工作高度继续。默认 50，0 关闭，负数不允许。
+例如 100 轮默认会在第 50、100 轮结束后各回零一次；故障重试不计入间隔。
+
+`summary.json.periodic_home_count` 记录成功定期回零次数，`last_periodic_home_cycle`
+记录最近成功回零的完成轮次；事件写入 `recovery_events.jsonl`。
+定期回零不计为测试轮数，回零失败不扣除已完成轮数，也不反复尝试 home；
+按故障策略暂停或退出。人工恢复成功后从下一轮继续，故障回零和定期回零分别统计。

@@ -384,6 +384,45 @@ async def _handle_cycle_fault(
     return True, attempts
 
 
+async def _periodic_home_after_cycle(
+    api: OT3API,
+    args: argparse.Namespace,
+    motion: PlungerRecorder,
+    home: Callable[[], Awaitable[None]],
+    recover: Callable[[], Awaitable[None]],
+    save: Callable[[], None],
+) -> bool:
+    result = motion.result
+    result["phase"] = "PeriodicHome"
+    record_event(
+        motion, "periodic_home_start", completed_cycles=result["completed_cycles"]
+    )
+    save()
+    print(
+        f"PERIODIC HOME: after {result['completed_cycles']} completed cycles",
+        flush=True,
+    )
+    try:
+        await home()
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            raise asyncio.CancelledError() from exc
+        record_event(motion, "periodic_home_failed", error=error_details(exc))
+        if args.fault_policy == "stop":
+            raise
+        return await _pause_for_recovery(api, motion, exc, recover, save)
+    result["periodic_home_count"] = result.get("periodic_home_count", 0) + 1
+    result["last_periodic_home_cycle"] = result["completed_cycles"]
+    record_event(
+        motion, "periodic_home_completed", completed_cycles=result["completed_cycles"]
+    )
+    save()
+    return True
+
+
 async def run_cycles(
     api: OT3API,
     args: argparse.Namespace,
@@ -392,6 +431,7 @@ async def run_cycles(
     recover: Callable[[], Awaitable[None]],
     save: Callable[[], None],
     auto_recover: Callable[[], Awaitable[None]] | None = None,
+    periodic_home: Callable[[], Awaitable[None]] | None = None,
 ) -> bool:
     """Count complete cycles and bound automatic recovery of identified P_L faults."""
     result = motion.result
@@ -422,5 +462,15 @@ async def run_cycles(
         automatic_attempts = 0
         save()
         print(f"Cycle {result['completed_cycles']}/{args.cycles} completed", flush=True)
+        interval = getattr(args, "home_interval", 0)
+        if (
+            periodic_home is not None
+            and interval
+            and result["completed_cycles"] % interval == 0
+        ):
+            if not await _periodic_home_after_cycle(
+                api, args, motion, periodic_home, recover, save
+            ):
+                return False
         await asyncio.sleep(args.cycle_delay)
     return True
