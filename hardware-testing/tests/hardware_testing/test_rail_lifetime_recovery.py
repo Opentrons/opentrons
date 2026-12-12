@@ -1,4 +1,4 @@
-"""Verify that recovery never repeats uncertain motion without operator input."""
+"""Verify bounded plunger homing and preserve hard-fault/cancellation handling."""
 
 import argparse
 import asyncio
@@ -15,10 +15,13 @@ from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder, save_js
 from hardware_testing.scripts.rail_lifetime_recovery import (
     fixture_lock,
     install_read_retries,
+    is_plunger_position_fault,
     run_cycles,
 )
 from opentrons_shared_data.errors.exceptions import (
     PythonException,
+    PositionUnknownError,
+    EStopActivatedError,
     StallOrCollisionDetectedError,
 )
 
@@ -34,6 +37,255 @@ async def _paused(path: Path, previous_token: str = "") -> dict[str, Any]:
                 return result
         await asyncio.sleep(0.01)
     raise AssertionError("Run did not enter a fault pause")
+
+
+@pytest.mark.parametrize(
+    "kind,expected",
+    [
+        ("plunger_unknown", True),
+        ("plunger_error", True),
+        ("plunger_stall", True),
+        ("z_collision", False),
+        ("q_collision", False),
+        ("estop", False),
+        ("encoder_invalid", False),
+        ("unknown", False),
+    ],
+)
+def test_auto_home_identifies_only_plunger_position_faults(
+    kind: str, expected: bool, tmp_path: Path
+) -> None:
+    """Shared node IDs cannot turn a Q jam or Z collision into a plunger retry."""
+    result: dict[str, Any] = {"attempted_cycles": 1, "phase": "Aspirate"}
+    errors = {
+        "plunger_unknown": PositionUnknownError(detail={"axes": "P_L"}),
+        "plunger_error": RuntimeError("Plunger position error: injected"),
+        "plunger_stall": StallOrCollisionDetectedError(detail={"node": "pipette_left"}),
+        "z_collision": StallOrCollisionDetectedError(detail={"node": "head_l"}),
+        "q_collision": StallOrCollisionDetectedError(detail={"node": "pipette_left"}),
+        "estop": EStopActivatedError(),
+        "encoder_invalid": RuntimeError("Plunger encoder position invalid"),
+        "unknown": RuntimeError("unclassified failure"),
+    }
+    if kind == "plunger_stall":
+        result["last_plunger_move"] = {
+            "cycle": 1,
+            "phase": "Aspirate",
+            "status": "FAIL",
+            "axis": "P_L",
+        }
+    with PlungerRecorder(tmp_path, 0, result) as motion:
+        assert is_plunger_position_fault(errors[kind], motion) is expected
+
+
+def test_auto_home_limit_pauses_without_inflating_completed_cycles(
+    tmp_path: Path,
+) -> None:
+    """Repeated lost steps cannot cause unlimited motion or count failed attempts as passed."""
+
+    async def run() -> None:
+        api = AsyncMock()
+        result: dict[str, Any] = {
+            "attempted_cycles": 0,
+            "completed_cycles": 0,
+            "phase": "Aspirate",
+        }
+        summary = tmp_path / "summary.json"
+
+        async def cycle() -> None:
+            result["phase"] = "Aspirate"
+            raise PositionUnknownError(detail={"axes": "P_L"})
+
+        automatic = AsyncMock()
+        manual = AsyncMock()
+        args = argparse.Namespace(
+            cycles=1,
+            cycle_delay=0,
+            fault_policy="auto-home",
+            max_auto_recoveries=2,
+            recovery_delay=0,
+        )
+        with PlungerRecorder(tmp_path, 0, result) as motion:
+            task = asyncio.create_task(
+                run_cycles(
+                    api,
+                    args,
+                    motion,
+                    cycle,
+                    manual,
+                    lambda: save_json(summary, result),
+                    automatic,
+                )
+            )
+            try:
+                paused = await _paused(summary)
+                assert paused["completed_cycles"] == 0
+                assert paused["cycle_attempts"] == 3
+                assert paused["auto_recovery_count"] == 2
+                assert paused["fault_count"] == 3
+                assert automatic.await_count == 2
+                manual.assert_not_awaited()
+                save_json(
+                    tmp_path / "control.json",
+                    {"action": "stop", "fault_id": paused["recovery_fault_id"]},
+                )
+                assert not await asyncio.wait_for(task, 3)
+            finally:
+                if not task.done():
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("failure", ["position", "stall"])
+@pytest.mark.parametrize("capacity", [200, 1000])
+def test_auto_home_preserves_attached_tips_until_rack_ejection(
+    failure: str, capacity: int, tmp_path: Path
+) -> None:
+    """Home after lost steps, release existing tips at the rack, then retry the failed cycle."""
+
+    async def run() -> None:
+        original_build = helpers_ot3.build_async_ot3_hardware_api
+        original_liquid = script._liquid
+        original_tip_action = script.tip_action
+        homes: list[bool] = []
+        drops: list[tuple[str, float]] = []
+        injected = False
+
+        async def build(**options: Any) -> Any:
+            api = await original_build(**options)
+            original_home = api.home
+
+            async def home(*args: Any, **kwargs: Any) -> None:
+                homes.append(api._pipette_handler.get_pipette(script.MOUNT).has_tip)
+                await original_home(*args, **kwargs)
+
+            api.home = home
+            return api
+
+        async def liquid(
+            api: Any, spec: Any, tolerance: float, motion: PlungerRecorder
+        ) -> None:
+            nonlocal injected
+            if motion.result["phase"] == "Aspirate" and not injected:
+                injected = True
+                if failure == "stall":
+                    with patch.object(
+                        api._backend,
+                        "move",
+                        AsyncMock(
+                            side_effect=StallOrCollisionDetectedError(
+                                detail={"node": "pipette_left"}
+                            )
+                        ),
+                    ):
+                        await original_liquid(api, spec, tolerance, motion)
+                    raise AssertionError("Injected stall did not propagate")
+                await original_liquid(api, spec, tolerance, motion)
+                raise RuntimeError("Plunger position error: injected lost steps")
+            await original_liquid(api, spec, tolerance, motion)
+
+        async def tip_action(api: Any, moves: Any, motion: PlungerRecorder) -> None:
+            if motion.result["phase"] in ("Eject", "AutoRecovery"):
+                position = await api._backend.update_position()
+                drops.append((motion.result["phase"], position[script.Axis.Z_L]))
+            await original_tip_action(api, moves, motion)
+
+        args = script._parser().parse_args(
+            [
+                "--simulate",
+                "--pipette",
+                str(capacity),
+                "--fault-policy",
+                "auto-home",
+                "--recovery-delay",
+                "0",
+                "--cycles",
+                "2",
+                "--check-tip",
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
+        with patch.object(
+            helpers_ot3, "build_async_ot3_hardware_api", build
+        ), patch.object(script, "_liquid", liquid), patch.object(
+            script, "tip_action", tip_action
+        ):
+            await asyncio.wait_for(script._main(args), 5)
+        summary = next(tmp_path.glob("*/summary.json"))
+        result = json.loads(summary.read_text())
+        assert result["status"] == "completed"
+        assert result["completed_cycles"] == 2
+        assert result["cycle_attempts"] == 3
+        assert result["auto_recovery_count"] == result["auto_recovery_attempts"] == 1
+        assert result["fault_count"] == 1
+        assert homes == [False, True]
+        assert [phase for phase, _ in drops] == ["AutoRecovery", "Eject", "Eject"]
+        assert all(
+            z == pytest.approx(result["pickup_geometry"]["eject_machine_z_mm"])
+            for _, z in drops
+        )
+        assert (summary.parent / "faults/fault-0001.json").exists()
+
+    asyncio.run(run())
+
+
+def test_failed_auto_home_pauses_without_repeating_homing(tmp_path: Path) -> None:
+    """A failed home has uncertain state and must not loop through more motion."""
+
+    async def run() -> None:
+        api = AsyncMock()
+        result: dict[str, Any] = {
+            "attempted_cycles": 0,
+            "completed_cycles": 0,
+            "phase": "Aspirate",
+        }
+        summary = tmp_path / "summary.json"
+        cycle = AsyncMock(side_effect=PositionUnknownError(detail={"axes": "P_L"}))
+        automatic = AsyncMock(side_effect=RuntimeError("home did not complete"))
+        manual = AsyncMock()
+        args = argparse.Namespace(
+            cycles=1,
+            cycle_delay=0,
+            fault_policy="auto-home",
+            max_auto_recoveries=3,
+            recovery_delay=0,
+        )
+        with PlungerRecorder(tmp_path, 0, result) as motion:
+            task = asyncio.create_task(
+                run_cycles(
+                    api,
+                    args,
+                    motion,
+                    cycle,
+                    manual,
+                    lambda: save_json(summary, result),
+                    automatic,
+                )
+            )
+            try:
+                paused = await _paused(summary)
+                assert paused["auto_recovery_attempts"] == 1
+                assert paused.get("auto_recovery_count", 0) == 0
+                assert paused["fault_count"] == 2
+                automatic.assert_awaited_once()
+                manual.assert_not_awaited()
+                save_json(
+                    tmp_path / "control.json",
+                    {"action": "stop", "fault_id": paused["recovery_fault_id"]},
+                )
+                assert not await asyncio.wait_for(task, 3)
+                cycle.assert_awaited_once()
+            finally:
+                if not task.done():
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+
+    asyncio.run(run())
 
 
 def test_second_real_process_cannot_take_a_paused_fixture(tmp_path: Path) -> None:

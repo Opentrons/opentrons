@@ -1,4 +1,4 @@
-"""Bounded read retries and operator-controlled recovery for fixture motion faults."""
+"""Bounded automatic plunger homing and controlled recovery for fixture faults."""
 
 import argparse
 import asyncio
@@ -20,7 +20,11 @@ from hardware_testing.scripts.rail_lifetime_data import (
     save_json,
 )
 from opentrons.hardware_control.ot3api import OT3API
-from opentrons_shared_data.errors.exceptions import CommandTimedOutError
+from opentrons_shared_data.errors.exceptions import (
+    CommandTimedOutError,
+    PositionUnknownError,
+    StallOrCollisionDetectedError,
+)
 
 
 @contextmanager
@@ -110,12 +114,12 @@ async def record_exit(
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
-    """Configure fault behavior without enabling automatic motion retries."""
+    """Configure automatic homing limits, query retries and fallback fault behavior."""
     parser.add_argument(
         "--fault-policy",
-        choices=["pause", "stop"],
+        choices=["auto-home", "pause", "stop"],
         default=None,
-        help="Motion faults: halt and wait for operator recovery, or exit (default: pause on hardware, stop in simulation)",
+        help="Fault behavior (default: auto-home for identified plunger position loss on hardware, stop in simulation)",
     )
     parser.add_argument(
         "--read-retries",
@@ -123,6 +127,55 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         default=2,
         help="Additional attempts for position-query timeouts only (default: 2)",
     )
+    parser.add_argument(
+        "--max-auto-recoveries",
+        type=int,
+        default=3,
+        help="Maximum automatic recovery attempts per unfinished cycle (default: 3)",
+    )
+    parser.add_argument(
+        "--recovery-delay",
+        type=float,
+        default=1,
+        help="Seconds between a confirmed halt and automatic homing (default: 1)",
+    )
+
+
+def is_plunger_position_fault(exc: Exception, motion: PlungerRecorder) -> bool:
+    """Identify P_L faults without treating unknown Q/Z collision state as lost steps."""
+    if isinstance(exc, PositionUnknownError):
+        axes = {axis.strip() for axis in exc.detail.get("axes", "").split(",")}
+        return axes == {"P_L"}
+    if isinstance(exc, StallOrCollisionDetectedError):
+        move = motion.result.get("last_plunger_move", {})
+        return (
+            exc.detail.get("node") == "pipette_left"
+            and move.get("axis") == "P_L"
+            and move.get("cycle") == motion.result["attempted_cycles"]
+            and move.get("phase") == motion.result["phase"]
+            and move.get("status") == "FAIL"
+        )
+    return type(exc) is RuntimeError and str(exc).startswith("Plunger position error:")
+
+
+async def _save_motion_fault(
+    api: OT3API, motion: PlungerRecorder, exc: Exception
+) -> bool:
+    result = motion.result
+    result["fault_count"] = result.get("fault_count", 0) + 1
+    halted = True
+    try:
+        await asyncio.wait_for(api.halt(), 10)
+    except Exception as halt_error:
+        result["halt_error"] = str(halt_error)
+        halted = False
+    motion.save_fault(exc)
+    archive = motion.path / "faults"
+    archive.mkdir(exist_ok=True)
+    (archive / f"fault-{result['fault_count']:04d}.json").write_bytes(
+        (motion.path / "fault.json").read_bytes()
+    )
+    return halted
 
 
 def record_event(motion: PlungerRecorder, kind: str, **details: Any) -> None:
@@ -217,21 +270,13 @@ async def _pause_for_recovery(
     exc: Exception,
     recover: Callable[[], Awaitable[None]],
     save: Callable[[], None],
+    fault_recorded: bool = False,
 ) -> bool:
     result = motion.result
     while True:
-        result["fault_count"] = result.get("fault_count", 0) + 1
-        try:
-            await asyncio.wait_for(api.halt(), 10)
-        except Exception as halt_error:
-            result["halt_error"] = str(halt_error)
-        motion.save_fault(exc)
-        # Keep every failure even after a successful recovery.
-        archive = motion.path / "faults"
-        archive.mkdir(exist_ok=True)
-        (archive / f"fault-{result['fault_count']:04d}.json").write_bytes(
-            (motion.path / "fault.json").read_bytes()
-        )
+        if not fault_recorded:
+            await _save_motion_fault(api, motion, exc)
+        fault_recorded = False
         token = uuid4().hex
         result.update(
             status="paused",
@@ -276,6 +321,69 @@ async def _pause_for_recovery(
         return True
 
 
+async def _handle_cycle_fault(
+    api: OT3API,
+    args: argparse.Namespace,
+    motion: PlungerRecorder,
+    exc: Exception,
+    recover: Callable[[], Awaitable[None]],
+    auto_recover: Callable[[], Awaitable[None]] | None,
+    save: Callable[[], None],
+    attempts: int,
+) -> tuple[bool, int]:
+    result = motion.result
+    eligible = args.fault_policy == "auto-home" and is_plunger_position_fault(
+        exc, motion
+    )
+    if not eligible or auto_recover is None or attempts >= args.max_auto_recoveries:
+        if eligible and attempts >= args.max_auto_recoveries:
+            record_event(motion, "auto_recovery_limit", attempts=attempts)
+        return await _pause_for_recovery(api, motion, exc, recover, save), 0
+    halted = await _save_motion_fault(api, motion, exc)
+    if not halted:
+        return (
+            await _pause_for_recovery(
+                api, motion, exc, recover, save, fault_recorded=True
+            ),
+            0,
+        )
+    attempts += 1
+    result["auto_recovery_attempts"] = result.get("auto_recovery_attempts", 0) + 1
+    failed_phase = result["phase"]
+    result.update(status="recovering", phase="AutoRecovery", error=str(exc))
+    record_event(
+        motion,
+        "auto_recovery_start",
+        failed_phase=failed_phase,
+        attempt=attempts,
+        error=error_details(exc),
+    )
+    save()
+    print(
+        f"AUTO HOME: cycle {result['attempted_cycles']}, phase {failed_phase}; recovery {attempts}/{args.max_auto_recoveries}",
+        flush=True,
+    )
+    try:
+        await asyncio.sleep(args.recovery_delay)
+        await auto_recover()
+    except asyncio.CancelledError:
+        raise
+    except Exception as recovery_error:
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            raise asyncio.CancelledError() from recovery_error
+        record_event(
+            motion, "auto_recovery_failed", error=error_details(recovery_error)
+        )
+        return await _pause_for_recovery(api, motion, recovery_error, recover, save), 0
+    result["auto_recovery_count"] = result.get("auto_recovery_count", 0) + 1
+    result["recovery_count"] = result.get("recovery_count", 0) + 1
+    result.update(status="running", error="")
+    record_event(motion, "auto_recovered", failed_phase=failed_phase, attempt=attempts)
+    save()
+    return True, attempts
+
+
 async def run_cycles(
     api: OT3API,
     args: argparse.Namespace,
@@ -283,9 +391,11 @@ async def run_cycles(
     cycle: Callable[[], Awaitable[None]],
     recover: Callable[[], Awaitable[None]],
     save: Callable[[], None],
+    auto_recover: Callable[[], Awaitable[None]] | None = None,
 ) -> bool:
-    """Count only complete cycles; require explicit acknowledgement before recovery."""
+    """Count complete cycles and bound automatic recovery of identified P_L faults."""
     result = motion.result
+    automatic_attempts = 0
     while result["completed_cycles"] < args.cycles:
         result["attempted_cycles"] = result["completed_cycles"] + 1
         result["cycle_attempts"] = result.get("cycle_attempts", 0) + 1
@@ -302,10 +412,14 @@ async def run_cycles(
                 raise asyncio.CancelledError() from exc
             if args.fault_policy == "stop":
                 raise
-            if not await _pause_for_recovery(api, motion, exc, recover, save):
+            proceed, automatic_attempts = await _handle_cycle_fault(
+                api, args, motion, exc, recover, auto_recover, save, automatic_attempts
+            )
+            if not proceed:
                 return False
             continue
         result["completed_cycles"] += 1
+        automatic_attempts = 0
         save()
         print(f"Cycle {result['completed_cycles']}/{args.cycles} completed", flush=True)
         await asyncio.sleep(args.cycle_delay)

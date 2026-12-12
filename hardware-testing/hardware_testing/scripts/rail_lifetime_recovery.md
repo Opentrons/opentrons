@@ -1,13 +1,15 @@
 # 96 通道工装异常处理
 
-适用于 `ninety_six_rail_lifetime_test.py`，报告格式版本为 6。工作高度继续采用系统回架退头高度。
+适用于 `ninety_six_rail_lifetime_test.py`，报告格式版本为 7。工作高度继续采用系统回架退头高度。
 
 ## 默认行为
 
 - `--check-tip` 状态不匹配仍只告警，不中止循环。
 - 位置查询抛出超时异常时，默认额外重试两次，间隔 0.25 秒；只重试查询，不重复运动。
-- 真实机器循环中的运动、位置或通信异常：先停止运动，保存故障和已完成轮数，进入 `paused`，进程继续运行。
-- 不自动重复取头、吸液或 Q 退头。失败轮不计为完成；人工确认工装复位后重新执行该轮。
+- 实机默认 `--fault-policy auto-home`：明确识别为柱塞 P_L 丢步、位置丢失或位置偏差时，停止运动、归档故障，自动 home 左侧 Z/P 和系统 Q，再返回系统退头高度，正常退掉当前吸头，重新执行未完成的那一轮。
+- 自动恢复保留吸头装载状态直到正常退头完成，避免未退头就再次取头，也避免在 Z 高位退头散头。
+- 同一轮默认最多自动恢复 3 次，每次停止后等待 1 秒再 home；成功完成一轮后该轮重试次数清零。home/恢复过程失败、停止请求失败、超过次数，或其他未识别的故障会暂停，进程继续运行。
+- Z 碰撞、无法区分的 Q 卡滞、急停、编码器无效及通信/取消异常不冒充柱塞丢步自动继续；使用后面的人工恢复方式。失败轮不会计为完成。
 - Ctrl+C 和 SIGTERM（例如普通 `kill PID`）按主动中断处理，保存 `interruption.json`，正常清理退出，不把取消操作记成移液器故障。
 - 同一台机器上的第二个新版 96CH 脚本不能接管正在运行或暂停的进程。
 
@@ -16,10 +18,13 @@
 ```bash
 nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
   --pipette 1000 --cycles 10000 --progress 1_4 --check-tip \
+  --fault-policy auto-home --max-auto-recoveries 3 \
   > /data/logs/ninety_six_rail_lifetime_test.log 2>&1 < /dev/null &
 ```
 
-`--fault-policy stop` 保留故障后退出的行为；仿真默认使用 stop，避免无人操作时一直等待。
+`--fault-policy pause` 可关闭自动 home，全部故障转人工恢复；`--fault-policy stop` 保留故障后退出的行为。
+仿真默认使用 stop；测试自动恢复时显式传入 `--fault-policy auto-home`。
+`--max-auto-recoveries` 设置每个未完成轮次的自动恢复上限，`--recovery-delay` 设置停止后等待秒数。
 `--read-retries 0` 可关闭查询重试。初始化配置错误仍退出并说明原因。
 
 ## 暂停后恢复
@@ -47,7 +52,9 @@ nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 
 ## 记录
 
-`summary.json` 新增 `fault_count`、`recovery_count`、`cycle_attempts`、`position_read_retries`。
+`summary.json` 记录 `fault_count`、`recovery_count`、`cycle_attempts`、`position_read_retries`，
+以及 `auto_recovery_attempts`、`auto_recovery_count`（分别为自动恢复尝试次数及成功次数）。
+自动 home 本身的行程未计入 `plunger_moves.csv` 累计行程，不能把该累计值当作包含所有回零运动的总物理行程。
 `completed_cycles` 只累计完整成功轮数；不通过跳过故障伪造寿命轮数。
 
 - `fault.json`：最近一次运动/通信故障。

@@ -174,13 +174,17 @@ def _parser() -> argparse.ArgumentParser:
 
 def _validate(args: argparse.Namespace) -> None:
     if args.fault_policy is None:
-        args.fault_policy = "stop" if args.simulate else "pause"
+        args.fault_policy = "stop" if args.simulate else "auto-home"
     if args.volume is None:
         args.volume = float(args.pipette)
     if args.cycles < 1:
         raise ValueError("Cycles must be positive")
     if args.read_retries < 0:
         raise ValueError("Read retries must be nonnegative")
+    if args.max_auto_recoveries < 0:
+        raise ValueError("Maximum automatic recoveries must be nonnegative")
+    if not math.isfinite(args.recovery_delay) or args.recovery_delay < 0:
+        raise ValueError("Recovery delay must be finite and nonnegative")
     for name in ("hold_time", "cycle_delay"):
         value = getattr(args, name)
         if not math.isfinite(value) or value < 0:
@@ -377,6 +381,25 @@ async def _recover_fixture(api: OT3API, args: argparse.Namespace) -> None:
     await asyncio.wait_for(_fixture_z(api, args, args.safe_height), args.action_timeout)
 
 
+async def _auto_recover_fixture(
+    api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
+) -> None:
+    """Home with known tip attachment, then release tips only at their rack height."""
+    instrument = api._pipette_handler.get_pipette(MOUNT)
+    await api._execution_manager.reset()
+    # A completed native Q pickup already includes Q homing while tips stay
+    # latched. Keep attachment state through home; do not pretend tips are gone.
+    await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
+    await asyncio.wait_for(
+        _fixture_z(api, args, args.return_height), args.action_timeout
+    )
+    instrument.set_current_volume(0)
+    instrument.ready_to_aspirate = False
+    if instrument.has_tip:
+        await asyncio.wait_for(_eject(api, args, motion), args.action_timeout)
+    await asyncio.wait_for(_park(api, args, motion), args.action_timeout)
+
+
 async def _cycle(
     api: OT3API,
     args: argparse.Namespace,
@@ -439,10 +462,12 @@ async def _main(args: argparse.Namespace) -> None:
         "z_axis": "Z_L",
         "plunger_axis": "P_L",
         "progress": args.progress,
-        "report_schema_version": 6,
+        "report_schema_version": 7,
         "fault_count": 0,
         "recovery_count": 0,
         "position_read_retries": 0,
+        "auto_recovery_count": 0,
+        "auto_recovery_attempts": 0,
         "error": "",
     }
     summary = run_path / "summary.json"
@@ -579,6 +604,7 @@ async def _main(args: argparse.Namespace) -> None:
                 lambda: _cycle(api, args, stage, motion),
                 lambda: _recover_fixture(api, args),
                 lambda: _save(summary, result),
+                auto_recover=lambda: _auto_recover_fixture(api, args, motion),
             )
             if completed:
                 result["status"] = "completed"
