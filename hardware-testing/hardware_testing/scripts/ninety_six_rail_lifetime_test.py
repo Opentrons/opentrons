@@ -2,13 +2,13 @@
 
 Each cycle: pre-pick plunger positioning -> approach/connect/Q pickup ->
 Z retract -> post-pick aspirate preparation -> aspirate -> system full dispense
--> return tips -> pre-drop plunger positioning -> Q eject -> park. Only Z_L, P_L and the internal Q mechanism
+-> pre-drop plunger positioning at safe height -> Q eject -> park. Only Z_L, P_L and the internal Q mechanism
 are used; X/Y and other mount axes are never moved or homed.
 
 Default pickup height is calculated from the official Flex tiprack on the
 standard 96-channel tiprack adapter at the OT-3 deck-height plane. Override
 --pickup-height for other fixture geometry (machine mm down from home).
-The fixture supplies liquid at the retracted pickup position and retains
+The fixture supplies liquid at safe height (full tip clearance) and retains
 or repositions ejected tips. There is no XY movement to a reservoir.
 Loads saved system settings; Q and liquid motions use native pipette plans.
 --z-speed defaults to the system Z speed; --rate defaults to 1 (unscaled).
@@ -46,15 +46,13 @@ from hardware_testing.scripts.rail_lifetime_data import (
     plunger_position as _plunger_position,
     progress_label,
     resolve_pickup_height,
+    resolve_safe_height,
     move_z as _move_z,
 )
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
 from opentrons.hardware_control.ot3api import OT3API
 from opentrons.hardware_control.types import Axis, OT3Mount, TipStateType
-from opentrons_shared_data.pipette.pipette_definition import (
-    CamActionPickUpTipConfiguration,
-)
 
 
 MOUNT = OT3Mount.LEFT
@@ -109,10 +107,16 @@ def _parser() -> argparse.ArgumentParser:
         help="Override machine Z_L at tiprack top, mm down from home (default: official tiprack and 96CH adapter system geometry)",
     )
     parser.add_argument(
+        "--safe-height",
+        type=float,
+        default=None,
+        help="Override safe machine Z, mm down from home; 0 allowed (default: pickup height minus full system tip length and clearance)",
+    )
+    parser.add_argument(
         "--clearance",
         type=_positive,
         default=10,
-        help="Upward parking distance after ejection, mm",
+        help="Extra tip-to-rack gap at safe height, mm (default: 10)",
     )
     parser.add_argument(
         "--z-speed",
@@ -172,7 +176,9 @@ def _validate(args: argparse.Namespace) -> None:
 
 def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, Any]:
     """Use the official 96CH adapter stack and the system nozzle transform."""
-    return resolve_pickup_height(api, args, MOUNT, adapter=TIPRACK_ADAPTER)
+    geometry = resolve_pickup_height(api, args, MOUNT, adapter=TIPRACK_ADAPTER)
+    geometry.update(resolve_safe_height(api, args, MOUNT))
+    return geometry
 
 
 def _validate_fixture(api: OT3API, args: argparse.Namespace) -> dict[str, float]:
@@ -185,12 +191,12 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> dict[str, float]
         instrument.nozzle_manager.current_configuration.tip_count
     )
     connection = args.pickup_height - (spec.z_distance_to_tiprack or 0.0)
-    liquid = connection - (spec.ending_z_retract_distance or 0.0)
+    liquid = args.safe_height
     targets = (
         args.pickup_height,
         connection,
         liquid,
-        args.pickup_height - args.clearance,
+        args.safe_height,
     )
     low, high = api._backend.axis_bounds[Axis.Z_L]
     if any(
@@ -200,7 +206,7 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> dict[str, float]
     return {
         "connection_machine_z_mm": connection,
         "liquid_machine_z_mm": liquid,
-        "parking_machine_z_mm": args.pickup_height - args.clearance,
+        "parking_machine_z_mm": args.safe_height,
     }
 
 
@@ -306,7 +312,7 @@ async def _pickup(
         instrument.nozzle_manager.current_configuration.tip_count
     )
     connection = args.pickup_height - (spec.z_distance_to_tiprack or 0.0)
-    liquid = connection - (spec.ending_z_retract_distance or 0.0)
+    liquid = args.safe_height
     await _fixture_z(api, args, args.pickup_height)
     await _fixture_z(api, args, connection)
     async with api._motion_lock:
@@ -324,12 +330,6 @@ async def _pickup(
 async def _eject(
     api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
 ) -> None:
-    instrument = api._pipette_handler.get_pipette(MOUNT)
-    pickup = instrument.get_pick_up_configuration()
-    if not isinstance(pickup, CamActionPickUpTipConfiguration):
-        raise ValueError("Expected 96-channel cam-action pickup configuration")
-    connection = args.pickup_height + pickup.connect_tiprack_distance_mm
-    await _fixture_z(api, args, connection)
     await _prepare(api, args.position_tolerance, motion)
     spec = api._pipette_handler.plan_ht_drop_tip()
     async with api._motion_lock:
@@ -343,7 +343,7 @@ async def _eject(
 
 async def _park(api: OT3API, args: argparse.Namespace, motion: PlungerRecorder) -> None:
     """Park only after tip ejection completes."""
-    await _fixture_z(api, args, args.pickup_height - args.clearance)
+    await _fixture_z(api, args, args.safe_height)
 
 
 async def _cycle(
@@ -467,7 +467,7 @@ async def _main(args: argparse.Namespace) -> None:
             # fixture test axes. Only the left lift and pipette axes are requested.
             await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
             await asyncio.wait_for(
-                _fixture_z(api, args, args.pickup_height - args.clearance),
+                _fixture_z(api, args, args.safe_height),
                 args.action_timeout,
             )
             result["status"] = "running"

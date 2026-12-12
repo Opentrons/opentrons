@@ -56,15 +56,27 @@ python -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 吸头顶部距地板为 **110 mm**；这不是 Z_L 机器坐标，脚本仍通过系统偏移换算。
 非标准安装可用 `--pickup-height` 指定吸头架顶部对应的机器坐标。
 
-96 通道每轮 Z 动作是：从停车位到吸头顶部；按系统
-`connect_tiprack_distance_mm` 下降对接；执行系统 Q 装头；按系统
-`end_tip_action_retract_distance_mm` 抬升到固定液路位置；吸排液后下降回
-对接位置；执行系统 Q 退头；上升到顶部减 `--clearance` 的停车位置。
-换算的对接、固定液路及停车机器坐标也会写入 `summary.json.pickup_geometry`
-并打印到启动日志。
-工装需在该抬升位置供液，并在退头后保留/复位吸头。不会移动到其他槽位或
-储液槽。`samples.csv` 同时保留 `tip_motor_mm` 和辅助定位的 `z_motor_mm`。
-启动前验证整个 Z 行程及 Z_L/P_L 是否存在，缺失时在回零前退出。
+两个脚本装头后均抬升到**整支吸头离开支架**的工装安全高度；不再只抬升系统
+装头配置中的 2 mm。默认计算为：
+
+```text
+safe_machine_z = pickup_machine_z - full_system_tip_length - clearance
+```
+
+使用系统完整名义吸头长度保守计算，`--clearance` 默认 10 mm 是额外间隙。
+Z 机器坐标向下为正，数值越小位置越高。可用 `--safe-height` 指定更高的机器
+位置（包括 0）；不得低于上述净空要求或越过轴行程，否则运动前报错退出。
+
+96 通道从停车位到吸头顶部，再按系统 connect_tiprack_distance_mm 下降对接，
+Q 装头完成后直接抬升到安全高度。8 通道压装完成后同样抬升到安全高度。
+**吸液、吐液和退头全程保持安全高度，退头前不再下降到吸头架或对接高度。**
+退头结束后的 Park 保持同一安全位置，下一轮才允许下降重新装头。
+
+`summary.json.pickup_geometry` 和启动日志会记录 safe_machine_z_mm、
+full_tip_length_mm、minimum_tip_clearance_mm、liquid_machine_z_mm、
+eject_machine_z_mm 和 parking_machine_z_mm。后三个位置均为安全高度。
+工装需在此高度供液，并收集、保留或复位从安全位置退出的吸头。
+软件几何检查无法验证未知的工装突出物或吸头实际是否脱落。
 
 省略 `--volume` 时，每通道按所选型号最大量程
 吸液和吐液；手动传入时仍不能超过最大量程。添加 `--simulate` 仅验证软件流程，
@@ -121,16 +133,16 @@ tail -f /data/logs/ninety_six_rail_lifetime_test_1_4.log
 
 每轮按系统硬件 API 的取头/移液/退头语义执行，并保留工装固定液路：
 
-1. `PickUp`：取头前将空柱塞定位到 bottom 并按条件消隙，再装吸头并完成系统规定的 Z 抬升。
+1. `PickUp`：取头前将空柱塞定位到 bottom 并按条件消隙，再装吸头并抬升到整支吸头离开支架的安全高度。
 2. `Prepare`：已装头后再次执行系统吸液准备，完成后才设置 ready_to_aspirate。
 3. `Aspirate`：按系统规划吸液，并更新逻辑体积。
 4. `Dispense`：按系统全量吐液规划执行，使用默认 push-out（不是额外 blow-out），逻辑体积归零。
-5. `Eject`：下降到固定回收位置，先按系统复位柱塞，再执行原生柱塞退头或 Q 退头。
-6. `Park`：退头结束后抬升停车，再进入下一轮。
+5. `Eject`：保持安全高度，先按系统复位柱塞，再执行原生柱塞退头或 Q 退头。
+6. `Park`：退头结束后保持安全位置，再进入下一轮。
 
-工装不执行整机跨槽位移动或 X/Y 摇动。液体必须在**装头后的系统抬升位置**
-供给；不能仅靠执行吸液动作保证液体实际进入吸头。8 通道抬升位置为吸头顶部
-机器坐标减系统 ending_z_retract_distance；96 通道位置见 pickup_geometry.liquid_machine_z_mm。
+工装不执行整机跨槽位移动或 X/Y 摇动。液体必须在**装头后的安全高度**
+供给；不能仅靠执行吸液动作保证液体实际进入吸头。位置见
+pickup_geometry.liquid_machine_z_mm。
 
 ## 输出文件
 

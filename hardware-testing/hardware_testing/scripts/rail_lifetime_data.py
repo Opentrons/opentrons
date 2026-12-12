@@ -123,6 +123,34 @@ async def plunger_position(
     return motor, encoder
 
 
+def resolve_safe_height(
+    api: OT3API, args: argparse.Namespace, mount: OT3Mount
+) -> dict[str, Any]:
+    """Clear the rack with attached tips, using full nominal tip length conservatively."""
+    instrument = api._pipette_handler.get_pipette(mount)
+    length = instrument.active_tip_settings.default_tip_length
+    if not math.isfinite(length) or length <= 0:
+        raise ValueError("System tip length must be finite and positive")
+    maximum = args.pickup_height - length - args.clearance
+    if args.safe_height is None:
+        args.safe_height = maximum
+    low, high = api._backend.axis_bounds[Axis.by_mount(mount)]
+    if not math.isfinite(args.safe_height) or not max(
+        0.0, low
+    ) <= args.safe_height <= min(high, maximum):
+        raise ValueError(
+            f"Safe Z {args.safe_height} cannot clear the tiprack with attached tips; must be within [{max(0.0, low)}, {min(high, maximum)}] mm"
+        )
+    return {
+        "safe_machine_z_mm": args.safe_height,
+        "liquid_machine_z_mm": args.safe_height,
+        "eject_machine_z_mm": args.safe_height,
+        "parking_machine_z_mm": args.safe_height,
+        "full_tip_length_mm": length,
+        "minimum_tip_clearance_mm": args.clearance,
+    }
+
+
 def resolve_pickup_height(
     api: OT3API, args: argparse.Namespace, mount: OT3Mount, adapter: str | None = None
 ) -> dict[str, Any]:

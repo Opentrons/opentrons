@@ -171,19 +171,17 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
     assert result["resolved_z_speed_mm_s"] == 37.0
     height = geometry["machine_z_mm"]
     connection = height - captured["pickup"].z_distance_to_tiprack
-    liquid = connection - captured["pickup"].ending_z_retract_distance
-    # One initial park, then approach/connect/Q/retract/return/Q/park per cycle.
-    assert len(events) == 1 + 7 * 3
-    assert events[0] == ("Z", height - 10, 37.0)
+    liquid = geometry["safe_machine_z_mm"]
+    # One initial safe park, then approach/connect/Q/full retract/Q per cycle.
+    assert len(events) == 1 + 5 * 3
+    assert events[0] == ("Z", liquid, 37.0)
     for index in range(3):
-        assert events[1 + index * 7 : 1 + (index + 1) * 7] == [
+        assert events[1 + index * 5 : 1 + (index + 1) * 5] == [
             ("Z", height, 37.0),
             ("Z", connection, 37.0),
             ("Q", captured["pickup"].tip_action_moves),
             ("Z", liquid, 37.0),
-            ("Z", connection, 37.0),
             ("Q", captured["drop"].tip_action_moves),
-            ("Z", height - 10, 37.0),
         ]
     rows = _rows(run / "plunger_moves.csv")
     assert all(
@@ -201,7 +199,9 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
     )
 
 
-@pytest.mark.parametrize("invalid", ["missing_z", "stroke_out_of_bounds"])
+@pytest.mark.parametrize(
+    "invalid", ["missing_z", "stroke_out_of_bounds", "unsafe_height"]
+)
 def test_ninety_six_rejects_invalid_fixture_before_home(
     invalid: str, tmp_path: Path
 ) -> None:
@@ -223,6 +223,8 @@ def test_ninety_six_rejects_invalid_fixture_before_home(
     args = _args(module, "ninety_six", 1000, tmp_path)
     if invalid == "stroke_out_of_bounds":
         args.pickup_height = 10000.0
+    if invalid == "unsafe_height":
+        args.safe_height = 139.0
     with patch.object(
         helpers_ot3, "build_async_ot3_hardware_api", build
     ), pytest.raises((RuntimeError, ValueError)):
@@ -578,6 +580,22 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert all(row["baseline_duration_delta_s"] != "" for row in aspirations)
     samples = _rows(run / "samples.csv")
     assert len(samples) == 18
+    geometry = result["pickup_geometry"]
+    safe = geometry["safe_machine_z_mm"]
+    assert (
+        safe + geometry["full_tip_length_mm"] + result["parameters"]["clearance"]
+        <= geometry["machine_z_mm"] + 1e-6
+    )
+    for row in samples:
+        if row["phase"] in {
+            "PickUp",
+            "Prepare",
+            "Aspirate",
+            "Dispense",
+            "Eject",
+            "Park",
+        }:
+            assert float(row["z_motor_mm"]) == pytest.approx(safe)
     assert [row["phase"] for row in samples] == [
         "PickUp",
         "Prepare",
@@ -752,7 +770,7 @@ def test_fault_preserves_feedback_and_stops_at_first_failed_cycle(
                 captured["motion_failed"] = True
 
     args = _args(module, stem, 1000, tmp_path)
-    args.action_timeout = 0.1
+    args.action_timeout = 1.0
     with (
         patch.object(helpers_ot3, "build_async_ot3_hardware_api", build),
         patch.object(module, "_liquid", liquid),
@@ -829,14 +847,13 @@ def test_pickup_height_uses_offsets_and_rejects_unknown_xy_for_tilt(
                 with pytest.raises(ValueError, match="known X/Y"):
                     module._resolve_pickup_height(api, args)
                 args.pickup_height = 123.0
-                assert module._resolve_pickup_height(api, args) == {
-                    "source": "explicit_machine_height",
-                    "machine_z_mm": 123.0,
-                    "liquid_machine_z_mm": 123.0
-                    - api._pipette_handler.get_pipette(
-                        OT3Mount.LEFT
-                    ).config.end_tip_action_retract_distance_mm,
-                }
+                args.safe_height = None
+                geometry = module._resolve_pickup_height(api, args)
+                assert geometry["source"] == "explicit_machine_height"
+                assert geometry["machine_z_mm"] == 123.0
+                assert geometry["safe_machine_z_mm"] + geometry[
+                    "full_tip_length_mm"
+                ] + args.clearance == pytest.approx(123.0)
                 move.assert_not_awaited()
         finally:
             await api.clean_up()

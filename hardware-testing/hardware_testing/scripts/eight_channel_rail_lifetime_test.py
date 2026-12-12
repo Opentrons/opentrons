@@ -15,9 +15,11 @@ into Z requires an explicit measured --pickup-height instead.
 --pickup-height overrides the selected machine Z position at the top of the fixture's
 tips (mm down from home, not deck Z). The native press-fit profile
 moves further down at its configured current, allowing contact stalls, then
-retracts. The fixture must retain/reposition ejected tips for the next cycle
-and supply a liquid path at the system post-pickup retracted height. There is no XY travel to a reservoir.
---clearance defines the upward parking distance after ejection. The supplied
+retracts to a fixture safe height that clears the rack with attached tips.
+The fixture must retain/reposition ejected tips for the next cycle and supply
+a liquid path at this safe height. Ejection also takes place at safe height. There is no XY travel to a reservoir.
+--clearance is the extra gap above the rack after allowing for full tip length.
+--safe-height overrides the safe machine Z; lower numbers mean higher positions. The supplied
 height and full press-fit stroke must fit the actual fixture clearance.
 
 Volume is per channel and defaults to the selected pipette's maximum capacity.
@@ -57,6 +59,7 @@ from hardware_testing.scripts.rail_lifetime_data import (
     plunger_position as _plunger_position,
     progress_label,
     resolve_pickup_height,
+    resolve_safe_height,
     move_z as _move_z,
     z_position as _z_position,
 )
@@ -122,7 +125,16 @@ def _parser() -> argparse.ArgumentParser:
         help="Override selected machine Z in mm down from home (default: system geometry for official Flex tiprack on standard deck-height plane)",
     )
     parser.add_argument(
-        "--clearance", type=_positive, default=10, help="Upward parking distance, mm"
+        "--safe-height",
+        type=float,
+        default=None,
+        help="Override safe machine Z, mm down from home; 0 allowed (default: pickup height minus full system tip length and clearance)",
+    )
+    parser.add_argument(
+        "--clearance",
+        type=_positive,
+        default=10,
+        help="Extra tip-to-rack gap at safe height, mm (default: 10)",
     )
     parser.add_argument(
         "--z-speed",
@@ -189,10 +201,7 @@ def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, A
     """Resolve standard tiprack geometry on the selected fixture mount."""
     mount = _mount(args)
     geometry = resolve_pickup_height(api, args, mount)
-    instrument = api._pipette_handler.get_pipette(mount)
-    geometry["liquid_machine_z_mm"] = (
-        args.pickup_height - instrument.config.end_tip_action_retract_distance_mm
-    )
+    geometry.update(resolve_safe_height(api, args, mount))
     return geometry
 
 
@@ -220,7 +229,7 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> None:
     for move in spec.tip_action_moves:
         target -= move.distance  # deck-relative up is machine-axis negative
         targets.append(target)
-    targets.append(target - (spec.ending_z_retract_distance or 0.0))
+    targets.append(args.safe_height)
     low, high = api._backend.axis_bounds[z_axis]
     if any(not low <= target <= high for target in targets):
         raise ValueError(f"Pickup stroke exceeds {z_axis.name} range [{low}, {high}]")
@@ -349,10 +358,10 @@ async def _pickup(
                 expect_stalls=move.distance < 0,
                 mount=mount,
             )
-    # Preserve the system post-pickup retract before preparing to aspirate.
+    # Clear the rack with the full attached tip before any liquid/plunger action.
     await _move_z(
         api,
-        args.pickup_height - (spec.ending_z_retract_distance or 0.0),
+        args.safe_height,
         args.z_speed,
         args.position_tolerance,
         mount=mount,
@@ -371,9 +380,6 @@ async def _eject(
 ) -> None:
     mount = motion.mount
     plunger_axis = motion.plunger_axis
-    await _move_z(
-        api, args.pickup_height, args.z_speed, args.position_tolerance, mount=mount
-    )
     await _prepare(api, args.position_tolerance, motion)
     spec = api._pipette_handler.plan_lt_drop_tip(mount)
     speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
@@ -404,7 +410,7 @@ async def _park(api: OT3API, args: argparse.Namespace, motion: PlungerRecorder) 
     mount = motion.mount
     await _move_z(
         api,
-        args.pickup_height - args.clearance,
+        args.safe_height,
         args.z_speed,
         args.position_tolerance,
         mount=mount,
@@ -543,7 +549,7 @@ async def _main(args: argparse.Namespace) -> None:
             await asyncio.wait_for(
                 _move_z(
                     api,
-                    args.pickup_height - args.clearance,
+                    args.safe_height,
                     args.z_speed,
                     args.position_tolerance,
                     mount=mount,
