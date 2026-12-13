@@ -67,6 +67,8 @@ export function getErrorKind(
         return ERROR_KINDS.VACUUM_CARBOY_FULL
       case DEFINED_ERROR_TYPES.VACUUM_PRESSURE_NOT_REACHED:
         return ERROR_KINDS.VACUUM_PRESSURE_NOT_REACHED
+      case DEFINED_ERROR_TYPES.VACUUM_MODULE_UNDER_VACUUM:
+        return ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM
       default: {
         console.error(`Unhandled error type ${errorType}`)
         return ERROR_KINDS.GENERAL_ERROR

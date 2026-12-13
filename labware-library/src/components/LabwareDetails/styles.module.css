@@ -4,21 +4,21 @@
 
 .gallery_container {
   width: 100%;
-  margin-bottom: var(--spacing-5);
+  margin-bottom: var(--ll-spacing-5);
 }
 
 .tags_container {
-  margin-top: var(--spacing-3);
+  margin-top: var(--ll-spacing-3);
 }
 
 .category_container {
   display: flex;
   align-items: baseline;
-  margin-bottom: var(--spacing-2);
+  margin-bottom: var(--ll-spacing-2);
 }
 
 .title_container {
-  margin-bottom: var(--spacing-5);
+  margin-bottom: var(--ll-spacing-5);
 }
 
 .title {
@@ -39,11 +39,11 @@
 }
 
 .irregular_well_count {
-  margin-top: var(--spacing-8);
+  margin-top: var(--ll-spacing-8);
 }
 
 .details_table {
-  margin-top: var(--spacing-7);
+  margin-top: var(--ll-spacing-7);
 }
 
 @media (--small) {
@@ -54,33 +54,33 @@
   }
 
   .gallery_container {
-    width: var(--size-50p);
+    width: var(--ll-size-50p);
   }
 
   .details_box_container {
-    width: calc(var(--size-50p) - var(--spacing-5));
-    margin-left: var(--spacing-5);
+    width: calc(var(--ll-size-50p) - var(--ll-spacing-5));
+    margin-left: var(--ll-spacing-5);
   }
 }
 
 @media (--medium) {
   .gallery_container {
-    width: var(--size-third);
+    width: var(--ll-size-third);
   }
 
   .details_box_container {
-    width: calc(var(--size-two-thirds) - var(--spacing-7));
-    margin-left: var(--spacing-7);
+    width: calc(var(--ll-size-two-thirds) - var(--ll-spacing-7));
+    margin-left: var(--ll-spacing-7);
   }
 }
 
 @media (--large) {
   .details_container {
-    max-width: var(--size-5);
+    max-width: var(--ll-size-5);
     margin-right: auto;
   }
 
   .well_group_title {
-    margin-left: calc(-1 * var(--spacing-5));
+    margin-left: calc(-1 * var(--ll-spacing-5));
   }
 }

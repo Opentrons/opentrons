@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux'
 import { DEFAULT_RUN_DOWNLOAD_PARAMS } from '@opentrons/api-client'
 import { useAllProtocolsQuery, useHost } from '@opentrons/react-api-client'
 
+import { sanitizeFilenameComponent } from '/app/local-resources/files/sanitizeFilenameComponent'
 import { getIncludeProtocolSourceInRunDownload } from '/app/redux/config'
 import { saveLogs } from '/app/redux/shell/remote'
 
@@ -58,7 +59,9 @@ export function useDownloadSelectedRuns(
       return {
         run,
         path: buildRunDownloadSource(run.id, params),
-        name: `${matchingProtocolName ?? run.id}_${runDateTransformed}.zip`,
+        name: `${sanitizeFilenameComponent(
+          matchingProtocolName ?? run.id
+        )}_${runDateTransformed}.zip`,
       }
     })
 

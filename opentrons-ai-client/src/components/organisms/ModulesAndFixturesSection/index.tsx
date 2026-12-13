@@ -82,6 +82,11 @@ export function ModulesAndFixturesSection(): JSX.Element | null {
       model: 'flexStackerModuleV1',
       name: t('flex_stacker_module_v1'),
     },
+    {
+      type: 'vacuumModuleType',
+      model: 'vacuumModuleV1',
+      name: t('vacuum_module_v1'),
+    },
   ]
 
   const allFixtures: DisplayFixture[] = [
@@ -99,7 +104,8 @@ export function ModulesAndFixturesSection(): JSX.Element | null {
             module.type === 'thermocyclerModuleType' ||
             module.type === 'absorbanceReaderType' ||
             module.type === 'magneticBlockType' ||
-            module.type === 'flexStackerModuleType'
+            module.type === 'flexStackerModuleType' ||
+            module.type === 'vacuumModuleType'
         )
       : allModules.filter(
           // For OT-2 or default case

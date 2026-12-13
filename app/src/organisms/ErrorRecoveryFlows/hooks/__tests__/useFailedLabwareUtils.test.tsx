@@ -241,6 +241,21 @@ describe('getRelevantFailedLabwareCmdFrom', () => {
     expect(result).toEqual(failedGripperCommand)
   })
 
+  it('should return the failedCommand for VACUUM_MODULE_UNDER_VACUUM error kind', () => {
+    const failedMoveCommand = {
+      ...failedCommand,
+      commandType: 'moveLabware',
+      error: {
+        isDefined: true,
+        errorType: DEFINED_ERROR_TYPES.VACUUM_MODULE_UNDER_VACUUM,
+      },
+    }
+    const result = getRelevantFailedLabwareCmdFrom({
+      failedCommand: { byRunRecord: failedMoveCommand } as any,
+    })
+    expect(result).toEqual(failedMoveCommand)
+  })
+
   it('should return null for GENERAL_ERROR error kind', () => {
     const result = getRelevantFailedLabwareCmdFrom({
       failedCommand: {

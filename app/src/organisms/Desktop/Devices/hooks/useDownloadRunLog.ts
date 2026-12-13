@@ -6,6 +6,7 @@ import { ERROR_TOAST, INFO_TOAST } from '@opentrons/components'
 import { useHost } from '@opentrons/react-api-client'
 
 import { isFileSaveCanceledError } from '/app/local-resources/files/fileSaveCanceledError'
+import { sanitizeFilenameComponent } from '/app/local-resources/files/sanitizeFilenameComponent'
 import { useToaster } from '/app/organisms/ToasterOven'
 import { saveFileFromBuffer } from '/app/redux/shell/remote'
 
@@ -66,9 +67,9 @@ export function useDownloadRunLog(
                   commands,
                 }
                 const protocolId = response.data.data.protocolId ?? null
-                const createdAt = new Date(
-                  runRecord.data.createdAt
-                ).toISOString()
+                const createdAt = new Date(runRecord.data.createdAt)
+                  .toISOString()
+                  .replace(/:/g, '_')
                 let fileName = `${robotName}_${
                   runRecord.data.protocolId ?? ''
                 }_${createdAt}.json`
@@ -76,8 +77,9 @@ export function useDownloadRunLog(
                 if (protocolId != null) {
                   getProtocol(host, protocolId)
                     .then(response => {
-                      const protocolName =
-                        response.data.data.metadata.protocolName
+                      const protocolName = sanitizeFilenameComponent(
+                        response.data.data.metadata.protocolName ?? ''
+                      )
 
                       fileName =
                         protocolName != null

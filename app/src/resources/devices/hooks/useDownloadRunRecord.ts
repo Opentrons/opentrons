@@ -5,6 +5,7 @@ import { DEFAULT_RUN_DOWNLOAD_PARAMS } from '@opentrons/api-client'
 import { useAllProtocolsQuery, useHost } from '@opentrons/react-api-client'
 
 import { isFileSaveCanceledError } from '/app/local-resources/files/fileSaveCanceledError'
+import { sanitizeFilenameComponent } from '/app/local-resources/files/sanitizeFilenameComponent'
 import { getIncludeProtocolSourceInRunDownload } from '/app/redux/config'
 import { saveFileFromUrl } from '/app/redux/shell/remote'
 
@@ -53,7 +54,9 @@ export function useDownloadRunRecord(
     }
 
     setIsDownloading(true)
-    const filename = `${matchingProtocolName ?? run.id}_${runDateTransformed}.zip`
+    const filename = `${sanitizeFilenameComponent(
+      matchingProtocolName ?? run.id
+    )}_${runDateTransformed}.zip`
     const params = {
       ...DEFAULT_RUN_DOWNLOAD_PARAMS,
       protocol: includeProtocolSource,

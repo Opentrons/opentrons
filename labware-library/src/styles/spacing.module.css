@@ -8,58 +8,58 @@
    * stage, but the future benefits of codifying a spacing scale outweight the
    * pain from churn right now
    */
-  --spacing-1: 0.25rem; /* 4px */
-  --spacing-2: 0.5rem; /* 8px */
-  --spacing-3: 0.625rem; /* 10px */
-  --spacing-4: 0.75rem; /* 12px */
-  --spacing-5: 1rem; /* 16px */
-  --spacing-6: 1.5rem; /* 24px */
-  --spacing-7: 2rem; /* 32px */
-  --spacing-8: 3rem; /* 48px */
+  --ll-spacing-1: 0.25rem; /* 4px */
+  --ll-spacing-2: 0.5rem; /* 8px */
+  --ll-spacing-3: 0.625rem; /* 10px */
+  --ll-spacing-4: 0.75rem; /* 12px */
+  --ll-spacing-5: 1rem; /* 16px */
+  --ll-spacing-6: 1.5rem; /* 24px */
+  --ll-spacing-7: 2rem; /* 32px */
+  --ll-spacing-8: 3rem; /* 48px */
 
   /* width and height sizes (same TODO as above) */
-  --size-1: 1.25rem; /* 20px */
-  --size-2: 3rem; /* 48px */
-  --size-3: 12rem; /* 192px */
-  --size-4: 16rem; /* 256px */
-  --size-5: 20rem; /* 320px */
-  --size-6: 32rem; /* 512px */
-  --size-25p: 25%;
-  --size-40p: 40%;
-  --size-50p: 50%;
-  --size-60p: 60%;
-  --size-75p: 75%;
-  --size-third: calc(100% / 3);
-  --size-two-thirds: calc(200% / 3);
+  --ll-size-1: 1.25rem; /* 20px */
+  --ll-size-2: 3rem; /* 48px */
+  --ll-size-3: 12rem; /* 192px */
+  --ll-size-4: 16rem; /* 256px */
+  --ll-size-5: 20rem; /* 320px */
+  --ll-size-6: 32rem; /* 512px */
+  --ll-size-25p: 25%;
+  --ll-size-40p: 40%;
+  --ll-size-50p: 50%;
+  --ll-size-60p: 60%;
+  --ll-size-75p: 75%;
+  --ll-size-third: calc(100% / 3);
+  --ll-size-two-thirds: calc(200% / 3);
 
   /* main navigation specific width and height sizes */
-  --size-subdomain-nav: 2.5rem; /* 40px */
-  --size-breadcrumb-nav: 3rem; /* 48px */
-  --size-main-nav: 5rem; /* 80px */
-  --size-mobile-nav: 4rem; /* 64px */
-  --size-total-nav: calc(var(--size-subdomain-nav) + var(--size-main-nav));
+  --ll-size-subdomain-nav: 2.5rem; /* 40px */
+  --ll-size-breadcrumb-nav: 3rem; /* 48px */
+  --ll-size-main-nav: 5rem; /* 80px */
+  --ll-size-mobile-nav: 4rem; /* 64px */
+  --ll-size-total-nav: calc(var(--ll-size-subdomain-nav) + var(--ll-size-main-nav));
 
   /* aspect ratios */
-  --aspect: {
+  --ll-aspect: {
     position: relative;
     height: 0;
   }
 
   /* stylelint-disable custom-property-no-missing-var-function */
-  --aspect-4-3: {
-    @apply --aspect;
+  --ll-aspect-4-3: {
+    @apply --ll-aspect;
 
     padding-bottom: 75%;
   }
 
-  --aspect-1-1: {
-    @apply --aspect;
+  --ll-aspect-1-1: {
+    @apply --ll-aspect;
 
     padding-bottom: 100%;
   }
   /* stylelint-enable custom-property-no-missing-var-function */
 
-  --aspect-item: {
+  --ll-aspect-item: {
     position: absolute;
     top: 0;
     right: 0;
