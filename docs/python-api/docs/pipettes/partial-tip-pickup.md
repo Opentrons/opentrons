@@ -411,7 +411,7 @@ A tall or short collar seated on the vacuum base in slot A3 or staged on A4 can 
 * **8-channel pipette:** Can conflict with a collar in A3 when working in slot B3.
 * **96-channel pipette:** Can conflict with a collar in A3 or A4 when working in slots A2, A3, or B3.
 
-These combinations raise a `LocationNotAccessibleByPipetteError` during protocol analysis. To avoid this error, move your tip rack or well plate to a non-adjacent or diagonal slot ( such as B2), or use one of the valid layouts from the following table:
+These combinations raise a `LocationNotAccessibleByPipetteError` during protocol analysis. To avoid this error, move your tip rack or well plate to a non-adjacent or diagonal slot (such as B2), or use one of the valid layouts from the following table:
 
 | Collar slot | Pipetting slot | Valid 8-channel layouts | Valid 96-channel layouts |
 |-----------------|---------------|-------------------|--------------------|
