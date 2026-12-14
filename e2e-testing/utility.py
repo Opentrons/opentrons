@@ -108,7 +108,6 @@ def edit_step_form_for_snapshot(page, test_name: str, checkpoint_name: str) -> N
     # Todo add eyes_check(page, test_name, checkpoint_name)
 
 
-
 def _dismiss_migration_modal(page: Page, *, timeout: int = 15000) -> None:
     """Dismiss the migration modal if it appears; otherwise continue to metadata."""
     migration_prompt = page.get_by_text("Your protocol was made in an older version of Protocol Designer")

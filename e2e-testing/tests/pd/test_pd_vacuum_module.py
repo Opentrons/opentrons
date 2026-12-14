@@ -286,7 +286,7 @@ def test_vacuum_module_set_up(page: Page) -> None:
     protocol_editor.clear_labware_from_slot("A3")
     print("\n✓ Vacuum spacer, 5.2, 7.25, 12.8 set up validated")
 
-    #leave this stack
+    # leave this stack
     protocol_editor.add_labware_and_done("A3", SPACER_7_25MM, "Adapters", recommended_only=True)
     protocol_editor.add_labware_and_done("A3", SPACER_5_2MM, "Adapters", recommended_only=True)
     protocol_editor.add_labware_and_done("A3", SPACER_12_8MM, "Adapters", recommended_only=True)
