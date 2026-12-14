@@ -105,6 +105,8 @@ export function createStepDetailViewerUi({
     ...SECONDARY_WINDOW_OPTS,
     width: WINDOW_WIDTH_PX,
     minWidth: WINDOW_WIDTH_PX,
+    // Allow fit-to-content
+    minHeight: 0,
   })
 
   stepDetailViewerWindow.once('ready-to-show', () => {

@@ -22,7 +22,7 @@ export interface Remote {
   getFilePathFrom: (file: File) => Promise<string>
   secondaryWindow: {
     closeSelf: () => void
-    fitToContent: (height: number) => void
+    fitToContent: (height: number) => Promise<void>
   }
 }
 

@@ -5,6 +5,7 @@ import { SlotDetails } from '/app/organisms/Desktop/ProtocolVisualization/SlotDe
 import { remote } from '/app/redux/shell/remote'
 
 import { SkeletonForSlotDetail } from './SkeletonForSlotDetail'
+import styles from './stepdetailviewer.module.css'
 
 import type { ReactNode } from 'react'
 import type {
@@ -33,6 +34,7 @@ export function StepDetailViewer(): ReactNode {
 
   const [data, setData] = useState<StepDetailData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isReadyToShow, setIsReadyToShow] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -79,28 +81,45 @@ export function StepDetailViewer(): ReactNode {
   }, [protocolKey])
 
   useLayoutEffect(() => {
-    if (contentRef.current != null) {
-      remote.secondaryWindow.fitToContent(contentRef.current.offsetHeight)
+    const contentEl = contentRef.current
+    const cancelled = { current: false }
+
+    if (data != null && contentEl != null) {
+      void remote.secondaryWindow
+        .fitToContent(contentEl.offsetHeight)
+        .then(() => {
+          if (!cancelled.current) {
+            setIsReadyToShow(true)
+          }
+        })
+    }
+
+    return () => {
+      cancelled.current = true
     }
   }, [data])
 
-  if (loading) {
-    return <SkeletonForSlotDetail />
+  if (loading || data === null) {
+    return loading ? <SkeletonForSlotDetail /> : <div>no data found</div>
   }
-  if (data === null) {
-    return <div>no data found</div>
-  }
+
   const { slot, robotState, invariantContext, analysis, liquids } = data
 
   return (
-    <div ref={contentRef}>
-      <SlotDetails
-        slotId={slot}
-        robotState={robotState}
-        invariantContext={invariantContext}
-        analysis={analysis}
-        liquids={liquids}
-      />
-    </div>
+    <>
+      {!isReadyToShow ? <SkeletonForSlotDetail /> : null}
+      <div
+        ref={contentRef}
+        className={isReadyToShow ? undefined : styles.hidden_while_sizing}
+      >
+        <SlotDetails
+          slotId={slot}
+          robotState={robotState}
+          invariantContext={invariantContext}
+          analysis={analysis}
+          liquids={liquids}
+        />
+      </div>
+    </>
   )
 }

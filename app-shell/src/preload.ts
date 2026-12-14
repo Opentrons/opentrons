@@ -15,8 +15,8 @@ const secondaryWindow = {
   closeSelf: (): void => {
     ipcRenderer.send('secondary-window:close-self')
   },
-  fitToContent: (height: number): void => {
-    ipcRenderer.send('secondary-window:fit-to-content', { height })
+  fitToContent: async (height: number): Promise<void> => {
+    await ipcRenderer.invoke('secondary-window:fit-to-content', { height })
   },
 }
 

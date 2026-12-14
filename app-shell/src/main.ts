@@ -208,7 +208,7 @@ async function startUp(): Promise<void> {
     }
   })
 
-  ipcMain.on(
+  ipcMain.handle(
     'secondary-window:fit-to-content',
     (event, size: { height: number }) => {
       const senderWindow = BrowserWindow.fromWebContents(event.sender)
