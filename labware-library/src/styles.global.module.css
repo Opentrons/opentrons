@@ -18,9 +18,7 @@ body,
    * and not using the styles/global.module.css file. Too big of a bug surface to risk
    * collisions in chore_release */
   --z-index-base: 1;
-  --z-index-details: 2;
   --z-index-menus: 5;
-  --z-index-modals: 10;
   --z-index-toasts: 40;
 }
 
