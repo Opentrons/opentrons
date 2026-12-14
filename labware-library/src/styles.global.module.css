@@ -12,6 +12,18 @@ body,
   height: 100%;
 }
 
+:root {
+  /* z-index tokens mirrored from @opentrons/components/styles/global
+   * ToDo:(alexjoel42, 2026-12-14): In edge, we can try importing global.css directly
+   * and not using the styles/global.module.css file. Too big of a bug surface to risk
+   * collisions in chore_release */
+  --z-index-base: 1;
+  --z-index-details: 2;
+  --z-index-menus: 5;
+  --z-index-modals: 10;
+  --z-index-toasts: 40;
+}
+
 /* disable scroll when mobile nav open */
 body.no_scroll {
   overflow: hidden;
