@@ -406,22 +406,15 @@ You would get a similar error trying to aspirate from or dispense into a well pl
 
 ## Vacuum module conflicts
 
-When a tall or short collar is seated on the vacuum base in slot A3 or staged on A4, its height can block a multi-channel pipette configured for partial tip pickup or pipetting in an adjacent working slot (A2, A3, or B3). Attempting to pick up tips or pipette from a slot adjacent to a collar raises a `LocationNotAccessibleByPipetteError` during protocol analysis.
+A tall or short collar seated on the vacuum base in slot A3 or staged on A4 can block a multi-channel pipette configured for partial tip pickup in an adjacent working slot. Depending on the pipette, unused nozzles overhang deck slots differently, and the limits to partial tip pickup around the Vacuum Module can vary.
 
-<figure class="side-by-side screenshot" markdown>
-![Flex deck map showing a Vacuum Module collar staged in slot A4 and a well plate in slot A3, where unused pipette nozzles overlap into A4 during partial tip pickup.](../img/collar_staged_A4.svg)
-![Flex deck map showing a Vacuum Module collar seated in slot A3, restricting partial tip pickup in adjacent slots A2 and B3 while leaving diagonal slot B2 unaffected.](../img/collar_seated_A3.svg)
-<figcaption>Collar blocks partial tip pickup from adjacent working slots (in blue).</figcaption>
-</figure>
+* **8-channel pipette:** Can conflict with a collar in A3 when working in slot B3.
+* **96-channel pipette:** Can conflict with a collar in A3 or A4 when working in slots A2, A3, or B3.
 
-To avoid this error, choose an option that your available deck space allows:
+These combinations raise a `LocationNotAccessibleByPipetteError` during protocol analysis. To avoid this error, move your tip rack or well plate to a non-adjacent or diagonal slot ( such as B2), or use one of the valid layouts from the following table:
 
-* Work from a slot with open adjacent slots. This requires the most deck space, but partial tip pickup and pipetting are safest when no other labware, modules, or adapters occupy surrounding slots.
-* When deck space is limited, move your tip rack, well plate, or collar so they are not directly adjacent (side by side or front to back). Labware in diagonal slots is unaffected.
-* If you must work in an adjacent slot, use a layout from the following table. These help prevent collar collisions because they keep the unused part of the pipette shifted away from the collar.
-
-| Collar slot | Adjacent  slot | 8-channel pipette | 96-channel pipette |
+| Collar slot | Pipetting slot | Valid 8-channel layouts | Valid 96-channel layouts |
 |-----------------|---------------|-------------------|--------------------|
-| **A3** | **B3** | `start="A1"` (`SINGLE`) | Layouts starting in row A (`start="A1"` or `"A12"`), including `COLUMN` |
-| **A3** | **A2** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts |
-| **A4** | **A3** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts |
+| **A3** | **B3** | `start="A1"` (`SINGLE`) | Layouts starting in row A (`start="A1"` or `"A12"`), including `COLUMN` layouts. |
+| **A3** | **A2** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts. |
+| **A4** | **A3** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts. |
