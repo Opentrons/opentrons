@@ -46,7 +46,7 @@ export interface ModuleInStack {
 export type StackItem = LabwareInStack | ModuleInStack
 
 export interface StackedItemsOnDeck {
-  [location: string]: StackItem[][]
+  [location: string]: StackItem[]
 }
 
 interface StackAtLocation {
@@ -571,7 +571,7 @@ export function getStackedItemsOnStartingDeck(
 
   const finalStacks: StackedItemsOnDeck = {}
   Object.entries(labwareAndModulesOnDeck).forEach(([location, { stack }]) => {
-    if (stack.length > 0) finalStacks[location] = [stack]
+    if (stack.length > 0) finalStacks[location] = stack
   })
   return finalStacks
 }
@@ -614,13 +614,10 @@ export function getLabwareOnDeck(itemsOnDeck: StackedItemsOnDeck): {
   [location: string]: LabwareInStack[]
 } {
   const result: { [location: string]: LabwareInStack[] } = {}
-  for (const [key, stacks] of Object.entries(itemsOnDeck)) {
+  for (const [key, stack] of Object.entries(itemsOnDeck)) {
     if (key === 'offDeck') continue
-    const flatItems = stacks.flat()
-    if (
-      flatItems.every((item): item is LabwareInStack => 'labwareId' in item)
-    ) {
-      result[key] = flatItems
+    if (stack.every((item): item is LabwareInStack => 'labwareId' in item)) {
+      result[key] = stack
     }
   }
   return result
@@ -631,10 +628,9 @@ export function getStacksWithLabware(itemsOnDeck: StackedItemsOnDeck): {
   [location: string]: StackItem[]
 } {
   const result: { [location: string]: StackItem[] } = {}
-  for (const [key, stacks] of Object.entries(itemsOnDeck)) {
-    const flatItems = stacks.flat()
-    if (flatItems.some((item): item is LabwareInStack => 'labwareId' in item)) {
-      result[key] = flatItems
+  for (const [key, stack] of Object.entries(itemsOnDeck)) {
+    if (stack.some((item): item is LabwareInStack => 'labwareId' in item)) {
+      result[key] = stack
     }
   }
   return result
@@ -672,7 +668,7 @@ export function getOffDeckRenderInfo(
 ): LabwareLiquidRenderInfo[] {
   const offDeckItems =
     stackedItems.offDeck != null
-      ? (stackedItems.offDeck[0] ?? []).filter(
+      ? stackedItems.offDeck.filter(
           (item): item is LabwareInStack => 'labwareId' in item
         )
       : null
@@ -715,16 +711,15 @@ export function getStacksOnModules(itemsOnDeck: StackedItemsOnDeck): {
   }
 } {
   return Object.entries(itemsOnDeck).reduce((acc, entry) => {
-    const [location, stacks] = entry
-    const flatStack = stacks.flat()
-    const moduleInStack = flatStack.find(
+    const [location, stack] = entry
+    const moduleInStack = stack.find(
       (stackItem): stackItem is ModuleInStack => 'moduleId' in stackItem
     )
     return moduleInStack != null
       ? {
           ...acc,
           [location]: {
-            allItemsInStack: flatStack,
+            allItemsInStack: stack,
             moduleInStack,
           },
         }
@@ -759,12 +754,9 @@ export const getSortedStartingDeckEntries = (
   const entriesOnDeck = Object.entries(startingDeck).filter(
     ([location]) => location !== 'offDeck'
   )
-  const stacksWithLabware = entriesOnDeck.flatMap(([location, stacks]) => {
-    const labwareStacks = stacks.filter(stack =>
-      stack.some(item => 'labwareId' in item)
-    )
-    return labwareStacks.map(stack => ({ location, stack }))
-  })
+  const stacksWithLabware = entriesOnDeck
+    .filter(([, stack]) => stack.some(item => 'labwareId' in item))
+    .map(([location, stack]) => ({ location, stack }))
   const sortedStartingDeckEntries = stacksWithLabware.sort((a, b) =>
     a.location.localeCompare(b.location)
   )
