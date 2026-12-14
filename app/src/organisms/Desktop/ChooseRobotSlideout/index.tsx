@@ -575,9 +575,6 @@ export function ChooseRobotSlideout(
                 </Flex>
               )
             } else if (runtimeParam.type === 'csv_file') {
-              if (runtimeParam.file?.file != null) {
-                setHasMissingFileParam?.(false)
-              }
               const error =
                 runtimeParam.file?.file?.type === 'text/csv'
                   ? null
@@ -659,7 +656,16 @@ export function ChooseRobotSlideout(
       runtimeParam =>
         runtimeParam.type === 'csv_file' && runtimeParam.file == null
     ) ?? false
-  setHasParamError?.(errors.length > 0 || hasEmptyRtpFile)
+
+  useEffect(() => {
+    setHasMissingFileParam?.(hasEmptyRtpFile)
+    setHasParamError?.(errors.length > 0 || hasEmptyRtpFile)
+  }, [
+    hasEmptyRtpFile,
+    errors.length,
+    setHasMissingFileParam,
+    setHasParamError,
+  ])
 
   const isRestoreDefaultsLinkEnabled =
     runTimeParametersOverrides?.some(parameter => {
