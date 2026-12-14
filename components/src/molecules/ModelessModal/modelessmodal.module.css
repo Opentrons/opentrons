@@ -9,6 +9,11 @@
   box-shadow: 0 3px 6px 0 rgb(22 33 45 / 23%);
 }
 
+.fit_content {
+  overflow: visible;
+  height: fit-content;
+}
+
 .modal_header {
   display: flex;
   align-items: center;
@@ -47,9 +52,17 @@
 
 .modal_content {
   overflow: auto;
-  flex: 1;
+  min-height: 0;
+  flex: 1 1 auto;
   padding: 0;
   background-color: transparent;
+}
+
+/* Grow with children — do not shrink into an inner scroll area. */
+.fit_content .modal_content {
+  overflow: visible;
+  min-height: auto;
+  flex: 0 0 auto;
 }
 
 .resizer {

@@ -86,7 +86,7 @@ export function StepDetailViewer(): ReactNode {
 
     if (data != null && contentEl != null) {
       void remote.secondaryWindow
-        .fitToContent(contentEl.offsetHeight)
+        .fitToContent(contentEl.scrollHeight)
         .then(() => {
           if (!cancelled.current) {
             setIsReadyToShow(true)

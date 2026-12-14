@@ -3,6 +3,6 @@
   top: 0;
   left: 0;
   width: 100%;
-  visibility: hidden;
   pointer-events: none;
+  visibility: hidden;
 }
