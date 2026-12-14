@@ -50,11 +50,9 @@ Different stack combinations are optimal for different workflows.
     - Sample filter plate
     - Short or tall collar 
 
-### Using in a protocol
+#### Loading example
 
-#### Loading 
-
-First, load the vacuum module, spacers, collars, and labware like in the example below for layout 2 to collect filtrate: 
+Load the vacuum module, spacers, collars, and labware (like the example below for layout 2) to collect filtrate: 
 
 ```python
 # load vacuum module 
@@ -64,14 +62,34 @@ vacuum=protocol.load_module(
 )
 
 # load collection plate
-collection_plate=
+collection_plate=vacuum.load_labware(
+    load_name="opentrons_96_wellplate_200ul_pcr_full_skirt",
+    label="Collection Plate"
+)
 
 # load sample filter plate 
+filter_plate=collection_plate.load_labware(
+    load_name="millipore_384_wellplate_100ul_filter",
+    label="Sample Filter Plate"
+)
 
 # load short collar 
+short_collar=filter_plate.load_adapter("opentrons_vacuum_manifold_collar_short")
+```
+
+### Using in a protocol
+
+- A proper seal is critical for vacuum module function. Use `start_set_vacuum_pressure()` and its `duration` and `timeout` paramters to run an automated test. The API will raise an error if the module fails to reach the target pressure. 
+- Use `move_to_dock()` to move a collar stack from the vacuum module in A3 to the dock in A4. 
+- Moving a collar moves the collar and any labware placed on top of it. 
+- Use the locations `vacuum` for the vacuum module in slot A3 and `collar` for a collar on the dock in slot A4. 
 
 ### Rules
 
 Additional vacuum module rules: 
 
 - Support grids are optional and do not have a load name to add to the protocol. Users should add them to their stack. Include a comment in the Python file to remind users to add a support grid.
+- Specify all spacers are collars by loading in the stack.
+- Use `load_adapter_to_dock()` to load a collar directly on top of the vacuum module in A3 and `load_adapter()` to load spacers.
+- Filter plates cannot be placed on an empty deck slot. Load them on an adapter like a collar, the vacuum module in slot A3, or nested inside of a deeper well plate.
+- The Flex Gripper cannot move spacers. 
