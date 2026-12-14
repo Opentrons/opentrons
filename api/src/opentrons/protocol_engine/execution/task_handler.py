@@ -9,9 +9,15 @@ from typing import AsyncIterator, Protocol
 
 from opentrons_shared_data.errors.exceptions import EnumeratedError, PythonException
 
-from ..actions import ActionDispatcher, FinishTaskAction, StartTaskAction
+from ..actions import (
+    ActionDispatcher,
+    ApplyTaskStateUpdateAction,
+    FinishTaskAction,
+    StartTaskAction,
+)
 from ..errors import ErrorOccurrence
 from ..resources import ConcurrencyProvider, ModelUtils
+from ..state import update_types
 from ..state.state import StateStore
 from ..types import Task
 
@@ -99,6 +105,22 @@ class TaskHandler:
             )
         )
         return task
+
+    def apply_state_update(self, state_update: update_types.StateUpdate) -> None:
+        """Publish engine state from inside a running background task.
+
+        The command that created the task already returned its own state update.
+        Call this when a later change has to be visible before the task ends.
+        When this returns, every store has applied ``state_update``.
+
+        The call can land in the middle of another command. Command execution
+        and the task share one loop, so this runs when that command awaits, or
+        in the yield between commands. The command sees the new state on its
+        next read. That is the same interleaving as an action from the HTTP API.
+        """
+        self._action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=state_update)
+        )
 
     @staticmethod
     def _empty_queue(

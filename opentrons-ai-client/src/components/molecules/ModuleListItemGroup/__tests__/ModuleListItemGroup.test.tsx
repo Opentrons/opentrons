@@ -52,6 +52,12 @@ const modulesMock: TestDisplayModule[] = [
     model: 'absorbanceReaderV1',
     name: 'Absorbance Plate Reader Module GEN1',
   },
+  {
+    id: 'module-7',
+    type: 'vacuumModuleType',
+    model: 'vacuumModuleV1',
+    name: 'Vacuum Module GEN1',
+  },
 ]
 
 const TestFormProviderComponent = () => {
@@ -79,7 +85,7 @@ describe('ModuleListItemGroup', () => {
     render()
 
     expect(screen.getAllByText('Adapter').length).toBe(2)
-    expect(screen.getAllByText('remove').length).toBe(6)
+    expect(screen.getAllByText('remove').length).toBe(7)
 
     screen.getByAltText('heaterShakerModuleType')
     screen.getByText('Heater-Shaker Module GEN1')
@@ -98,6 +104,9 @@ describe('ModuleListItemGroup', () => {
 
     screen.getByAltText('absorbanceReaderType')
     screen.getByText('Absorbance Plate Reader Module GEN1')
+
+    screen.getByAltText('vacuumModuleType')
+    screen.getByText('Vacuum Module GEN1')
   })
 
   it('should remove the list item if remove is clicked', async () => {
@@ -157,7 +166,7 @@ describe('ModuleListItemGroup', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('should not render dropdown for thermocycler, magnetic module, magnetic block, and absorbance reader', () => {
+  it('should not render dropdown for thermocycler, magnetic module, magnetic block, absorbance reader, and vacuum module', () => {
     render()
 
     const listItems = screen.getAllByTestId('ListItem_default')
@@ -233,5 +242,22 @@ describe('ModuleListItemGroup', () => {
     expect(
       within(absorbanceReaderListItem).getByText('remove')
     ).toBeInTheDocument()
+
+    // Test Vacuum Module
+    const vacuumModuleListItem = listItems.find(item =>
+      within(item).queryByText('Vacuum Module GEN1')
+    )
+    if (vacuumModuleListItem == null) {
+      throw new Error(
+        'Test failed: Could not find the vacuum module list item.'
+      )
+    }
+    expect(
+      within(vacuumModuleListItem).queryByText('Adapter')
+    ).not.toBeInTheDocument()
+    expect(
+      within(vacuumModuleListItem).queryByText('Choose an adapter')
+    ).not.toBeInTheDocument()
+    expect(within(vacuumModuleListItem).getByText('remove')).toBeInTheDocument()
   })
 })

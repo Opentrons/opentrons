@@ -68,7 +68,7 @@ log.debug('App config', {
 initializeSentry(getStore().analytics.optedIn)
 
 if (config.devtools) {
-  electronDebug({ isEnabled: true, showDevTools: true })
+  electronDebug({ isEnabled: true, showDevTools: false })
 }
 
 // hold on to references so they don't get garbage collected
