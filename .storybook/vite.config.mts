@@ -45,6 +45,13 @@ export default defineConfig({
     // These defines mimic the ones set in various project-local vite.config.mts files.
     // NOTE: For security, only include environment variables here if they're explicitly allowlisted.
     _FF_ENV_VARS_: {},
+    _GIT_COMMIT_HASH_: JSON.stringify(
+      process.env.GIT_COMMIT_HASH ?? 'storybook-dev'
+    ),
+    _GIT_BRANCH_NAME_: JSON.stringify(
+      process.env.GIT_BRANCH_NAME ?? 'storybook-dev'
+    ),
+    _ODD_IP_: JSON.stringify(process.env.ODD_IP ?? 'localhost'),
     _NODE_ENV_: JSON.stringify(process.env.NODE_ENV),
     _OT_AI_CLIENT_MIXPANEL_ID_: JSON.stringify(
       process.env.OT_AI_CLIENT_MIXPANEL_ID

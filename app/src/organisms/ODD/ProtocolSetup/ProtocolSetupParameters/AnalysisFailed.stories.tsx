@@ -1,7 +1,11 @@
 import { QueryClient, QueryClientProvider } from 'react-query'
+import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
+import { legacy_createStore } from 'redux'
 
 import { VIEWPORT } from '@opentrons/components'
+
+import { configReducer } from '/app/redux/config/reducer'
 
 import { AnalysisFailedModal } from './AnalysisFailedModal'
 
@@ -16,13 +20,29 @@ export default {
   decorators: [
     Story => (
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <Story />
-        </MemoryRouter>
+        <Provider store={store}>
+          <MemoryRouter>
+            <Story />
+          </MemoryRouter>
+        </Provider>
       </QueryClientProvider>
     ),
   ],
 } as Meta
+
+const dummyConfig = {
+  config: {
+    isOnDevice: true,
+  },
+  discovery: {
+    robotsByName: {},
+  },
+} as any
+
+const store: Store<any> = legacy_createStore(
+  configReducer,
+  dummyConfig as StoreEnhancer
+)
 
 const Template: Story<
   React.ComponentProps<typeof AnalysisFailedModal>
