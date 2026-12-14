@@ -2,9 +2,14 @@ import { useTranslation } from 'react-i18next'
 
 import {
   ModelessModal,
+  MODULE_ICON_NAME_BY_TYPE,
   RobotInfoLabel,
   StyledText,
 } from '@opentrons/components'
+import {
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
 import {
   FAKE_HOPPER_LOCATION_MAP,
   getModuleLocationSlot,
@@ -62,11 +67,29 @@ export function SlotSpotlightViewer(
     deckLabel = FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
   }
 
+  // FIXME: remove this special case once getResultingTimelineFrameFromRunCommands builds
+  // the same dock stack as moveLabware.
+  // The vacuum module sits on A3 but its dock is shown as A4
+  const isVacuumDock = slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+  const moduleOnSlot = Object.entries(robotState.modules).find(
+    ([id, module]) =>
+      module.slot === deckLabel ||
+      (isVacuumDock &&
+        invariantContext.moduleEntities[id]?.type === VACUUM_MODULE_TYPE)
+  )
+  const moduleType =
+    moduleOnSlot != null
+      ? invariantContext.moduleEntities[moduleOnSlot[0]]?.type
+      : null
+
   return (
     <ModelessModal
       header={
         <div className={styles.header} id={HEADER_ID}>
           <RobotInfoLabel deckLabel={deckLabel} />
+          {moduleType != null ? (
+            <RobotInfoLabel iconName={MODULE_ICON_NAME_BY_TYPE[moduleType]} />
+          ) : null}
           <StyledText desktopStyle="bodyLargeSemiBold">
             {t('slot_spotlight')}
           </StyledText>

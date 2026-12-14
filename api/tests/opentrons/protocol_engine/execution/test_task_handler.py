@@ -11,6 +11,7 @@ from opentrons_shared_data.errors.exceptions import RoboticsInteractionError
 
 from opentrons.protocol_engine.actions import (
     ActionDispatcher,
+    ApplyTaskStateUpdateAction,
     FinishTaskAction,
     StartTaskAction,
 )
@@ -19,6 +20,7 @@ from opentrons.protocol_engine.execution.task_handler import TaskHandler
 from opentrons.protocol_engine.resources import (
     ModelUtils,
 )
+from opentrons.protocol_engine.state import update_types
 from opentrons.protocol_engine.state.state import (
     StateStore,
 )
@@ -584,6 +586,23 @@ async def test_synchronize_concurrent(
     }
     assert max(events.index("task1started"), events.index("task2started")) < min(
         events.index("task1finished"), events.index("task2finished")
+    )
+
+
+def test_apply_state_update_dispatches_action(
+    subject: TaskHandler,
+    decoy: Decoy,
+    action_dispatcher: ActionDispatcher,
+) -> None:
+    """A task publishes state by dispatching ApplyTaskStateUpdateAction."""
+    state_update = update_types.StateUpdate()
+
+    subject.apply_state_update(state_update)
+
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=state_update)
+        )
     )
 
 
