@@ -118,6 +118,9 @@ export default defineConfig({
       // files being processed with the wrong config (the config from the
       // consuming project vs. the config from the source project).
       // Can these be replaced with regular package.json dependencies?
+      '@opentrons/components/styles/global': path.resolve(
+        '../components/src/styles/global.css'
+      ),
       '@opentrons/components/styles': path.resolve(
         '../components/src/index.module.css'
       ),
