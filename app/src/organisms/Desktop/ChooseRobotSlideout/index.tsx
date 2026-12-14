@@ -660,12 +660,7 @@ export function ChooseRobotSlideout(
   useEffect(() => {
     setHasMissingFileParam?.(hasEmptyRtpFile)
     setHasParamError?.(errors.length > 0 || hasEmptyRtpFile)
-  }, [
-    hasEmptyRtpFile,
-    errors.length,
-    setHasMissingFileParam,
-    setHasParamError,
-  ])
+  }, [hasEmptyRtpFile, errors.length, setHasMissingFileParam, setHasParamError])
 
   const isRestoreDefaultsLinkEnabled =
     runTimeParametersOverrides?.some(parameter => {
