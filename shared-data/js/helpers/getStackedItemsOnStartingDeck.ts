@@ -9,9 +9,9 @@ import { getLabwareDefURI } from './getLabwareDefURI'
 import { getLiquidsByIdForLabware } from './getLiquidsByIdForLabware'
 import { getLocationsFrozenByCommand } from './getLocationsFrozenByCommand'
 import {
+  getLocationFromModule,
   getLocationNameFromLocationSequence,
   getLocationPartsFromSequence,
-  getStackerLocationFromSlotName,
 } from './startingDeckLocationNames'
 import { locationIsOnLabware } from './symbolicPositionHelpers'
 
@@ -75,7 +75,7 @@ export interface LabwareLiquidRenderInfo extends LabwareInStack {
   liquids: number
 }
 
-// get ID of StackItem of arbitrary type
+// Get ID of StackItem of arbitrary type
 const getStackItemId = (item: StackItem): string =>
   'labwareId' in item ? item.labwareId : item.moduleId
 
@@ -93,8 +93,17 @@ const getIsExtensionOfExistingStack = (
   )
 }
 
-export { getStackerLocationFromSlotName }
+// Display name for a labware definition. If the definition isn't known, fall back to the load name,
+// which is the middle segment of a definition URI of the form `namespace/loadName/version`
+const getDisplayNameFromDefinitionUri = (
+  definitionUri: string,
+  labwareDefinitions: LabwareDefinitionsByURI
+): string =>
+  labwareDefinitions[definitionUri]?.metadata.displayName ??
+  definitionUri.split('/')[1] ??
+  definitionUri
 
+// Given a location sequence, returns the stack of labware and modules at that location
 function getStackFromLocationSequence(
   locationSequence: LabwareLocationSequence,
   baseLabware: LabwareInStack[],
@@ -107,10 +116,14 @@ function getStackFromLocationSequence(
     if (sequenceItem.kind === 'onLabware') {
       const labware = loadedLabware.find(lw => lw.id === sequenceItem.labwareId)
       if (labware == null) return sequenceAcc
-      const labwareDef = labwareDefinitions[labware.definitionUri]
       const labwareStackItem: LabwareInStack = {
         definitionUri: labware.definitionUri,
-        displayName: labware.displayName ?? labwareDef.metadata.displayName,
+        displayName:
+          labware.displayName ??
+          getDisplayNameFromDefinitionUri(
+            labware.definitionUri,
+            labwareDefinitions
+          ),
         labwareId: sequenceItem.labwareId,
       }
       const lid =
@@ -118,8 +131,10 @@ function getStackFromLocationSequence(
           ? loadedLabware.find(lw => lw.id === sequenceItem.lidId)
           : null
       if (sequenceItem.lidId != null && lid != null) {
-        const lidDef = labwareDefinitions[lid.definitionUri]
-        labwareStackItem.lidDisplayName = lidDef.metadata.displayName
+        labwareStackItem.lidDisplayName = getDisplayNameFromDefinitionUri(
+          lid.definitionUri,
+          labwareDefinitions
+        )
         labwareStackItem.lidId = sequenceItem.lidId
       }
       sequenceAcc.push(labwareStackItem)
@@ -225,6 +240,42 @@ function getValidVacuumStackCombination(
   return [...above, collar, ...longerBelow]
 }
 
+// Returns the labware in newStack that is not already in existingStack (compared by id).
+// Modules are never returned: they are fixtures that always stay on deck at their own location,
+// so they must not be sent off deck along with the labware loaded on them.
+function getNewLabwareFromStacks(
+  existingStack: StackItem[],
+  newStack: StackItem[]
+): LabwareInStack[] {
+  return newStack.filter(
+    (newItem): newItem is LabwareInStack =>
+      'labwareId' in newItem &&
+      !existingStack.some(
+        existingItem => getStackItemId(existingItem) === getStackItemId(newItem)
+      )
+  )
+}
+
+// Helper function, adds items in stack off deck
+function addStackOffDeck(
+  acc: InProgressStackedItemsOnDeck,
+  newItems: StackItem[]
+): InProgressStackedItemsOnDeck {
+  return {
+    ...acc,
+    offDeck: {
+      stack: [...(acc.offDeck?.stack ?? []), ...newItems],
+      frozen: false,
+    },
+  }
+}
+
+// Logic for placing stacks at locations.
+// Locations are 'frozen' by 'destructive' commands, see getLocationsFrozenByCommand for more info.
+// Detects the state of a location at this point in the protocol and determines where to add the stack.
+// setFrozen is for stacker commands that can only be called once.
+// This is to handle cases where loadLabware() is called late into a protocol run.
+// By detecting and handling destructive commands, we can narrow in on exactly what should be at the deck at start.
 function placeStackAtLocation(
   acc: InProgressStackedItemsOnDeck,
   location: string,
@@ -239,23 +290,18 @@ function placeStackAtLocation(
   const { stack: existingStack, frozen: locationFrozen } = acc[location]
   // If the location is frozen, this must be a late load command. add this stack off deck instead
   if (locationFrozen) {
-    return {
-      ...acc,
-      offDeck: {
-        stack: [...(acc.offDeck?.stack ?? []), ...stack],
-        frozen: false,
-      },
-    }
+    return addStackOffDeck(acc, getNewLabwareFromStacks(existingStack, stack))
   }
+
   // unlikely but for completeness. unfrozen & empty stack but defined in the object for some reason.
   if (existingStack == null || existingStack.length === 0) {
-    return { ...acc, [location]: { stack, frozen: false } }
+    return { ...acc, [location]: { stack, frozen: setFrozen } }
   }
   // not frozen, and has existing non-empty stack
   // check if stacks are compatible,
   // e.g. existingStack = module + adapter, stack = module + adapter + labware
   if (getIsExtensionOfExistingStack(stack, existingStack)) {
-    return { ...acc, [location]: { stack, frozen: false } }
+    return { ...acc, [location]: { stack, frozen: setFrozen } }
   }
   // check if one stack is inside a vacuum collar and the other is on top of a vacuum collar
   const vacuumMerge = getValidVacuumStackCombination(
@@ -266,7 +312,7 @@ function placeStackAtLocation(
   if (vacuumMerge != null) {
     return {
       ...acc,
-      [location]: { stack: vacuumMerge, frozen: false },
+      [location]: { stack: vacuumMerge, frozen: setFrozen },
     }
   }
   // here, something strange has happened.
@@ -275,27 +321,28 @@ function placeStackAtLocation(
   // the protocol is likely invalid or doing something extremely strange.
   // In this case, we keep the existing stack at the location, add the new stack offdeck, and freeze the location
   // If we didn't freeze it, later loads could create inconsistent deck states.
-  return {
-    ...acc,
-    [location]: { stack: existingStack, frozen: true },
-    offDeck: {
-      stack: [...(acc.offDeck.stack ?? []), ...stack],
-      frozen: false,
-    },
-  }
+  return addStackOffDeck(
+    { ...acc, [location]: { stack: existingStack, frozen: true } },
+    getNewLabwareFromStacks(existingStack, stack)
+  )
 }
 
 /**
- * This function parses all commands that load labware in reverse order and makes a map of
+ * This function parses all commands in protocol order and makes a map of
  * shape [location]: ordered list of stacked items in slot at the start of a protocol, returning
  * exactly one array per utilized slot in the starting deck state
- * with an additional list for all off deck items
+ * with an additional list for all off deck items.
+ *
+ * Works by traversing the list of commands in order.
+ * loadLabware called early in a protocol places labware at the intended location.
+ * loadLabware called late in a protocol triggers logic to track if the labware can be placed on deck safely at protocol setup,
+ * and gets placed off deck otherwise.
+ *
  * @param commands
  * @param loadedLabware
  * @param loadedModules
  * @returns [location]: StackItem[] where location is a slot name, 'offDeck', or a hopper location 'STACKER A(column)'
  */
-
 export function getStackedItemsOnStartingDeck(
   commands: RunTimeCommand[],
   loadedLabware: LoadedLabware[],
@@ -322,14 +369,9 @@ export function getStackedItemsOnStartingDeck(
         if (commandLocation === 'offDeck' && command.result != null) {
           const labware = getLabwareFromCommand(command, loadLidCommands)
           if (!labware) return acc
-          return {
-            ...acc,
-            offDeck: {
-              stack: [...(acc.offDeck?.stack ?? []), labware],
-              frozen: false,
-            },
-          }
+          return addStackOffDeck(acc, [labware])
         }
+        // if command has a location sequence, find the correct location and add labware there
         if (command.result?.locationSequence != null) {
           const location = getLocationNameFromLocationSequence(
             command.result.locationSequence,
@@ -350,10 +392,12 @@ export function getStackedItemsOnStartingDeck(
         // no location sequence for some reason.
         return acc
       }
+      // Lid stacks work pretty much the same as labware, just with some extra handling
       if (command.commandType === 'loadLidStack') {
         if (command.params.location === 'systemLocation') {
           return acc
         }
+        // if lids are off deck, add them off deck
         if (command.params.location === 'offDeck') {
           if (command.result?.definition == null) {
             return acc
@@ -365,14 +409,9 @@ export function getStackedItemsOnStartingDeck(
             definitionUri,
             displayName: command.result?.definition?.metadata.displayName ?? '',
           }))
-          return {
-            ...acc,
-            offDeck: {
-              stack: [...(acc.offDeck?.stack ?? []), ...newLids],
-              frozen: false,
-            },
-          }
+          return addStackOffDeck(acc, newLids)
         }
+        // if locationsequence is present, find location and add stack there
         if (
           command.result != null &&
           command.result.stackLocationSequence != null &&
@@ -391,7 +430,7 @@ export function getStackedItemsOnStartingDeck(
           const definitionUri = getLabwareDefURI(definition)
           const lidsArray: LabwareInStack[] = command.result.labwareIds
             .toReversed()
-            .map(lidId => {
+            .map((lidId: string) => {
               return {
                 labwareId: lidId,
                 definitionUri,
@@ -411,6 +450,7 @@ export function getStackedItemsOnStartingDeck(
         // result, location sequence, or definitions are null
         return acc
       }
+      // For the stacker, find the correct hopper and add labware there
       if (command.commandType === 'flexStacker/setStoredLabware') {
         if (command.result == null) return acc
         const definitionUri = getLabwareDefURI(
@@ -426,9 +466,7 @@ export function getStackedItemsOnStartingDeck(
           module => module.id === command.params.moduleId
         )
         if (stackerModule == null) return acc
-        const hopperLocation = getStackerLocationFromSlotName(
-          stackerModule.location.slotName
-        )
+        const hopperLocation = getLocationFromModule(stackerModule)
         const labwareInHopper: StackItem[] =
           command.result.storedLabware?.toReversed().map(labwareGroup => {
             return {
@@ -453,15 +491,22 @@ export function getStackedItemsOnStartingDeck(
           true
         )
       }
+      // for stacker fills, we add the labware off deck
       if (command.commandType === 'flexStacker/fill') {
         if (command.result == null) return acc
         const definitionUri = command.result.primaryLabwareURI
-        const displayName =
-          labwareDefinitions[definitionUri].metadata.displayName
+        // fill results only carry URIs, so the definitions may not be known
+        const displayName = getDisplayNameFromDefinitionUri(
+          definitionUri,
+          labwareDefinitions
+        )
         const lidDefinitionUri = command.result.lidLabwareURI
         const lidDisplayName =
           lidDefinitionUri != null
-            ? labwareDefinitions[lidDefinitionUri].metadata.displayName
+            ? getDisplayNameFromDefinitionUri(
+                lidDefinitionUri,
+                labwareDefinitions
+              )
             : undefined
         const newLabware: StackItem[] = []
         command.result.addedLabware?.forEach(labwareGroup => {
@@ -473,16 +518,12 @@ export function getStackedItemsOnStartingDeck(
             lidId: labwareGroup.lidLabwareId ?? undefined,
           })
         })
-        return {
-          ...acc,
-          offDeck: {
-            stack: [...(acc.offDeck?.stack ?? []), ...newLabware],
-            frozen: false,
-          },
-        }
+        return addStackOffDeck(acc, newLabware)
       }
 
       // if command is destructive, freeze all locations it affects.
+      // 'destructive' here means that any further loadLabware would cause the protocol to be in an unclear state.
+      // e.g. labware moves to/from a location
       const locationsFrozen = getLocationsFrozenByCommand(
         command,
         loadedModules,
@@ -504,6 +545,7 @@ export function getStackedItemsOnStartingDeck(
     {}
   )
 
+  // After going through all labware loads, this adds any missing modules to the deck
   const labwareAndModulesOnDeck =
     loadedModules.reduce<InProgressStackedItemsOnDeck>((acc, module) => {
       const moduleId = module.id
@@ -517,10 +559,7 @@ export function getStackedItemsOnStartingDeck(
       ) {
         return acc
       } else {
-        const slotName =
-          getModuleType(module.model) === FLEX_STACKER_MODULE_TYPE
-            ? getStackerLocationFromSlotName(module.location.slotName)
-            : module.location.slotName
+        const slotName = getLocationFromModule(module)
         const moduleOnDeck = {
           moduleModel: module.model,
           moduleId,
@@ -531,9 +570,9 @@ export function getStackedItemsOnStartingDeck(
     }, stacks)
 
   const finalStacks: StackedItemsOnDeck = {}
-  Object.entries(labwareAndModulesOnDeck).forEach(
-    ([location, { stack }]) => (finalStacks[location] = [stack])
-  )
+  Object.entries(labwareAndModulesOnDeck).forEach(([location, { stack }]) => {
+    if (stack.length > 0) finalStacks[location] = [stack]
+  })
   return finalStacks
 }
 
@@ -601,6 +640,7 @@ export function getStacksWithLabware(itemsOnDeck: StackedItemsOnDeck): {
   return result
 }
 
+// helper function to build labware object from a command
 function getLabwareFromCommand(
   command: LoadLabwareRunTimeCommand,
   loadLidCommands: LoadLidOnLabwareCommand[]

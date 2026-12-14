@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  TC_MODULE_LOCATION_OT2,
-  TC_MODULE_LOCATION_OT3,
-  THERMOCYCLER_MODULE_V1,
-  THERMOCYCLER_MODULE_V2,
-} from '../../constants'
+import { TC_MODULE_LOCATION_OT3, THERMOCYCLER_MODULE_V2 } from '../../constants'
 import { getCutoutDisplayName } from '../../fixtures'
 import { getSlotDisplayNameFromAAWithFakes } from '../deckConfiguration/getVisualSlotFrom'
 import { getLabwareDefinitionsByURIForProtocol } from '../getLabwareDefinitionsByURIForProtocol'
@@ -177,25 +172,6 @@ const MOCK_LOAD_LABWARE_ON_MODULE_COMMAND: LoadLabwareRunTimeCommand = {
   commandType: 'loadLabware',
   params: {
     location: { slotName: SLOT_NAME },
-    loadName: 'mock_labware',
-    namespace: 'mock',
-    version: 1,
-  },
-  result: {
-    labwareId: LABWARE_ID,
-    definition: MOCK_LABWARE_DEF,
-    locationSequence: [
-      { kind: 'onModule', moduleId: MODULE_ID },
-      { kind: 'onCutoutFixture', cutoutId: CUTOUT_ID as any },
-    ],
-  },
-} as LoadLabwareRunTimeCommand
-
-const MOCK_LOAD_LABWARE_ON_TC_V1_COMMAND: LoadLabwareRunTimeCommand = {
-  id: 'cmd-1',
-  commandType: 'loadLabware',
-  params: {
-    location: { slotName: '7' },
     loadName: 'mock_labware',
     namespace: 'mock',
     version: 1,
@@ -500,28 +476,6 @@ describe('getStackedItemsOnStartingDeck', () => {
     ])
   })
 
-  it('handles thermocycler module location mapping for OT2', () => {
-    const loadedModules: LoadedModule[] = [
-      {
-        id: MODULE_ID,
-        model: THERMOCYCLER_MODULE_V1,
-        serialNumber: 'mock-serial',
-        location: { slotName: '7' },
-      },
-    ]
-
-    const commands: RunTimeCommand[] = [MOCK_LOAD_LABWARE_ON_TC_V1_COMMAND]
-
-    const result = getStackedItemsOnStartingDeck(commands, [], loadedModules)
-
-    expect(result[TC_MODULE_LOCATION_OT2]).toBeDefined()
-    expect(result[TC_MODULE_LOCATION_OT2][0][1]).toEqual({
-      moduleId: MODULE_ID,
-      moduleModel: THERMOCYCLER_MODULE_V1,
-      moduleSlotName: '7',
-    })
-  })
-
   it('handles thermocycler module location mapping for Flex', () => {
     const loadedModules: LoadedModule[] = [
       {
@@ -537,6 +491,110 @@ describe('getStackedItemsOnStartingDeck', () => {
     const result = getStackedItemsOnStartingDeck(commands, [], loadedModules)
 
     expect(result[TC_MODULE_LOCATION_OT3]).toBeDefined()
+  })
+
+  it('places a thermocycler with no labware at the thermocycler location, not its slot name', () => {
+    const loadedModules: LoadedModule[] = [
+      {
+        id: MODULE_ID,
+        model: THERMOCYCLER_MODULE_V2,
+        serialNumber: 'mock-serial',
+        location: { slotName: 'B1' },
+      },
+    ]
+
+    const result = getStackedItemsOnStartingDeck([], [], loadedModules)
+
+    expect(result[TC_MODULE_LOCATION_OT3]).toEqual([
+      [
+        {
+          moduleId: MODULE_ID,
+          moduleModel: THERMOCYCLER_MODULE_V2,
+          moduleSlotName: 'B1',
+        },
+      ],
+    ])
+    expect(result.B1).toBeUndefined()
+  })
+
+  it('keeps a module on deck when labware is late loaded onto it at a frozen location', () => {
+    const loadedModules: LoadedModule[] = [
+      {
+        id: MODULE_ID,
+        model: 'heaterShakerModuleV1' as ModuleModel,
+        serialNumber: 'mock-serial',
+        location: { slotName: SLOT_NAME },
+      },
+    ]
+    // moving labware onto the empty module freezes its location with an empty stack
+    const moveLabwareCommand = {
+      id: 'cmd-0',
+      commandType: 'moveLabware',
+      params: {
+        labwareId: 'some-other-labware',
+        newLocation: { moduleId: MODULE_ID },
+        strategy: 'manualMoveWithPause',
+      },
+      result: {
+        offsetId: null,
+        eventualDestinationLocationSequence: [
+          { kind: 'onModule', moduleId: MODULE_ID },
+          { kind: 'onCutoutFixture', cutoutId: CUTOUT_ID },
+        ],
+      },
+    } as any
+
+    const result = getStackedItemsOnStartingDeck(
+      [moveLabwareCommand, MOCK_LOAD_LABWARE_ON_MODULE_COMMAND],
+      [],
+      loadedModules
+    )
+
+    // only the late loaded labware goes off deck, not the module
+    expect(result.offDeck).toEqual([
+      [
+        {
+          labwareId: LABWARE_ID,
+          definitionUri: 'mock:labware/1',
+          displayName: 'Mock Definition',
+        },
+      ],
+    ])
+    expect(result[SLOT_NAME]).toEqual([
+      [
+        {
+          moduleId: MODULE_ID,
+          moduleModel: 'heaterShakerModuleV1',
+          moduleSlotName: SLOT_NAME,
+        },
+      ],
+    ])
+  })
+
+  it('does not throw when a flex stacker fill references an unknown definition, and falls back to the load name', () => {
+    const fillCommand = {
+      id: 'cmd-fill',
+      commandType: 'flexStacker/fill',
+      params: { moduleId: MODULE_ID },
+      result: {
+        primaryLabwareURI: 'unknown/unknown_labware/1',
+        addedLabware: [{ primaryLabwareId: 'filled-1', lidLabwareId: null }],
+      },
+    } as any
+
+    const result = getStackedItemsOnStartingDeck([fillCommand], [], [])
+
+    expect(result.offDeck).toEqual([
+      [
+        {
+          labwareId: 'filled-1',
+          definitionUri: 'unknown/unknown_labware/1',
+          displayName: 'unknown_labware',
+          lidDisplayName: undefined,
+          lidId: undefined,
+        },
+      ],
+    ])
   })
 
   it('handles off-deck labware', () => {

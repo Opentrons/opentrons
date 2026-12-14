@@ -1,35 +1,24 @@
-import {
-  FLEX_STACKER_MODULE_TYPE,
-  TC_MODULE_LOCATION_OT3,
-  THERMOCYCLER_MODULE_V1,
-  THERMOCYCLER_MODULE_V2,
-} from '../constants'
-import { getModuleType } from '../modules'
 import { getSlotDisplayNameFromAAWithFakes } from './deckConfiguration/getVisualSlotFrom'
 import {
+  getLocationFromModule,
   getLocationNameFromLocationSequence,
-  getStackerLocationFromSlotName,
 } from './startingDeckLocationNames'
 
 import type {
   InStackerHopperLocation,
-  LabwareLocation,
   LabwareLocationSequence,
-  OnDeckLabwareLocation,
   RunTimeCommand,
 } from '../../protocol'
 import type { LoadedModule } from '../types'
 import type { StackItem } from './getStackedItemsOnStartingDeck'
 
 // the stacks accumulated so far, by location
+// redefined here for simplicity and to prevent circular imports
 interface StacksByLocation {
   [location: string]: { stack: StackItem[] }
 }
 
-// Commands that physically interact with a specific labware (via params.labwareId). Once one has
-// run, a different labware loaded at the same location would change what the command acted on,
-// so that labware must have been placed there after this command.
-// This includes commands that only probe or touch the labware, not just those that change it.
+// A list of commands that physically interact with a labware.
 const COMMANDS_INTERACTING_WITH_LABWARE = new Set<string>([
   'aspirate',
   'aspirateWhileTracking',
@@ -47,38 +36,13 @@ const COMMANDS_INTERACTING_WITH_LABWARE = new Set<string>([
   'moveToWell',
 ])
 
-// Module commands that don't change the state of the module: they wait on or read from it,
-// are not tied to a deck location, or configure a stacker the way a load command would.
-const NON_DESTRUCTIVE_MODULE_COMMANDS = new Set<string>([
-  'loadModule',
-  'identifyModule',
-  'temperatureModule/waitForTemperature',
-  'thermocycler/waitForBlockTemperature',
-  'thermocycler/waitForLidTemperature',
-  'thermocycler/awaitProfileComplete',
-  'heaterShaker/waitForTemperature',
-  'absorbanceReader/read',
-  'flexStacker/setStoredLabware',
-  'flexStacker/setStoredLabwareItems',
-])
-
 // The location a module occupies. For a flex stacker this is its hopper.
 function getLocationFromModuleId(
   moduleId: string,
   loadedModules: LoadedModule[]
 ): string | null {
   const module = loadedModules.find(lm => lm.id === moduleId)
-  if (module == null) return null
-  if (getModuleType(module.model) === FLEX_STACKER_MODULE_TYPE) {
-    return getStackerLocationFromSlotName(module.location.slotName)
-  }
-  if (
-    module.model === THERMOCYCLER_MODULE_V1 ||
-    module.model === THERMOCYCLER_MODULE_V2
-  ) {
-    return TC_MODULE_LOCATION_OT3
-  }
-  return module.location.slotName
+  return module != null ? getLocationFromModule(module) : null
 }
 
 // Finds the location whose stack contains the given labware (or lid).
@@ -116,24 +80,9 @@ function getLocationFromSequence(
     : getLocationNameFromLocationSequence(sequence, loadedModules)
 }
 
-// for when there is no location sequence to use, e.g. the destination of a command with no result
-function getLocationFromLabwareLocation(
-  location: LabwareLocation | OnDeckLabwareLocation,
-  loadedModules: LoadedModule[],
-  stacks: StacksByLocation
-): string | null {
-  if (typeof location === 'string') return null
-  if ('slotName' in location) return location.slotName
-  if ('addressableAreaName' in location) {
-    return getSlotDisplayNameFromAAWithFakes(location.addressableAreaName)
-  }
-  if ('moduleId' in location) {
-    return getLocationFromModuleId(location.moduleId, loadedModules)
-  }
-  return getLocationFromLabwareId(location.labwareId, stacks)
-}
-
 /**
+ * A helper function for getStackedItemsOnStartingDeck.
+ *
  * Maps a command to the list of locations that should be considered 'frozen' once it has run.
  * A location is frozen if a command has interacted with it destructively, i.e. changed the state of
  * the deck at that location, or acted on the labware or module there. Any labware loaded there by a
@@ -146,21 +95,25 @@ function getLocationFromLabwareLocation(
  * Expects to be called on commands in protocol order, with `stacks` being the stacks built from all
  * of the commands before this one.
  *
+ *
  * Destructive commands:
  * - moveLabware: origin (labware leaves) and destination (labware arrives)
- * - unsafe/placeLabware: destination
  * - commands that act on a labware, whether they change it or just probe it (aspirate, dispense,
  *   blowout, pressureDispense, pickUpTip, dropTip, touchTip, liquidProbe, tryLiquidProbe,
  *   sealPipetteToTip, unsealPipetteFromTip, moveToWell, and the while-tracking variants):
  *   the location of the labware acted on
  * - moveToAddressableAreaForDropTip: the addressable area tips are dropped into
- * - any module command that changes module state (activating, deactivating, latching, engaging,
- *   opening/closing lids, etc.): the location of the module
- * - flex stacker commands (retrieve, store, empty, fill, latch/shuttle commands): the stacker hopper,
- *   plus the shuttle and origin locations labware moves between
+ * - flex stacker commands that move labware (retrieve, store, empty): the locations
+ *   labware moves between, i.e. the stacker hopper and the shuttle or origin
  *
  * Non-destructive commands, which freeze nothing:
  * - setup commands (loadPipette, loadModule, loadLiquid, setTipState, reloadLabware, loadLid, ...)
+ * - unsafe / error recovery only commands, as they should not appear at all in analysis outputs.
+ * - module commands that change module state but not what labware is on it (temperature, lid,
+ *   latch, shaking, vacuum, etc.). Protocols commonly run these before loading labware onto the
+ *   module, and that labware is still on the module at the start of the run.
+ * - flexStacker/setStoredLabware and flexStacker/fill, which getStackedItemsOnStartingDeck handles
+ *   as load commands
  * - movement not directed at a labware (moveToSlot, moveToAddressableArea, moveToCoordinates,
  *   moveRelative, home, retractAxis, savePosition, robot/*)
  * - read-only or waiting commands (module waitFor*, getTipPresence, getNextTip, ...)
@@ -184,30 +137,14 @@ export function getLocationsFrozenByCommand(
 
   switch (command.commandType) {
     case 'moveLabware': {
-      const { result, params } = command
+      const { result } = command
       sequences.push(
         result?.originLocationSequence,
         result?.immediateDestinationLocationSequence,
         result?.eventualDestinationLocationSequence
       )
-      locations.push(
-        getLocationFromLabwareLocation(
-          params.newLocation,
-          loadedModules,
-          stacks
-        )
-      )
       break
     }
-    case 'unsafe/placeLabware':
-      locations.push(
-        getLocationFromLabwareLocation(
-          command.params.location,
-          loadedModules,
-          stacks
-        )
-      )
-      break
     case 'moveToAddressableAreaForDropTip':
       locations.push(
         getSlotDisplayNameFromAAWithFakes(command.params.addressableAreaName)
@@ -252,19 +189,6 @@ export function getLocationsFrozenByCommand(
     'labwareId' in command.params
   ) {
     locations.push(getLocationFromLabwareId(command.params.labwareId, stacks))
-  }
-
-  // any command acting on a module freezes that module's location. This includes all
-  // flex stacker commands, which freeze the stacker hopper
-  if (
-    !NON_DESTRUCTIVE_MODULE_COMMANDS.has(command.commandType) &&
-    !command.commandType.startsWith('calibration/') &&
-    'moduleId' in command.params &&
-    typeof command.params.moduleId === 'string'
-  ) {
-    locations.push(
-      getLocationFromModuleId(command.params.moduleId, loadedModules)
-    )
   }
 
   sequences.forEach(sequence => {

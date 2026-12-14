@@ -5,7 +5,6 @@ import { getCutoutDisplayName } from '../../fixtures'
 import { getSlotDisplayNameFromAAWithFakes } from '../deckConfiguration/getVisualSlotFrom'
 import { getLocationsFrozenByCommand } from '../getLocationsFrozenByCommand'
 
-import type { AddressableAreaName } from '../../../deck'
 import type { LabwareLocationSequence, RunTimeCommand } from '../../../protocol'
 import type { LoadedModule } from '../../types'
 import type { StackItem } from '../getStackedItemsOnStartingDeck'
@@ -103,7 +102,7 @@ describe('getLocationsFrozenByCommand', () => {
           eventualDestinationLocationSequence: cutoutSequence('cutoutA2'),
         }
       )
-      expect(getFrozen(command)).toEqual(['A2', 'A1'])
+      expect(getFrozen(command)).toEqual(['A1', 'A2'])
     })
 
     it('freezes the thermocycler location when moving onto a thermocycler', () => {
@@ -133,40 +132,26 @@ describe('getLocationsFrozenByCommand', () => {
       expect(getFrozen(command)).toEqual(['A1'])
     })
 
-    it('freezes the destination from params when there is no result', () => {
-      expect(
-        getFrozen(
-          makeCommand('moveLabware', { newLocation: { slotName: 'C3' } })
-        )
-      ).toEqual(['C3'])
-      expect(
-        getFrozen(
-          makeCommand('moveLabware', { newLocation: { moduleId: 'tempId' } })
-        )
-      ).toEqual(['C1'])
-      expect(
-        getFrozen(
-          makeCommand('moveLabware', {
-            newLocation: { addressableAreaName: 'areaOfD2' },
-          })
-        )
-      ).toEqual(['D2'])
+    it('freezes the location the labware is moved onto using the destination sequence', () => {
+      const command = makeCommand(
+        'moveLabware',
+        { labwareId: 'labware1', newLocation: { labwareId: 'labware2' } },
+        {
+          originLocationSequence: cutoutSequence('cutoutA1'),
+          immediateDestinationLocationSequence: [
+            { kind: 'onLabware', labwareId: 'labware2' },
+            { kind: 'onModule', moduleId: 'tempId' },
+            ...cutoutSequence('cutoutC1'),
+          ],
+          eventualDestinationLocationSequence: [
+            { kind: 'onLabware', labwareId: 'labware2' },
+            { kind: 'onModule', moduleId: 'tempId' },
+            ...cutoutSequence('cutoutC1'),
+          ],
+        }
+      )
+      expect(getFrozen(command)).toEqual(['A1', 'C1'])
     })
-
-    it('freezes the location of the labware being moved onto', () => {
-      const command = makeCommand('moveLabware', {
-        newLocation: { labwareId: 'labware1' },
-      })
-      expect(getFrozen(command)).toEqual(['A1'])
-    })
-  })
-
-  it('freezes the destination of unsafe/placeLabware', () => {
-    const command = makeCommand('unsafe/placeLabware', {
-      labwareURI: 'uri',
-      location: { addressableAreaName: 'areaOfD2' as AddressableAreaName },
-    })
-    expect(getFrozen(command)).toEqual(['D2'])
   })
 
   it('freezes the area tips are dropped into', () => {
@@ -223,39 +208,19 @@ describe('getLocationsFrozenByCommand', () => {
 
   describe('module commands', () => {
     it.each([
-      ['temperatureModule/setTargetTemperature', 'tempId', 'C1'],
-      ['temperatureModule/deactivate', 'tempId', 'C1'],
-      ['heaterShaker/closeLabwareLatch', 'tempId', 'C1'],
-      ['magneticModule/engage', 'tempId', 'C1'],
-      ['absorbanceReader/closeLid', 'tempId', 'C1'],
-      ['thermocycler/closeLid', 'tcId', TC_MODULE_LOCATION_OT3],
-      ['thermocycler/runProfile', 'tcId', TC_MODULE_LOCATION_OT3],
-    ])('%s freezes the module location', (commandType, moduleId, location) => {
-      expect(getFrozen(makeCommand(commandType, { moduleId }))).toEqual([
-        location,
-      ])
-    })
-
-    it.each([
-      'temperatureModule/waitForTemperature',
-      'thermocycler/waitForBlockTemperature',
-      'thermocycler/waitForLidTemperature',
-      'thermocycler/awaitProfileComplete',
-      'heaterShaker/waitForTemperature',
-      'absorbanceReader/read',
-      'calibration/calibrateModule',
-    ])('%s freezes nothing', commandType => {
-      expect(
-        getFrozen(makeCommand(commandType, { moduleId: 'tempId' }))
-      ).toEqual([])
-    })
-
-    it('freezes nothing for a module that is not loaded', () => {
-      expect(
-        getFrozen(
-          makeCommand('temperatureModule/deactivate', { moduleId: 'unknown' })
-        )
-      ).toEqual([])
+      ['temperatureModule/setTargetTemperature', 'tempId'],
+      ['temperatureModule/deactivate', 'tempId'],
+      ['temperatureModule/waitForTemperature', 'tempId'],
+      ['heaterShaker/openLabwareLatch', 'tempId'],
+      ['heaterShaker/closeLabwareLatch', 'tempId'],
+      ['magneticModule/engage', 'tempId'],
+      ['absorbanceReader/closeLid', 'tempId'],
+      ['thermocycler/openLid', 'tcId'],
+      ['thermocycler/closeLid', 'tcId'],
+      ['thermocycler/runProfile', 'tcId'],
+      ['calibration/calibrateModule', 'tempId'],
+    ])('%s freezes nothing', (commandType, moduleId) => {
+      expect(getFrozen(makeCommand(commandType, { moduleId }))).toEqual([])
     })
   })
 
@@ -281,7 +246,7 @@ describe('getLocationsFrozenByCommand', () => {
           eventualDestinationLocationSequence: HOPPER_SEQUENCE,
         }
       )
-      expect(getFrozen(command)).toEqual(['STACKER D', 'D4'])
+      expect(getFrozen(command)).toEqual(['D4', 'STACKER D'])
     })
 
     it('freezes the hopper for empty', () => {
@@ -299,21 +264,13 @@ describe('getLocationsFrozenByCommand', () => {
     })
 
     it.each([
+      'flexStacker/setStoredLabware',
+      'flexStacker/setStoredLabwareItems',
       'flexStacker/fill',
       'flexStacker/fillItems',
       'flexStacker/openLatch',
       'flexStacker/closeLatch',
       'flexStacker/prepareShuttle',
-      'unsafe/flexStacker/manualRetrieve',
-    ])('%s freezes the hopper', commandType => {
-      expect(
-        getFrozen(makeCommand(commandType, { moduleId: 'stackerId' }))
-      ).toEqual(['STACKER D'])
-    })
-
-    it.each([
-      'flexStacker/setStoredLabware',
-      'flexStacker/setStoredLabwareItems',
     ])('%s freezes nothing', commandType => {
       expect(
         getFrozen(makeCommand(commandType, { moduleId: 'stackerId' }))
