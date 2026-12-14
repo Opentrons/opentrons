@@ -1,9 +1,10 @@
+import { HashRouter, Route, Routes } from 'react-router-dom'
 // labware library entry
 import { createRoot, hydrateRoot } from 'react-dom/client'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+
+import './styles.global.module.css'
 
 import '@opentrons/components/styles/global'
-import './styles.global.module.css'
 
 import { App } from './components/App'
 import { LabwareCreator } from './labware-creator'
