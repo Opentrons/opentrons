@@ -49,7 +49,10 @@ const DeckLabelSetComponent = (
       y={y}
       width={width + WIDTH_ADJUSTED}
       height={height + HEIGHT_ADJUSTED}
-      outerProps={disablePointerEvents ? { pointerEvents: 'none' } : undefined}
+      outerProps={{
+        overflow: 'visible',
+        ...(disablePointerEvents ? { pointerEvents: 'none' } : undefined),
+      }}
       innerDivProps={{
         transform: `rotate(180deg) scaleX(-1) scaleY(${invert ? '-1' : '1'})`,
         ...(!!disablePointerEvents ? { pointerEvents: 'none' } : {}),
