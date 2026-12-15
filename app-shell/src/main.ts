@@ -215,7 +215,6 @@ async function startUp(): Promise<void> {
       if (senderWindow != null && !senderWindow.isDestroyed()) {
         const [width] = senderWindow.getContentSize()
         senderWindow.setContentSize(width, Math.ceil(size.height))
-        senderWindow.center()
       }
     }
   )

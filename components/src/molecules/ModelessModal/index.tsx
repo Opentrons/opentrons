@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import clsx from 'clsx'
 
 import { Icon } from '../../icons'
 import styles from './modelessmodal.module.css'
@@ -204,11 +205,9 @@ export function ModelessModal({
   return createPortal(
     <div
       ref={modalRef}
-      className={
-        fitContent
-          ? `${styles.modal_root} ${styles.fit_content}`
-          : styles.modal_root
-      }
+      className={clsx(styles.modal_root, {
+        [styles.fit_content]: fitContent,
+      })}
       style={{
         left: `${rect.subLeft}px`,
         top: `${rect.subTop}px`,

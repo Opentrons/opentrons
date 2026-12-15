@@ -1,5 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
+import clsx from 'clsx'
+
+import { InfoScreen } from '@opentrons/components'
 
 import { SlotDetails } from '/app/organisms/Desktop/ProtocolVisualization/SlotDetails'
 import { remote } from '/app/redux/shell/remote'
@@ -28,6 +32,7 @@ interface StepDetailViewerParams {
 }
 
 export function StepDetailViewer(): ReactNode {
+  const { t, i18n } = useTranslation('shared')
   const { protocolKey } = useParams<
     keyof StepDetailViewerParams
   >() as StepDetailViewerParams
@@ -82,25 +87,29 @@ export function StepDetailViewer(): ReactNode {
 
   useLayoutEffect(() => {
     const contentEl = contentRef.current
-    const cancelled = { current: false }
+    const abortController = new AbortController()
 
     if (data != null && contentEl != null) {
       void remote.secondaryWindow
         .fitToContent(contentEl.scrollHeight)
-        .then(() => {
-          if (!cancelled.current) {
+        .finally(() => {
+          if (!abortController.signal.aborted) {
             setIsReadyToShow(true)
           }
         })
     }
 
     return () => {
-      cancelled.current = true
+      abortController.abort()
     }
   }, [data])
 
   if (loading || data === null) {
-    return loading ? <SkeletonForSlotDetail /> : <div>no data found</div>
+    return loading ? (
+      <SkeletonForSlotDetail />
+    ) : (
+      <InfoScreen content={i18n.format(t('no_data'), 'titleCase')} />
+    )
   }
 
   const { slot, robotState, invariantContext, analysis, liquids } = data
@@ -110,7 +119,9 @@ export function StepDetailViewer(): ReactNode {
       {!isReadyToShow ? <SkeletonForSlotDetail /> : null}
       <div
         ref={contentRef}
-        className={isReadyToShow ? undefined : styles.hidden_while_sizing}
+        className={clsx({
+          [styles.hidden_while_sizing]: !isReadyToShow,
+        })}
       >
         <SlotDetails
           slotId={slot}
