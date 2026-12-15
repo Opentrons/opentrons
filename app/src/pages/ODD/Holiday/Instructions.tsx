@@ -46,11 +46,18 @@ export function Instructions({
 
   return (
     <div className={styles.background}>
-      <p className={styles.instructions}>
-        Use the joystick to move the gripper! Press the button to grab your
-        prize! You have 60 seconds!
-      </p>
-      <h2 className={styles.instructions_countdown}>{countdown}</h2>
+      <div className={styles.textContainer}>
+        <p className={styles.instructions}>
+          Use the joystick to move the gripper! Press the button to grab your
+          prize! You have 30 seconds!
+        </p>
+        <h2
+          className={styles.instructions_countdown}
+          style={{ transform: 'translate(-50%, 100px)' }}
+        >
+          {countdown}
+        </h2>
+      </div>
       <Snowflakes count={100} />
     </div>
   )
