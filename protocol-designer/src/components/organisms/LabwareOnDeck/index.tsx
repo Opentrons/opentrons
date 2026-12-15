@@ -89,7 +89,6 @@ export function LabwareOnDeck(props: LabwareOnDeckProps): ReactNode {
       ? missingAndUsedTipsByLabwareId[labwareOnDeck.id]
       : null
   const { missingTips } = labwareTipInfo ?? {}
-  const positioningMode = centerInSlot ? 'passThrough' : 'offsetInSlot'
   const wellFill = wellContentsSelectors.wellFillFromWellContents(
     wellContents,
     liquidDisplayColors
@@ -108,7 +107,7 @@ export function LabwareOnDeck(props: LabwareOnDeckProps): ReactNode {
   const labwareRenderComponent = (
     <LabwareRender
       definition={labwareOnDeck.def}
-      positioningMode={positioningMode}
+      positioningMode="passThrough"
       wellFill={newWellFill}
       handleClickWell={handleClickWell}
       {...(showHighlightedWells ? { highlightedWells } : {})}
@@ -123,6 +122,7 @@ export function LabwareOnDeck(props: LabwareOnDeckProps): ReactNode {
       wellLabelOption={wellLabelOptions}
     />
   )
+
   return (
     <g transform={`translate(${x}, ${y})`}>
       {centerInSlot ? (

@@ -150,7 +150,7 @@ export const SelectWellsModal = (
           labwareProps={{
             wellLabelOption: WELL_LABEL_OPTIONS.SHOW_LABEL_INSIDE,
             definition: labwareDef,
-            positioningMode: 'offsetInSlot',
+            positioningMode: 'passThrough',
             highlightedWells,
             wellFill: wellFillFromWellContents(
               wellContents,

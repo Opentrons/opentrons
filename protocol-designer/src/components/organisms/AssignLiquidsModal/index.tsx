@@ -115,13 +115,13 @@ export function AssignLiquidsModal(props: AssignLiquidsModalProps): ReactNode {
   const selectableLabwareProps: {
     wellLabelOption: typeof WELL_LABEL_OPTIONS.SHOW_LABEL_INSIDE
     definition: typeof labwareDef
-    positioningMode: 'offsetInSlot'
+    positioningMode: 'passThrough'
     highlightedWells: WellGroup
     wellFill: Record<string, string>
   } = {
     wellLabelOption: WELL_LABEL_OPTIONS.SHOW_LABEL_INSIDE,
     definition: labwareDef,
-    positioningMode: 'offsetInSlot',
+    positioningMode: 'passThrough',
     highlightedWells,
     wellFill: wellFillFromWellContents(
       wellContents as ContentsByWell,

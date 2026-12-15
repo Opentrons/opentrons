@@ -18,6 +18,7 @@ import {
   SPACING,
   StyledText,
 } from '@opentrons/components'
+import { getLabwareViewBox } from '@opentrons/shared-data'
 import {
   getSlotInLocationStack,
   wellFillFromWellContents,
@@ -108,12 +109,12 @@ export function OffDeckThumbnail(props: OffDeckThumbnailProps): ReactNode {
                     ? allWellContentsForActiveItem[lw.id]
                     : null
                 const definition = lw.def
-                const { dimensions } = definition
+                const viewBox = getLabwareViewBox(definition)
                 return (
                   <Flex flexDirection={DIRECTION_COLUMN} key={lw.id}>
                     <RobotWorkSpace
                       key={lw.id}
-                      viewBox={`${definition.cornerOffsetFromSlot.x} ${definition.cornerOffsetFromSlot.y} ${dimensions.xDimension} ${dimensions.yDimension}`}
+                      viewBox={`${viewBox.minX} ${viewBox.minY} ${viewBox.xDimension} ${viewBox.yDimension}`}
                       width="6.875rem"
                       height="3.75rem"
                     >
@@ -121,7 +122,7 @@ export function OffDeckThumbnail(props: OffDeckThumbnailProps): ReactNode {
                         <>
                           <LabwareRender
                             definition={definition}
-                            positioningMode="offsetInSlot"
+                            positioningMode="passThrough"
                             wellFill={wellFillFromWellContents(
                               wellContents,
                               liquidDisplayColors
