@@ -19,6 +19,7 @@ from hardware_testing.data.csv_report import (
 )
 from hardware_testing.opentrons_api import helpers_ot3
 from hardware_testing.production_qc import pipette_current_speed_qc_ot3 as current_qc
+from hardware_testing.production_qc import peek_recovery
 from opentrons.hardware_control.ot3api import OT3API
 from opentrons.hardware_control.types import OT3Mount
 from opentrons_shared_data.errors.exceptions import StallOrCollisionDetectedError
@@ -30,6 +31,12 @@ PEEK_CURRENTS = (0.30, 0.40, 0.45, 0.50, 0.55, 0.75, 1.00)
 PEEK_SPEEDS = (50.0, 70.0, 80.0, 90.0)
 STALL_THRESHOLD_MM = 0.1
 TEST_ACCELERATION = 1500.0
+
+
+async def _home_plunger(api: OT3API, mount: OT3Mount) -> None:
+    await peek_recovery.home_with_recovery(
+        api, mount, lambda: current_qc._home_plunger(api, mount)
+    )
 
 
 def _build_report(trials: int, run_id: str, threshold: float) -> CSVReport:
@@ -139,7 +146,7 @@ async def _direction(
         )
     except StallOrCollisionDetectedError:
         # A stall before end feedback must still be visible as a failed direction.
-        await current_qc._home_plunger(api, mount)
+        await _home_plunger(api, mount)
         return False
 
 
@@ -159,7 +166,7 @@ async def _matrix(
                 ui.print_header(
                     f"PEEK CURRENT={current} A SPEED={speed} mm/s TRIAL={trial + 1}/{trials}"
                 )
-                await current_qc._home_plunger(api, mount)
+                await _home_plunger(api, mount)
                 for direction in ("down", "up"):
                     if not await _direction(
                         api,
@@ -177,7 +184,7 @@ async def _matrix(
                         )
                         # Recover before the next direction at every current,
                         # regardless of the legacy continuation flag.
-                        await current_qc._home_plunger(api, mount)
+                        await _home_plunger(api, mount)
     return True
 
 
@@ -218,6 +225,7 @@ async def run_after_burn_in(
     failures: list[str] = []
     complete = False
     execution_error = ""
+    initial_homing_failures = peek_recovery.failure_count()
     print(f"Starting post-burn-in PEEK current test: {path}", flush=True)
     try:
         complete = await _matrix(
@@ -228,7 +236,17 @@ async def run_after_burn_in(
         raise
     finally:
         required_failed = any(float(f.split("A/", 1)[0]) >= threshold for f in failures)
-        passed = complete and not required_failed and not execution_error
+        homing_failures = peek_recovery.failure_count() - initial_homing_failures
+        if homing_failures:
+            failures.append(
+                f"Homing failures: {homing_failures}; see recovery_events.jsonl"
+            )
+        passed = (
+            complete
+            and not required_failed
+            and not execution_error
+            and not homing_failures
+        )
         report("PEEK_CURRENT_SUMMARY", "completed_matrix", [complete])
         report(
             "PEEK_CURRENT_SUMMARY", "failed_directions", ["; ".join(failures) or "N/A"]

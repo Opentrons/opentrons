@@ -48,6 +48,7 @@ from hardware_testing.data.csv_report_io import (
 )
 
 from hardware_testing.production_qc import peek_current_speed_qc_ot3 as peek_current_qc
+from hardware_testing.production_qc import peek_recovery
 
 DEFAULT_TRIALS = 10  # The number of trials each current speed check does
 DEFAULT_CYCLES = 40  # Original default: 40 blocks of 500 plunger cycles = 20,000 cycles
@@ -333,6 +334,12 @@ def _build_recorder_report(cycles: int, trials: int, run_id: str) -> CSVReport:
 
 
 async def _home_plunger(api: OT3API, mount: types.OT3Mount) -> None:
+    await peek_recovery.home_with_recovery(
+        api, mount, lambda: _home_plunger_once(api, mount)
+    )
+
+
+async def _home_plunger_once(api: OT3API, mount: types.OT3Mount) -> None:
     # restore default current/speed before homing
     pipette_ax = types.Axis.of_main_tool_actuator(mount)
     await helpers_ot3.set_gantry_load_per_axis_current_settings_ot3(
@@ -841,6 +848,45 @@ async def _run_mount_burn_in_and_current(
         api, recorder_report, dut, meta_tag=f"{sn}{progress_tag}-recorder"
     )
     results_path, recorder_path = _get_run_output_paths(run_id, sn, mount, progress)
+    recovery = peek_recovery.HomingRecovery(
+        results_path.parent,
+        full_home=await peek_recovery.capture_test_position(api),
+    )
+    with peek_recovery.use_recovery(recovery):
+        await _run_reports_and_current(
+            api,
+            mount,
+            cycles,
+            trials,
+            continue_after_stall,
+            progress,
+            current_trials,
+            start_cycle,
+            results_report,
+            recorder_report,
+            results_path,
+            recorder_path,
+            run_id,
+            sn,
+        )
+
+
+async def _run_reports_and_current(
+    api: OT3API,
+    mount: types.OT3Mount,
+    cycles: int,
+    trials: int,
+    continue_after_stall: bool,
+    progress: Optional[str],
+    current_trials: int,
+    start_cycle: int,
+    results_report: CSVReport,
+    recorder_report: CSVReport,
+    results_path: Path,
+    recorder_path: Path,
+    run_id: str,
+    sn: str,
+) -> None:
     writer = IncrementalCSVWriter(recorder_report, recorder_path)
     print(f"Run folder: {recorder_path.parent}")
     print(f"Recorder report (append): {recorder_path}")
@@ -864,6 +910,11 @@ async def _run_mount_burn_in_and_current(
     finally:
         writer.finish()
     ui.print_title("DONE")
+    if peek_recovery.failure_count():
+        test_plunger_passed = False
+        test_plunger_fail_reasons.append(
+            f"Recovered homing failures: {peek_recovery.failure_count()}"
+        )
     _write_summary_and_save_results(
         results_report,
         results_path,
