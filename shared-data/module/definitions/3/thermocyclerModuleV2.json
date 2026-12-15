@@ -8,17 +8,22 @@
     "z": 108.96
   },
   "features": {
-    "wellGrid96AsParent": {
-      "topZ": 0,
-      "floorZ": 0.0,
-      "a1CenterX": 14.38,
-      "a1CenterY": 74.24,
-      "moduleCorrectiveOffset": {
-        "x": 1.0,
-        "y": -0.73,
-        "z": 0.0
+    "moduleWellGrid96AsParent": {
+      "caddyOrigin": {
+        "caddyOriginX": 20.005,
+        "caddyOriginY": -67.96,
+        "caddyOriginZ": -10.96
       },
-      "$dev_comment": "The TC corrective offset is based on a stackup error from early extents data that shifts the center of the thermocycler slot. EXEC-1267 for more details."
+      "moduleOrigin":{
+        "moduleFootprintX": -20.0,
+        "moduleFootprintY": 220.18,
+        "moduleFootprintZ": -98.0
+      },
+      "topZ": 10.96,
+      "floorZ": 98.0,
+      "a1CenterX": 14.375,
+      "a1CenterY": -77.980,
+      "$dev_comment": "Measurements are based on the offset from CutoutB1 to the caddy origin of the TC + the offset from the caddy origin to the center of Well Grid A1."
     }
   },
   "dimensions": {

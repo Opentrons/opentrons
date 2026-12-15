@@ -68,9 +68,9 @@
   },
   "features": {
     "wellGrid96AsChild": {
-      "a1CenterX": -83.5,
-      "a1CenterY": 31.5,
-      "zOverlap": 11.0
+      "a1CenterX": 83.5,
+      "a1CenterY": -31.5,
+      "zOverlap": -11.0
     }
   },
   "extents": {

@@ -70,8 +70,21 @@
     "opentrons_tough_pcr_auto_sealing_lid",
     "biorad_96_wellplate_200ul_pcr",
     "opentrons_flex_deck_riser",
-    "protocol_engine_lid_stack_object"
+    "protocol_engine_lid_stack_object",
+    "schema3test_96_wellplate_200ul_pcr_full_skirt"
   ],
+  "legacyStackingOffsetWithLabware": {
+    "default": {
+      "x": 0,
+      "y": 0,
+      "z": 8.193
+    },
+    "protocol_engine_lid_stack_object": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  },
   "gripForce": 15,
   "gripHeightFromLabwareOrigin": 7.91,
   "gripperOffsets": {

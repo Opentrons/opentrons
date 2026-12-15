@@ -391,7 +391,7 @@ def _shim_does_locating_feature_pair_exist(
         and child_labware.features.get("slotFootprintAsChild") is not None
     )
     well_grid_96_exists = (
-        parent_deck_item.features.get("wellGrid96AsParent") is not None
+        parent_deck_item.features.get("moduleWellGrid96AsParent") is not None
         and child_labware.features.get("wellGrid96AsChild") is not None
     )
     flex_tiprack_lid_exists = (
@@ -506,12 +506,13 @@ def _parent_deck_item_to_child_labware_feature_offset(
             child_labware, underlying_ancestor_orientation
         )
     elif (
-        parent_deck_item.features.get("wellGrid96AsParent") is not None
+        parent_deck_item.features.get("moduleWellGrid96AsParent") is not None
         and child_labware.features.get("wellGrid96AsChild") is not None
     ):
         return _parent_origin_to_well_grid_well_center_feature(
             parent_deck_item
-        ) + _well_grid_well_center_to_child_well_center(child_labware)
+        ) + _well_grid_well_center_to_child_origin(child_labware)
+    
     elif (
         parent_deck_item.features.get("slotFootprintAsParent") is not None
         and child_labware.features.get("slotFootprintAsChild") is not None
@@ -797,47 +798,58 @@ def _screw_anchored_feature_to_child_origin(
 def _parent_origin_to_well_grid_well_center_feature(
     parent_deck_item: _Labware3SupportedParentDefinition,
 ) -> Point:
-    """Returns the offset from a parent origin to the center of Well A1 of the 'wellGrid96AsParent' locating feature plus a corrective offset."""
-    well_grid_as_parent = parent_deck_item.features.get("wellGrid96AsParent")
+    """Returns the offset from a parent origin to the center of Well A1 of the 'moduleWellGrid96AsParent' locating feature plus a corrective offset."""
+    well_grid_as_parent = parent_deck_item.features.get("moduleWellGrid96AsParent")
     assert well_grid_as_parent is not None
 
-    x = (
-        well_grid_as_parent["a1CenterX"]
-        + well_grid_as_parent["moduleCorrectiveOffset"]["x"]
+    # This sums the distance from the parent origin to caddy origin with the offset from
+    # caddy origin to the module's footprint (where it comes to rest int he caddy) and the
+    # offset from the module's footprint origin to the top-center of the module's Well Grid A1.
+
+    caddy_origin = Point(
+        x=well_grid_as_parent["caddyOrigin"]["caddyOriginX"],
+        y=well_grid_as_parent["caddyOrigin"]["caddyOriginY"],
+        z=well_grid_as_parent["caddyOrigin"]["caddyOriginZ"]
     )
-    y = (
-        well_grid_as_parent["a1CenterY"]
-        + well_grid_as_parent["moduleCorrectiveOffset"]["y"]
+    module_footprint_offset = Point(
+        x=well_grid_as_parent["moduleOrigin"]["moduleFootprintX"],
+        y=well_grid_as_parent["moduleOrigin"]["moduleFootprintY"],
+        z=well_grid_as_parent["moduleOrigin"]["moduleFootprintZ"]
     )
-    z = (
-        well_grid_as_parent["floorZ"]
-        + well_grid_as_parent["topZ"]
-        + well_grid_as_parent["moduleCorrectiveOffset"]["z"]
+
+    well_grid_a1_center = Point(
+        x=well_grid_as_parent["a1CenterX"],
+        y=well_grid_as_parent["a1CenterY"],
+        z=well_grid_as_parent["floorZ"] + well_grid_as_parent["topZ"]
     )
-    totals = Point(
-        x=x,
-        y=y,
-        z=z,
-    )
-    return totals
+
+    return caddy_origin + module_footprint_offset + well_grid_a1_center
 
 
-def _well_grid_well_center_to_child_well_center(
+def _well_grid_well_center_to_child_origin(
     child_labware: LabwareDefinition3,
 ) -> Point:
-    """Returns offset from the center of a parent well grid's well A1 to the center of child's well A1."""
+    """Returns offset from the center of a parent well grid's well A1 to the origin of the child labware."""
     well_grid_as_child = child_labware.features.get("wellGrid96AsChild")
     assert well_grid_as_child is not None
-    child_totals = (
-        Point(
-            x=child_labware.wells["A1"].x + well_grid_as_child["a1CenterX"],
-            y=child_labware.wells["A1"].y + well_grid_as_child["a1CenterY"],
-            z=well_grid_as_child["zOverlap"],
-        )
-        * -1
+
+    # This adds the offset from the parent feature's Well A1 to the child labware's well A1.
+    # The labware origin is then calculated by subtracting the offset from the child labware's
+    # well A1 to the labware back-left edge.
+
+    child_well_offset_from_parent = Point(
+        x=well_grid_as_child["a1CenterX"],
+        y=well_grid_as_child["a1CenterY"],
+        z=well_grid_as_child["zOverlap"],
     )
 
-    return child_totals
+    child_offset_to_lw_origin = Point(
+        x=child_labware.wells["A1"].x,
+        y=child_labware.wells["A1"].y,
+        z=0
+    )
+
+    return child_well_offset_from_parent - child_offset_to_lw_origin
 
 
 def _get_child_labware_overlap_with_parent_labware(

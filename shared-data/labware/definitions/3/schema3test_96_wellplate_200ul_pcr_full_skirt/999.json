@@ -50,7 +50,7 @@
     "wellGrid96AsChild": {
       "a1CenterX": 0.0,
       "a1CenterY": 0.0,
-      "zOverlap": 10.7
+      "zOverlap": -10.7
     }
   },
   "stackLimit": 4,
