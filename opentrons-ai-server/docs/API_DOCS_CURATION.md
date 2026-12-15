@@ -29,7 +29,7 @@ Prompt text for the helper model lives in `api/domain/config_anthropic.py` (`PRO
 | ----------------------------------------------- | --------------- | --------------------------------------------------------------------- |
 | `api/storage/api_docs/docs/v2/`                 | No (gitignored) | Synced Python API markdown from pinned `DOCS_TAG`                     |
 | `api/storage/api_docs/.docs-tag`                | No              | Records which mkdocs tag was synced                                   |
-| `api/storage/api_docs/.api-level`               | No              | Default `apiLevel` from synced `mkdocs.yml`                           |
+| `api/storage/api_docs/.api-level`               | No              | Pinned product `apiLevel` (2.31, robot software 10.2.0)               |
 | `api/storage/api_docs/api_docs_struct.md`       | Yes             | **Generated** structure fed to the helper model at runtime            |
 | `api/storage/api_docs/api_docs_struct_about.md` | Yes             | **Source of truth** for curated `<about>` text keyed by markdown path |
 
@@ -41,7 +41,7 @@ Do **not** hand-edit `api_docs_struct.md`. It is regenerated on every `make sync
 
 1. Fetch `docs/python-api/docs` from git tag `DOCS_TAG` (default in Makefile).
 2. Copy markdown into `api/storage/api_docs/docs/v2/`.
-3. Read `extra.apiLevel` from `docs/python-api/mkdocs.yml`.
+3. Record the pinned product `apiLevel` (`DEFAULT_API_LEVEL` in `api/utils/api_docs_metadata.py`, currently 2.31 for robot software 10.2.0). `extra.apiLevel` in the mkdocs tag is not the runtime default.
 4. Regenerate `api_docs_struct.md`:
    - List every `*.md` under the synced tree.
    - For each file, look up `<about>` in `api_docs_struct_about.md`.

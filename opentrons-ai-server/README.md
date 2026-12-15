@@ -60,11 +60,11 @@ The opentrons-ai-server/api/settings.py file manages environment variables and s
 
 ### Python API documentation
 
-The LLM uses Python API docs from published mkdocs release tags (for example `mkdocs-2026-06-02`), not from the current branch checkout. The default tag is pinned in the Makefile as `DOCS_TAG`.
+The LLM uses Python API docs from published mkdocs release tags (for example `mkdocs-2026-12-14`), not from the current branch checkout. The default tag is pinned in the Makefile as `DOCS_TAG`.
 
 ```shell
 make sync-api-docs                              # sync the pinned DOCS_TAG
-make sync-api-docs DOCS_TAG=mkdocs-2026-06-02   # sync a specific tag
+make sync-api-docs DOCS_TAG=mkdocs-2026-12-14   # sync a specific tag
 make list-api-docs-tags                         # list available mkdocs tags
 ```
 
@@ -73,7 +73,7 @@ make list-api-docs-tags                         # list available mkdocs tags
 | `api/storage/api_docs/docs/v2/`                 | Synced markdown (gitignored)                                    |
 | `api/storage/api_docs/api_docs_struct.md`       | Generated index fed to the doc-finder LLM (do not edit by hand) |
 | `api/storage/api_docs/api_docs_struct_about.md` | Committed curated `<about>` descriptions keyed by markdown path |
-| `api/storage/api_docs/.api-level`               | Default `apiLevel` from synced `mkdocs.yml` (gitignored)        |
+| `api/storage/api_docs/.api-level`               | Pinned product `apiLevel` (2.31, robot software 10.2.0; gitignored) |
 
 **Curation workflow:** Edit `api_docs_struct_about.md` with one `<about>` block per synced markdown path. `make sync-api-docs` regenerates `api_docs_struct.md` from that file.
 

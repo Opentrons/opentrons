@@ -42,17 +42,17 @@ For this tutorial, you'll write very little Python outside of the `run()` functi
 
 ### Metadata
 
-Every protocol needs to have a metadata dictionary with information about the protocol. At minimum, you need to specify what version of the API the protocol requires. The scripts for this tutorial were validated against API version 2.28, so specify:
+Every protocol needs to have a metadata dictionary with information about the protocol. At minimum, you need to specify what version of the API the protocol requires. Flex scripts in this tutorial use API version 2.31. OT-2 scripts use API version 2.28. For a new Flex protocol, specify:
 
 ```python
-metadata = {"apiLevel": "2.28"}
+metadata = {"apiLevel": "2.31"}
 ```
 
 You can include any other information you like in the metadata dictionary. The fields `protocolName`, `description`, and `author` are all displayed in the Opentrons App, so it's a good idea to expand the dictionary to include them:
 
 ```python
 metadata = {
-    "apiLevel": "2.28",
+    "apiLevel": "2.31",
     "protocolName": "Serial Dilution Tutorial",
     "description": """This protocol is the outcome of following the
                    Python Protocol API Tutorial located at
@@ -72,7 +72,7 @@ Whether you need a `requirements` block depends on your robot model and API vers
 - **Flex:** The `requirements` block is always required. And, the API version does not go in the `metadata` section. The API version belongs in the `requirements`. For example:
 
 ```python
-requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 ```
 
 - **OT-2:** The `requirements` block is optional, but including it is a recommended best practice, particularly if you're using API version 2.15 or greater. If you do use it, remember to remove the API version from the `metadata`. For example:
@@ -233,7 +233,7 @@ Here are the complete protocols for both single-channel and 8-channel configurat
 ```python
 from opentrons import protocol_api
 
-requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 metadata = {
     "protocolName": "Serial Dilution Tutorial",
@@ -517,7 +517,7 @@ Metadata:
 
 Requirements:
 
-- requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+- requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 Labware:
 
@@ -551,7 +551,7 @@ metadata = {
 
 requirements = {
     "robotType": "Flex",
-    "apiLevel": "2.28"
+    "apiLevel": "2.31"
     }
 
 def run(protocol: protocol_api.ProtocolContext):
@@ -599,7 +599,7 @@ Metadata:
 
 Requirements:
 
-- requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+- requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 Labware:
 
@@ -628,7 +628,7 @@ Metadata:
 
 Requirements:
 
-- requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+- requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 Labware:
 
@@ -667,7 +667,7 @@ metadata = {
 
 requirements = {
     "robotType": "Flex",
-    "apiLevel": "2.28"
+    "apiLevel": "2.31"
     }
 
 def run(protocol: protocol_api.ProtocolContext):
@@ -996,7 +996,7 @@ Metadata:
 
 Requirements:
 
-- requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+- requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 Inside the run function:
 
@@ -1067,7 +1067,7 @@ metadata = {
 
 requirements = {
     "robotType": "Flex",
-    "apiLevel": "2.28"
+    "apiLevel": "2.31"
 }
 
 def run(protocol):
@@ -1177,7 +1177,7 @@ Metadata:
 
 Requirements:
 
-- requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+- requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 Inside the run function:
 
@@ -1248,7 +1248,7 @@ metadata = {
 
 requirements = {
     "robotType": "Flex",
-    "apiLevel": "2.28"
+    "apiLevel": "2.31"
 }
 
 def run(protocol):

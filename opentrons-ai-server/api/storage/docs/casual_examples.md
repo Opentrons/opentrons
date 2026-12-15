@@ -118,7 +118,7 @@ from opentrons import protocol_api
 
 requirements = {
 'robotType': 'Flex',
-'apiLevel': '2.28'
+'apiLevel': '2.31'
 }
 
 def run(protocol: protocol_api.ProtocolContext):
@@ -339,7 +339,7 @@ metadata = {
 "description": "Transfer reagents from multile source labware to multiple destination labware",
 }
 
-requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 def run(protocol: protocol_api.ProtocolContext): # labware
 source_1 = protocol.load_labware("nest_1_reservoir_195ml", location='B1')
@@ -408,7 +408,7 @@ metadata = {
 'author': 'Opentrons Generative AI',
 }
 
-requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 # protocol run function
 
@@ -489,7 +489,7 @@ metadata = {
 'description': 'PCR Amplification protocol with 25 cycles',
 }
 
-requirements = {"robotType": "Flex", "apiLevel": "2.28"}
+requirements = {"robotType": "Flex", "apiLevel": "2.31"}
 
 def run(protocol: protocol_api.ProtocolContext): # Sample parameters
 sample_volume_ul = 20
@@ -658,7 +658,7 @@ metadata = {
 
 requirements = {
 "robotType": "Flex",
-"apiLevel": "2.28"
+"apiLevel": "2.31"
 }
 
 def run(protocol):
@@ -897,7 +897,7 @@ metadata = {
 
 requirements = {
 "robotType": "Flex",
-"apiLevel": "2.28"
+"apiLevel": "2.31"
 }
 
 def run(protocol: protocol_api.ProtocolContext):
@@ -962,7 +962,7 @@ metadata = {{
     'author': 'User',
     'description': "Transfer liquids between reservoir, PCR plate, and heater shaker module's plate."
 }}
-requirements = {{"robotType": "Flex", "apiLevel": "2.28"}}
+requirements = {{"robotType": "Flex", "apiLevel": "2.31"}}
 
 def run(protocol: protocol_api.ProtocolContext):
     # Load trash before commands
@@ -1036,7 +1036,7 @@ metadata = {
 
 requirements = {
     'robotType': 'Flex',
-    'apiLevel': '2.28'
+    'apiLevel': '2.31'
 }
 
 def run(protocol: protocol_api.ProtocolContext):
@@ -1129,7 +1129,7 @@ metadata = {
 
 requirements = {
     'robotType': 'Flex',
-    'apiLevel': '2.28'
+    'apiLevel': '2.31'
 }
 
 def run(protocol: protocol_api.ProtocolContext):
