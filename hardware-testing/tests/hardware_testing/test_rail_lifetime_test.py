@@ -9,12 +9,13 @@ from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from hardware_testing.opentrons_api import helpers_ot3
-from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder
+from hardware_testing.scripts.rail_lifetime_data import PlungerRecorder, z_position
 from opentrons.config.robot_configs import build_config_ot3
 from opentrons.hardware_control.types import Axis, OT3AxisKind, OT3Mount, TipStateType
 from opentrons.types import Point
@@ -562,6 +563,9 @@ def test_full_volume_reports_without_other_fixture_axes(
     assert result["parameters"]["volume"] == capacity
     if stem == "eight_channel":
         geometry = result["pickup_geometry"]
+        assert result["parameters"]["z_lift_every"] == 0
+        assert geometry["full_clearance_at_liquid_height"] is False
+        assert result.get("full_z_lifts", 0) == 0
         assert geometry["source"] == "system_geometry_standard_deck_plane"
         assert geometry["deck_top_mm"] == 99.0
         if capacity == 1000:
@@ -631,7 +635,11 @@ def test_full_volume_reports_without_other_fixture_axes(
             "Dispense",
             "Park",
         }:
-            assert float(row["z_motor_mm"]) == pytest.approx(safe)
+            assert float(row["z_motor_mm"]) == pytest.approx(
+                geometry["parking_machine_z_mm"]
+                if row["phase"] == "Park"
+                else geometry["liquid_machine_z_mm"]
+            )
         elif row["phase"] == "Eject":
             assert float(row["z_motor_mm"]) == pytest.approx(returned)
     assert [row["phase"] for row in samples] == [
@@ -924,3 +932,144 @@ def test_stationary_plunger_is_not_counted_as_travel(tmp_path: Path) -> None:
 
     asyncio.run(run())
     assert _rows(tmp_path / "plunger_moves.csv")[0]["status"] == "SKIPPED"
+
+
+@pytest.mark.parametrize("mount", [OT3Mount.LEFT, OT3Mount.RIGHT])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "contact",
+        "normal",
+        "encoder_invalid",
+        "nonfinite",
+        "outside",
+        "budget",
+        "persistent",
+        "outside_press",
+        "no_contact",
+    ],
+)
+def test_z_contact_resync_is_bounded_and_preserves_fault_evidence(
+    mount: OT3Mount, case: str
+) -> None:
+    """Only expected contact with valid feedback may synchronize position once."""
+    axis = Axis.by_mount(mount)
+    valid = False
+    encoder = (
+        float("nan") if case == "nonfinite" else 301.0 if case == "outside" else 155.0
+    )
+
+    def assert_motor(axes: list[Axis]) -> None:
+        assert axes == [axis]
+        if not valid:
+            raise RuntimeError("motor invalid")
+
+    async def synchronize(axes: list[Axis]) -> None:
+        nonlocal valid
+        assert axes == [axis]
+        valid = case != "persistent"
+
+    api = SimpleNamespace(
+        refresh_positions=AsyncMock(),
+        motor_status_ok=lambda _: valid,
+        encoder_status_ok=lambda _: case != "encoder_invalid",
+        _assert_motor_ok=assert_motor,
+        _update_position_estimation=AsyncMock(side_effect=synchronize),
+        _backend=SimpleNamespace(
+            axis_bounds={axis: (0, 300)},
+            update_position=AsyncMock(
+                side_effect=lambda: {axis: encoder if valid else 158.0}
+            ),
+            update_encoder_position=AsyncMock(return_value={axis: encoder}),
+            move=AsyncMock(),
+        ),
+    )
+    evidence: dict[str, Any] = {
+        "z_contact_resync_count": 3 if case == "budget" else 0,
+        "last_z_move": {
+            "expected_contact": case != "no_contact",
+            "issued": True,
+            "start_motor_mm": 140,
+            "target_mm": 150 if case == "outside_press" else 160,
+            "tolerance_mm": 0.5,
+        },
+    }
+    if case == "contact":
+        motor, enc = asyncio.run(
+            z_position(api, mount, evidence=evidence, allow_contact_resync=True)
+        )
+        assert motor == enc == 155
+        assert evidence["z_contact_resync_count"] == 1
+        assert evidence["last_z_contact_resync"]["motor_valid"] is False
+        assert evidence["last_z_position"]["motor_valid"] is True
+    else:
+        with pytest.raises(RuntimeError):
+            asyncio.run(
+                z_position(
+                    api, mount, evidence=evidence, allow_contact_resync=case != "normal"
+                )
+            )
+    assert api._update_position_estimation.await_count == int(
+        case in {"contact", "persistent"}
+    )
+    api._backend.move.assert_not_awaited()
+    assert evidence["last_z_position"]["axis"] == axis.name
+
+
+@pytest.mark.parametrize("capacity", [50, 1000])
+@pytest.mark.parametrize("interval", [0, 1, 2])
+def test_eight_channel_periodic_full_lift_only_after_tip_ejection(
+    capacity: int, interval: int, tmp_path: Path
+) -> None:
+    """Compact cycles stay near the rack; periodic full lifts carry no tips or liquid."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    original_pickup, original_park = module._pickup, module._park
+    pickups, parks = [], []
+
+    async def pickup(api: Any, args: Any, motion: Any) -> None:
+        await original_pickup(api, args, motion)
+        position = (await api._backend.update_position())[Axis.by_mount(motion.mount)]
+        pickups.append((position, args.work_height, args.safe_height))
+
+    async def park(api: Any, args: Any, motion: Any) -> None:
+        pipette = api._pipette_handler.get_pipette(motion.mount)
+        assert not pipette.has_tip
+        assert pipette.current_volume == 0
+        await original_park(api, args, motion)
+        position = (await api._backend.update_position())[Axis.by_mount(motion.mount)]
+        parks.append((position, motion.result["last_park_full_lift"]))
+
+    args = _args(module, "eight_channel", capacity, tmp_path)
+    args.z_lift_every = interval
+    with patch.object(module, "_pickup", pickup), patch.object(module, "_park", park):
+        asyncio.run(module._main(args))
+    assert len(pickups) == len(parks) == 3
+    for cycle, ((actual, work, full), (parked, lifted)) in enumerate(
+        zip(pickups, parks), 1
+    ):
+        assert actual == pytest.approx(work)
+        expected_lift = interval > 0 and cycle % interval == 0
+        assert lifted is expected_lift
+        assert parked == pytest.approx(full if expected_lift else work)
+        if interval == 1:
+            assert work == full
+        else:
+            assert work > full
+    summary = json.loads(next(tmp_path.rglob("summary.json")).read_text())
+    assert summary["status"] == "completed"
+    assert (
+        summary["full_z_lifts"] == 3 // interval
+        if interval
+        else summary.get("full_z_lifts", 0) == 0
+    )
+    assert summary["pickup_geometry"]["z_lift_every_cycles"] == interval
+
+
+def test_eight_channel_rejects_negative_lift_interval() -> None:
+    """Invalid lift counts fail before any connection or movement."""
+    from hardware_testing.scripts import eight_channel_rail_lifetime_test as module
+
+    args = module._parser().parse_args(["--z-lift-every", "-1"])
+    with pytest.raises(ValueError, match="z-lift-every"):
+        module._validate(args)

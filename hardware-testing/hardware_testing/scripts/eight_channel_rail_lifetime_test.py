@@ -15,12 +15,14 @@ into Z requires an explicit measured --pickup-height instead.
 --pickup-height overrides the selected machine Z position at the top of the fixture's
 tips (mm down from home, not deck Z). The native press-fit profile
 moves further down at its configured current, allowing contact stalls, then
-retracts to a fixture safe height that clears the rack with attached tips.
-The fixture must supply a liquid path at this safe height. Tips return to their
+retracts to the fixture working height. By default tips remain in their rack
+holes; --z-lift-every 1 enables full-tip clearance each cycle instead.
+The fixture must supply a liquid path at the working height. Tips return to their
 original rack using system return-tip geometry before ejection.
 There is no XY travel to a reservoir.
---clearance is the extra gap above the rack after allowing for full tip length.
---safe-height overrides the safe machine Z; lower numbers mean higher positions. The supplied
+--clearance is the nozzle-to-rack gap in compact mode, or the extra gap above
+the full tip in full-clearance mode. --safe-height overrides the startup/periodic
+lift machine Z; lower numbers mean higher positions. The supplied
 height and full press-fit stroke must fit the actual fixture clearance.
 
 Volume is per channel and defaults to the selected pipette's maximum capacity.
@@ -47,6 +49,7 @@ import json
 import logging
 import math
 import time
+from copy import copy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -135,7 +138,7 @@ def _parser() -> argparse.ArgumentParser:
         "--clearance",
         type=_positive,
         default=10,
-        help="Extra tip-to-rack gap at safe height, mm (default: 10)",
+        help="Nozzle-to-rack gap in compact mode; extra full-tip clearance at the high lift, mm (default: 10)",
     )
     parser.add_argument(
         "--z-speed",
@@ -159,6 +162,12 @@ def _parser() -> argparse.ArgumentParser:
         "--hold-time", type=float, default=0, help="Seconds after aspiration"
     )
     parser.add_argument("--cycle-delay", type=float, default=0)
+    parser.add_argument(
+        "--z-lift-every",
+        type=int,
+        default=0,
+        help="Full-clearance Z lift: 0 disabled (default), 1 each cycle, N every N completed cycles after ejection; other cycles use a short fixture stroke",
+    )
     parser.add_argument(
         "--position-tolerance",
         type=_positive,
@@ -188,6 +197,8 @@ def _validate(args: argparse.Namespace) -> None:
         args.volume = float(args.pipette)
     if args.cycles < 1:
         raise ValueError("Cycles must be positive")
+    if args.z_lift_every < 0:
+        raise ValueError("z-lift-every must be nonnegative")
     for name in ("hold_time", "cycle_delay"):
         value = getattr(args, name)
         if not math.isfinite(value) or value < 0:
@@ -203,6 +214,22 @@ def _resolve_pickup_height(api: OT3API, args: argparse.Namespace) -> dict[str, A
     mount = _mount(args)
     geometry = resolve_pickup_height(api, args, mount)
     geometry.update(resolve_safe_height(api, args, mount))
+    args.work_height = args.safe_height
+    if args.z_lift_every != 1:
+        compact = copy(args)
+        compact.safe_height = None
+        compact_geometry = resolve_safe_height(api, compact, mount, clear_tips=False)
+        args.work_height = compact.safe_height
+        geometry.update(
+            liquid_machine_z_mm=args.work_height,
+            parking_machine_z_mm=args.work_height,
+            compact_height_source=compact_geometry["safe_height_source"],
+            tip_end_above_rack_at_work_height_mm=args.pickup_height
+            - args.work_height
+            - args.effective_tip_length,
+        )
+    geometry["z_lift_every_cycles"] = args.z_lift_every
+    geometry["full_clearance_at_liquid_height"] = args.z_lift_every == 1
     return geometry
 
 
@@ -231,6 +258,7 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> None:
         target -= move.distance  # deck-relative up is machine-axis negative
         targets.append(target)
     targets.append(args.safe_height)
+    targets.append(args.work_height)
     targets.append(args.return_height)
     low, high = api._backend.axis_bounds[z_axis]
     if any(not low <= target <= high for target in targets):
@@ -347,10 +375,19 @@ async def _pickup(
         api, z_axis
     ).max_speed
     await _move_z(
-        api, args.pickup_height, args.z_speed, args.position_tolerance, mount=mount
+        api,
+        args.pickup_height,
+        args.z_speed,
+        args.position_tolerance,
+        mount=mount,
+        evidence=motion.result,
     )
-    for move in spec.tip_action_moves:
-        motor, _ = await _z_position(api, mount)
+    previous_contact = False
+    for index, move in enumerate(spec.tip_action_moves):
+        motion.result["pickup_substep"] = f"press-profile-{index + 1}"
+        motor, _ = await _z_position(
+            api, mount, evidence=motion.result, allow_contact_resync=previous_contact
+        )
         async with api._backend.motor_current(run_currents=move.currents):
             await _move_z(
                 api,
@@ -359,14 +396,17 @@ async def _pickup(
                 args.position_tolerance,
                 expect_stalls=move.distance < 0,
                 mount=mount,
+                evidence=motion.result,
             )
-    # Clear the rack with the full attached tip before any liquid/plunger action.
+        previous_contact = move.distance < 0
+    # Compact fixture mode keeps tips in the original rack holes for liquid work.
     await _move_z(
         api,
-        args.safe_height,
+        args.work_height,
         args.z_speed,
         args.position_tolerance,
         mount=mount,
+        evidence=motion.result,
     )
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(mount, True)
@@ -384,7 +424,12 @@ async def _eject(
     plunger_axis = motion.plunger_axis
     await _prepare(api, args.position_tolerance, motion)
     await _move_z(
-        api, args.return_height, args.z_speed, args.position_tolerance, mount=mount
+        api,
+        args.return_height,
+        args.z_speed,
+        args.position_tolerance,
+        mount=mount,
+        evidence=motion.result,
     )
     spec = api._pipette_handler.plan_lt_drop_tip(mount)
     speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
@@ -413,13 +458,19 @@ async def _eject(
 async def _park(api: OT3API, args: argparse.Namespace, motion: PlungerRecorder) -> None:
     """Park only after tip ejection completes."""
     mount = motion.mount
+    cycle = motion.result["attempted_cycles"]
+    full_lift = args.z_lift_every > 0 and cycle % args.z_lift_every == 0
     await _move_z(
         api,
-        args.safe_height,
+        args.safe_height if full_lift else args.work_height,
         args.z_speed,
         args.position_tolerance,
         mount=mount,
+        evidence=motion.result,
     )
+    motion.result["last_park_full_lift"] = full_lift
+    if full_lift:
+        motion.result["full_z_lifts"] = motion.result.get("full_z_lifts", 0) + 1
 
 
 async def _cycle(

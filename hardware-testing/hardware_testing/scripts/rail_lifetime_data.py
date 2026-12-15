@@ -252,18 +252,65 @@ def resolve_pickup_height(
 
 
 async def z_position(
-    api: OT3API, mount: OT3Mount = OT3Mount.LEFT
+    api: OT3API,
+    mount: OT3Mount = OT3Mount.LEFT,
+    *,
+    evidence: dict[str, Any] | None = None,
+    allow_contact_resync: bool = False,
 ) -> tuple[float, float]:
     """Read and validate the selected fixture lift feedback."""
     z_axis = Axis.by_mount(mount)
     await api.refresh_positions(acquire_lock=False)
-    api._assert_motor_ok([z_axis])
-    if not api.encoder_status_ok(z_axis):
-        raise RuntimeError("Z encoder position invalid")
     motor = (await api._backend.update_position())[z_axis]
     encoder = (await api._backend.update_encoder_position())[z_axis]
+    snapshot = {
+        "axis": z_axis.name,
+        "motor_mm": motor if math.isfinite(motor) else None,
+        "encoder_mm": encoder if math.isfinite(encoder) else None,
+        "motor_valid": api.motor_status_ok(z_axis),
+        "encoder_valid": api.encoder_status_ok(z_axis),
+        "utc_time": datetime.now(timezone.utc).isoformat(),
+    }
+    if evidence is not None:
+        evidence["last_z_position"] = snapshot
+    if not api.encoder_status_ok(z_axis):
+        raise RuntimeError("Z encoder position invalid")
     if not math.isfinite(motor) or not math.isfinite(encoder):
         raise RuntimeError("Nonfinite Z position")
+    if (
+        allow_contact_resync
+        and not api.motor_status_ok(z_axis)
+        and evidence is not None
+    ):
+        low, high = api._backend.axis_bounds[z_axis]
+        contact = evidence.get("last_z_move", {})
+        start, target = contact.get("start_motor_mm"), contact.get("target_mm")
+        margin = contact.get("tolerance_mm", 0.0)
+        within_press = (
+            contact.get("expected_contact")
+            and contact.get("issued")
+            and start is not None
+            and target is not None
+            and min(start, target) - margin <= encoder <= max(start, target) + margin
+        )
+        if (
+            within_press
+            and low <= encoder <= high
+            and evidence.get("z_contact_resync_count", 0) < 3
+        ):
+            # Only the caller's immediately preceding successful contact press
+            # permits this. Never replay motion or home an axis after a fault.
+            evidence["z_contact_resync_count"] = (
+                evidence.get("z_contact_resync_count", 0) + 1
+            )
+            evidence["last_z_contact_resync"] = dict(snapshot)
+            print(
+                f"Z contact position resync: {z_axis.name}; count={evidence['z_contact_resync_count']}",
+                flush=True,
+            )
+            await api._update_position_estimation([z_axis])
+            return await z_position(api, mount, evidence=evidence)
+    api._assert_motor_ok([z_axis])
     return motor, encoder
 
 
@@ -274,15 +321,30 @@ async def move_z(
     tolerance: float,
     expect_stalls: bool = False,
     mount: OT3Mount = OT3Mount.LEFT,
+    *,
+    evidence: dict[str, Any] | None = None,
 ) -> None:
     """Move only the selected lift in machine coordinates with position checks."""
     z_axis = Axis.by_mount(mount)
+    if evidence is not None:
+        evidence["last_z_move"] = {
+            "target_mm": target,
+            "speed_mm_s": speed,
+            "expected_contact": expect_stalls,
+            "axis": z_axis.name,
+            "tolerance_mm": tolerance,
+            "issued": False,
+        }
     low, high = api._backend.axis_bounds[z_axis]
     if not math.isfinite(target) or not low <= target <= high:
         raise ValueError(f"Z target {target} outside [{low}, {high}]")
     async with api._motion_lock:
-        motor, _ = await z_position(api, mount)
+        motor, _ = await z_position(api, mount, evidence=evidence)
+        if evidence is not None:
+            evidence["last_z_move"]["start_motor_mm"] = motor
         if not math.isclose(motor, target, abs_tol=1e-9):
+            if evidence is not None:
+                evidence["last_z_move"]["issued"] = True
             await api._backend.move(
                 {z_axis: motor},
                 {z_axis: target},
@@ -293,7 +355,9 @@ async def move_z(
             # Contact stalls are part of native press-fit pickup. Restore the
             # motor estimate from the encoder before commanding the retract.
             await api._update_position_estimation([z_axis])
-        motor, encoder = await z_position(api, mount)
+        motor, encoder = await z_position(
+            api, mount, evidence=evidence, allow_contact_resync=expect_stalls
+        )
         if (
             not expect_stalls
             and max(abs(motor - encoder), abs(target - encoder), abs(target - motor))
@@ -368,6 +432,11 @@ class PlungerRecorder:
                 traceback.format_exception(type(exc), exc, exc.__traceback__)
             ),
             "last_plunger_move": self.result.get("last_plunger_move"),
+            "last_z_position": self.result.get("last_z_position"),
+            "last_z_move": self.result.get("last_z_move"),
+            "pickup_substep": self.result.get("pickup_substep"),
+            "z_contact_resync_count": self.result.get("z_contact_resync_count", 0),
+            "last_z_contact_resync": self.result.get("last_z_contact_resync"),
         }
         self.result["error_details"] = fault["error_details"]
         save_json(self.path / "fault.json", fault)
