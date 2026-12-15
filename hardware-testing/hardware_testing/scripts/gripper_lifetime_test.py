@@ -4,6 +4,10 @@ Repeatedly picks, holds, and drops with the OT-3 gripper while logging jaw state
 and displacement to CSV. Optionally calibrates the gripper against a deck slot
 before the cycle loop ("robot" mode).
 
+Stall recovery requires a fixture that always supports the object: open the jaws
+before homing and reposition before continuing. Failed recovery, excessive stalls,
+or other interruptions abort without further motion or jaw release.
+
 Use --mode rig for a fixed fixture with only G (jaw) and Z_G (lift) motors.
 The rig still uses the standard robot electronics, Head tool detection, rear
 panel and emergency stop. It does not require X/Y or pipette motors. Rig height
@@ -101,6 +105,7 @@ HEADER = [
 # Axis.G (jaw) uses duty-cycle force control, not these motion tables.
 MOTION_AXES = [Axis.Z_G]
 GRIPPER_AXES = [Axis.G, Axis.Z_G]
+MAX_STALLS = 3
 GRIPPER_PROBES = {
     "Front": GripperProbe.FRONT,
     "Rear": GripperProbe.REAR,
@@ -300,28 +305,22 @@ def _record_data(
 
 
 async def _recover_from_stall(
-    api: OT3API, total_stalls: int, mode: str = "robot"
+    api: OT3API, total_stalls: int, mode: str, slot: int, max_stalls: int = MAX_STALLS
 ) -> None:
-    """Recover for the next cycle; abort if a rig cannot home its gripper."""
-    print("--STALL DETECTED--\n")
-    print("------HOMING------\n")
-    try:
-        await api.home(GRIPPER_AXES)
-        if total_stalls > 3:
-            raise Exception("Total stalls exceeded 3")
-    except StallOrCollisionDetectedError:
-        if mode == "rig":
-            # Never fall back to homing disconnected fixture motors.
-            raise
-        print("--STALL DURING HOME; retrying full home--\n")
-        try:
-            await api.home()
-        except StallOrCollisionDetectedError:
-            print("--FULL HOME ALSO STALLED; continuing--\n")
-    try:
-        await api.ungrip()
-    except Exception:
-        pass
+    """Unload onto the supporting fixture before any lift or gantry recovery."""
+    if max_stalls < 0:
+        raise ValueError("Max stalls must be nonnegative (0 means unlimited)")
+    if max_stalls and total_stalls > max_stalls:
+        raise RuntimeError(f"Total stalls exceeded {max_stalls}")
+    print("--STALL RECOVERY: opening jaws onto supporting fixture--")
+    # Do not home G/Z_G together: home() lifts Z_G before opening G.
+    # home_gripper_jaw() also works when jaw state is not ready for ungrip().
+    await api.home_gripper_jaw()
+    if mode == "robot":
+        # Full homing changes X/Y; restore the test slot before the next pick.
+        await _move_above_slot(api, OT3Mount.GRIPPER, slot)
+    else:
+        await api.home([Axis.Z_G])
 
 
 async def _move_above_slot(api: OT3API, mount: OT3Mount, slot: int) -> None:
@@ -468,17 +467,20 @@ def _validate_gripper_setup(api: OT3API, mode: str, grip_height: Point) -> None:
             )
 
 
-async def _finish(api: OT3API, mode: str, ready: bool) -> None:
-    """Home only validated hardware, and always close the controller."""
+async def _finish(api: OT3API, completed: bool) -> None:
+    """Home only after success; abort without moving or releasing a load."""
     try:
-        if ready:
-            try:
-                await _home_gripper(api)
-            except StallOrCollisionDetectedError:
-                if mode == "rig":
-                    raise
-                await api.home()
-    finally:
+        if completed:
+            await _home_gripper(api)
+    except BaseException:
+        try:
+            await api.clean_up()
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Controller cleanup failed after final homing failed"
+            )
+        raise
+    else:
         await api.clean_up()
 
 
@@ -496,11 +498,12 @@ async def _main(
     expected_sn: Optional[str] = None,
     result_manifest: Optional[Path] = None,
     batch_id: Optional[str] = None,
+    max_stalls: int = MAX_STALLS,
 ) -> None:
     """Set up HW API / CSV, optionally calibrate, then run pick→hold→drop cycles."""
     api: Optional[OT3API] = None
     total_stalls = 0
-    ready = False
+    completed = False
 
     if mode == "rig" and calibrate:
         raise ValueError("Deck calibration is only supported in robot mode")
@@ -508,6 +511,8 @@ async def _main(
         raise ValueError("Height must be zero (mode default) or positive")
     if cycles < 1:
         raise ValueError("Cycles must be positive")
+    if max_stalls < 0:
+        raise ValueError("Max stalls must be nonnegative (0 means unlimited)")
 
     try:
         api = await build_async_ot3_hardware_api(
@@ -534,8 +539,6 @@ async def _main(
 
         test_name, test_id, test_file, csv_path = _file_setup(force, gripper_id, progress, batch_id)
 
-        ready = True
-
         # Test-details preamble (run params + Z_G motion), then cycle column header
         motion = _get_gripper_motion_parameters(api)
         _record_test_details(
@@ -550,9 +553,13 @@ async def _main(
             grip_height_mm=abs(grip_height.z),
             motion=motion,
         )
+        data.append_data_to_file(
+            test_name, test_id, test_file, f"Max Stalls,{max_stalls}\n"
+        )
         data.append_data_to_file(test_name, test_id, test_file, ",".join(HEADER) + "\n")
 
         print("\nStarting Gripper Lifetime Test!\n")
+        print(f"Stall recovery limit: {max_stalls or 'unlimited'}")
         start_time = time.time()
 
         if mode == "robot":
@@ -563,8 +570,7 @@ async def _main(
             except StallOrCollisionDetectedError:
                 total_stalls += 1
                 print(f"--STALL moving above slot; total stalls: {total_stalls}--\n")
-                await _recover_from_stall(api, total_stalls, mode)
-                await _move_above_slot(api, mount, slot)
+                await _recover_from_stall(api, total_stalls, mode, slot, max_stalls)
 
         for cycle in range(1, cycles + 1):
             print(f"\n-> Starting Test Cycle {cycle}/{cycles}")
@@ -645,16 +651,29 @@ async def _main(
                     stall=1,
                     total_stalls=total_stalls,
                 )
-                await _recover_from_stall(api, total_stalls, mode)
-                # Skip remainder of this cycle; continue lifetime run
+                await _recover_from_stall(api, total_stalls, mode, slot, max_stalls)
+                # This failed attempt remains in the CSV; start the next cycle.
                 continue
+        completed = True
     except KeyboardInterrupt:
         print("Test Cancelled!")
         raise
     finally:
         print(f"\nExiting... (total stalls: {total_stalls})")
         if api is not None:
-            await _finish(api, mode, ready)
+            if not completed:
+                print(
+                    "Test aborted; no automatic homing or jaw release. "
+                    "Support the load before manual recovery."
+                )
+            try:
+                await _finish(api, completed)
+            except Exception:
+                if completed:
+                    raise
+                logging.getLogger(__name__).exception(
+                    "Controller cleanup failed while aborting test"
+                )
     if result_manifest is not None:
         _write_result_manifest(
             result_manifest, csv_path, test_id, gripper_id, progress, cycles
@@ -689,6 +708,10 @@ if __name__ == "__main__":
         "-a", "--calibrate", action="store_true", help="Calibrate gripper before cycles"
     )
     parser.add_argument("-c", "--cycles", type=int, default=1, help="Number of cycles")
+    parser.add_argument(
+        "--max-stalls", type=int, default=MAX_STALLS,
+        help="Maximum cumulative stalls before aborting (default: 3; 0: unlimited)",
+    )
     parser.add_argument(
         "-f", "--force", type=int, default=20, help="Grip force in Newtons"
     )
@@ -728,5 +751,6 @@ if __name__ == "__main__":
             expected_sn=args.expected_sn,
             result_manifest=args.result_manifest,
             batch_id=args.batch_id,
+            max_stalls=args.max_stalls,
         )
     )

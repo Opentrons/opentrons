@@ -1,4 +1,4 @@
-"""Regression tests for a fixed gripper fixture without gantry motors."""
+"""Regression tests for gripper fixtures and aborts without recovery motion."""
 
 import asyncio
 from pathlib import Path
@@ -91,28 +91,356 @@ def test_rig_rejects_out_of_bounds_target(target: float) -> None:
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("stage", ["recover", "finish"])
-def test_rig_stall_never_falls_back_to_full_home(stage: str) -> None:
-    """A failed fixture home propagates without attempting other motors."""
+@pytest.mark.parametrize("only_gripper", [True, False])
+@pytest.mark.parametrize("cleanup_fails", [True, False])
+def test_finish_home_failure_never_retries(
+    only_gripper: bool, cleanup_fails: bool
+) -> None:
+    """Even normal completion must not retry a failed home or release a load."""
 
     async def run() -> None:
-        api = await _simulator()
+        api = await _simulator(only_gripper)
         error = StallOrCollisionDetectedError()
         with (
             patch.object(
                 api, "home", new_callable=AsyncMock, side_effect=error
             ) as home,
-            patch.object(api, "clean_up", new_callable=AsyncMock) as clean_up,
+            patch.object(
+                api,
+                "clean_up",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("cleanup failed") if cleanup_fails else None,
+            ) as clean_up,
+            patch.object(api, "ungrip", new_callable=AsyncMock) as ungrip,
         ):
-            with pytest.raises(StallOrCollisionDetectedError):
-                if stage == "recover":
-                    await lifetime._recover_from_stall(api, 1, "rig")
-                else:
-                    await lifetime._finish(api, "rig", True)
+            with pytest.raises(StallOrCollisionDetectedError) as raised:
+                await lifetime._finish(api, True)
+            assert raised.value is error
             home.assert_awaited_once_with(lifetime.GRIPPER_AXES)
-            if stage == "finish":
-                clean_up.assert_awaited_once()
+            clean_up.assert_awaited_once()
+            ungrip.assert_not_awaited()
         await api.clean_up()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["robot", "rig"])
+@pytest.mark.parametrize(
+    "stage,phase",
+    [
+        ("_home_gripper", "Home"),
+        ("_pick", "Picking"),
+        ("_hold", "Holding"),
+        ("_drop", "Dropping"),
+    ],
+)
+def test_failed_recovery_aborts_without_cleanup_motion(
+    mode: str,
+    stage: str,
+    phase: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A recovery error ends the run without cleanup homing or a next cycle."""
+    monkeypatch.setenv("TESTING_DATA_DIR", str(tmp_path))
+
+    async def run() -> None:
+        api = await _simulator(mode == "rig")
+        error = StallOrCollisionDetectedError()
+        recovery_error = RuntimeError("recovery failed")
+        manifest = tmp_path / "completed.json"
+        try:
+            with (
+                patch.object(
+                    lifetime, "build_async_ot3_hardware_api", return_value=api
+                ),
+                patch.object(
+                    lifetime, stage, new_callable=AsyncMock, side_effect=error
+                ) as failed_stage,
+                patch.object(
+                    lifetime,
+                    "_recover_from_stall",
+                    new_callable=AsyncMock,
+                    side_effect=recovery_error,
+                ) as recover,
+                patch.object(api, "home", wraps=api.home) as home,
+                patch.object(api, "move_to", wraps=api.move_to) as move_to,
+                patch.object(api, "ungrip", wraps=api.ungrip) as ungrip,
+                patch.object(api, "clean_up", wraps=api.clean_up) as clean_up,
+            ):
+                with pytest.raises(RuntimeError) as raised:
+                    await lifetime._main(
+                        True,
+                        False,
+                        True,
+                        mode,
+                        3,
+                        20,
+                        0,
+                        25,
+                        5,
+                        "1_4",
+                        result_manifest=manifest,
+                    )
+                assert raised.value is recovery_error
+                failed_stage.assert_awaited_once()
+                recover.assert_awaited_once_with(api, 1, mode, 5, lifetime.MAX_STALLS)
+                # Only initial slot positioning and the current cycle's home
+                # are permitted. In particular, no full-home fallback occurs.
+                assert home.await_count == (int(mode == "robot") + int(phase != "Home"))
+                assert move_to.await_count == (
+                    int(mode == "robot") * (1 + int(phase == "Dropping"))
+                )
+                ungrip.assert_not_awaited()
+                clean_up.assert_awaited_once()
+            rows = next(tmp_path.rglob("*.csv")).read_text().splitlines()
+            assert sum(f",Stall-{phase}," in row for row in rows) == 1
+            assert not any(",2," in row for row in rows if ",SIMULATION," in row)
+            assert not manifest.exists()
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
+
+
+def test_failed_positioning_recovery_does_not_start_cycle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A positioning failure must not start a cycle or trigger cleanup homing."""
+    monkeypatch.setenv("TESTING_DATA_DIR", str(tmp_path))
+
+    async def run() -> None:
+        api = await _simulator(False)
+        try:
+            with (
+                patch.object(
+                    lifetime, "build_async_ot3_hardware_api", return_value=api
+                ),
+                patch.object(
+                    lifetime,
+                    "_move_above_slot",
+                    new_callable=AsyncMock,
+                    side_effect=StallOrCollisionDetectedError(),
+                ) as position,
+                patch.object(
+                    lifetime,
+                    "_recover_from_stall",
+                    new_callable=AsyncMock,
+                    side_effect=StallOrCollisionDetectedError(),
+                ) as recover,
+                patch.object(api, "home", new_callable=AsyncMock) as home,
+                patch.object(api, "ungrip", new_callable=AsyncMock) as ungrip,
+                patch.object(api, "clean_up", wraps=api.clean_up) as clean_up,
+            ):
+                with pytest.raises(StallOrCollisionDetectedError):
+                    await lifetime._main(
+                        True, False, True, "robot", 3, 20, 0, 25, 5, "1_4"
+                    )
+                position.assert_awaited_once()
+                recover.assert_awaited_once_with(
+                    api, 1, "robot", 5, lifetime.MAX_STALLS
+                )
+                home.assert_not_awaited()
+                ungrip.assert_not_awaited()
+                clean_up.assert_awaited_once()
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_abort_preserves_original_error_even_if_cleanup_fails(
+    cancelled: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unexpected failure or cancellation under load must not cause exit motion."""
+    monkeypatch.setenv("TESTING_DATA_DIR", str(tmp_path))
+
+    async def run() -> None:
+        api = await _simulator()
+        error = (
+            asyncio.CancelledError() if cancelled else RuntimeError("load check failed")
+        )
+        try:
+            with (
+                patch.object(
+                    lifetime, "build_async_ot3_hardware_api", return_value=api
+                ),
+                patch.object(
+                    lifetime, "_hold", new_callable=AsyncMock, side_effect=error
+                ),
+                patch.object(api, "home", wraps=api.home) as home,
+                patch.object(api, "ungrip", new_callable=AsyncMock) as ungrip,
+                patch.object(
+                    api,
+                    "clean_up",
+                    new_callable=AsyncMock,
+                    side_effect=RuntimeError("cleanup failed"),
+                ) as clean_up,
+            ):
+                with pytest.raises(type(error)) as raised:
+                    await lifetime._main(
+                        True, False, True, "rig", 3, 20, 0, 25, 5, "1_4"
+                    )
+                assert raised.value is error
+                home.assert_awaited_once_with(lifetime.GRIPPER_AXES)
+                ungrip.assert_not_awaited()
+                clean_up.assert_awaited_once()
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["robot", "rig"])
+def test_recovery_opens_jaws_before_homing_and_restores_pick_position(
+    mode: str,
+) -> None:
+    """Recovery unloads before lifting and returns the next pick to the fixture."""
+
+    async def run() -> None:
+        api = await _simulator(mode == "rig")
+        try:
+            if mode == "robot":
+                await lifetime._move_above_slot(api, OT3Mount.GRIPPER, 5)
+            else:
+                await lifetime._home_gripper(api)
+            await lifetime._pick(
+                api, OT3Mount.GRIPPER, Point(0, 0, -25), 20, True, mode
+            )
+            before = dict(await api._backend.update_position())
+            events = []
+            real_open, real_home = api.home_gripper_jaw, api.home
+
+            async def open_jaws(*args: Any, **kwargs: Any) -> None:
+                events.append("open")
+                await real_open(*args, **kwargs)
+
+            async def home(*args: Any, **kwargs: Any) -> None:
+                events.append("home")
+                await real_home(*args, **kwargs)
+
+            with (
+                patch.object(api, "home_gripper_jaw", side_effect=open_jaws),
+                patch.object(api, "home", side_effect=home) as home_mock,
+            ):
+                await lifetime._recover_from_stall(api, 1, mode, 5)
+                assert events[:2] == ["open", "home"]
+                if mode == "rig":
+                    home_mock.assert_awaited_once_with([Axis.Z_G])
+            await lifetime._home_gripper(api)
+            await lifetime._pick(
+                api, OT3Mount.GRIPPER, Point(0, 0, -25), 20, True, mode
+            )
+            after = await api._backend.update_position()
+            for axis in [Axis.X, Axis.Y, Axis.Z_G]:
+                assert after[axis] == pytest.approx(before[axis])
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["robot", "rig"])
+@pytest.mark.parametrize(
+    "unlimited,failure",
+    [
+        (False, "open"),
+        (False, "home"),
+        (False, "limit"),
+        (True, "open"),
+        (True, "home"),
+    ],
+)
+def test_recovery_failure_or_limit_stops_before_further_motion(
+    mode: str, unlimited: bool, failure: str
+) -> None:
+    """Neither unloading nor homing failures can be swallowed or retried."""
+
+    async def run() -> None:
+        api = await _simulator(mode == "rig")
+        error = StallOrCollisionDetectedError()
+        try:
+            with (
+                patch.object(
+                    api,
+                    "home_gripper_jaw",
+                    new_callable=AsyncMock,
+                    side_effect=error if failure == "open" else None,
+                ) as open_jaws,
+                patch.object(
+                    api, "home", new_callable=AsyncMock, side_effect=error
+                ) as home,
+                patch.object(api, "move_to", new_callable=AsyncMock) as move,
+            ):
+                count = (
+                    100
+                    if unlimited
+                    else lifetime.MAX_STALLS + 1
+                    if failure == "limit"
+                    else 1
+                )
+                expected = (
+                    RuntimeError
+                    if failure == "limit"
+                    else StallOrCollisionDetectedError
+                )
+                with pytest.raises(expected) as raised:
+                    await lifetime._recover_from_stall(
+                        api, count, mode, 5, 0 if unlimited else lifetime.MAX_STALLS
+                    )
+                if failure == "limit":
+                    open_jaws.assert_not_awaited()
+                else:
+                    assert raised.value is error
+                    open_jaws.assert_awaited_once()
+                assert home.await_count == int(failure == "home")
+                move.assert_not_awaited()
+        finally:
+            await api.clean_up()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["robot", "rig"])
+@pytest.mark.parametrize("stage", ["_home_gripper", "_pick", "_hold", "_drop"])
+def test_cycle_continues_after_successful_recovery(
+    mode: str,
+    stage: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A single failed cycle recovers, then completes the next cycle at its slot."""
+    monkeypatch.setenv("TESTING_DATA_DIR", str(tmp_path))
+
+    async def run() -> None:
+        api = await _simulator(mode == "rig")
+        real_stage = getattr(lifetime, stage)
+        calls = 0
+
+        async def fail_once(*args: Any, **kwargs: Any) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise StallOrCollisionDetectedError()
+            await real_stage(*args, **kwargs)
+
+        with (
+            patch.object(lifetime, "build_async_ot3_hardware_api", return_value=api),
+            patch.object(lifetime, stage, side_effect=fail_once),
+            patch.object(
+                lifetime, "_recover_from_stall", wraps=lifetime._recover_from_stall
+            ) as recover,
+        ):
+            await lifetime._main(True, False, True, mode, 2, 20, 0, 25, 5, "1_4")
+            recover.assert_awaited_once_with(api, 1, mode, 5, lifetime.MAX_STALLS)
+        rows = next(tmp_path.rglob("*.csv")).read_text().splitlines()
+        assert sum(",Stall-" in row for row in rows) == 1
+        for phase in ["Picking", "Holding", "Dropping"]:
+            assert any(f",2,SIMULATION,{phase}," in row for row in rows)
 
     asyncio.run(run())
 
@@ -186,5 +514,62 @@ def test_invalid_rig_setup_does_not_home(overrides: dict[str, Any]) -> None:
                 home.assert_not_awaited()
         finally:
             await api.clean_up()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["robot", "rig"])
+def test_unlimited_stalls_recover_beyond_default_limit(
+    mode: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Six consecutive stalls are logged and recovered before a successful cycle."""
+    monkeypatch.setenv("TESTING_DATA_DIR", str(tmp_path))
+
+    async def run() -> None:
+        api = await _simulator(mode == "rig")
+        real_hold = lifetime._hold
+        calls = 0
+
+        async def hold(*args: Any, **kwargs: Any) -> None:
+            nonlocal calls
+            calls += 1
+            if calls <= 6:
+                raise StallOrCollisionDetectedError()
+            await real_hold(*args, **kwargs)
+
+        with (
+            patch.object(lifetime, "build_async_ot3_hardware_api", return_value=api),
+            patch.object(lifetime, "_hold", side_effect=hold),
+            patch.object(
+                lifetime, "_recover_from_stall", wraps=lifetime._recover_from_stall
+            ) as recover,
+        ):
+            await lifetime._main(
+                True, False, True, mode, 7, 20, 0, 25, 5, "1_4", max_stalls=0
+            )
+            assert recover.await_count == 6
+            recover.assert_awaited_with(api, 6, mode, 5, 0)
+        rows = next(tmp_path.rglob("*.csv")).read_text().splitlines()
+        assert "Max Stalls,0" in rows
+        assert sum(",Stall-Holding," in row for row in rows) == 6
+        assert any(",7,SIMULATION,Dropping," in row for row in rows)
+
+    asyncio.run(run())
+
+
+def test_negative_max_stalls_rejected_before_hardware_setup() -> None:
+    """Invalid recovery options cannot initialize hardware or move axes."""
+
+    async def run() -> None:
+        with patch.object(
+            lifetime, "build_async_ot3_hardware_api", new_callable=AsyncMock
+        ) as build:
+            with pytest.raises(ValueError, match="Max stalls"):
+                await lifetime._main(
+                    True, False, True, "rig", 1, 20, 0, 25, 5, "1_4", max_stalls=-1
+                )
+            build.assert_not_awaited()
 
     asyncio.run(run())

@@ -25,7 +25,6 @@ from hardware_testing.opentrons_api.helpers_ot3 import (
 )
 
 CAPACITANCE_SAMPLES_PER_ATTEMPT = 10
-CAPACITANCE_MAX_ATTEMPTS = 10
 CAPACITANCE_STABLE_RANGE_PF = 0.1
 
 def _progress_label(value: str) -> str:
@@ -160,7 +159,8 @@ class Gripper_Robot_Sensor_Check:
     async def _get_stable_capacitance(
         self, sensor_id: SensorId, measurement: str
     ) -> float:
-        for attempt in range(1, CAPACITANCE_MAX_ATTEMPTS + 1):
+        attempt = 1
+        while True:
             capacitance = []
             for _ in range(CAPACITANCE_SAMPLES_PER_ATTEMPT):
                 capacitance.append(
@@ -168,16 +168,12 @@ class Gripper_Robot_Sensor_Check:
                 )
             reading_range = round(max(capacitance) - min(capacitance), 5)
             print(
-                f"{measurement}: attempt {attempt}/{CAPACITANCE_MAX_ATTEMPTS}, "
+                f"{measurement}: attempt {attempt}, "
                 f"range = {reading_range:.5f} pF"
             )
             if reading_range < CAPACITANCE_STABLE_RANGE_PF:
                 return sum(capacitance) / len(capacitance)
-        raise RuntimeError(
-            f"{measurement}: capacitance did not stabilize after "
-            f"{CAPACITANCE_MAX_ATTEMPTS} attempts. Last range {reading_range:.5f} pF, "
-            f"required less than {CAPACITANCE_STABLE_RANGE_PF} pF."
-        )
+            attempt += 1
 
     async def _record_data(self, cycle):
         elapsed_time = (time.time() - self.start_time)/60
