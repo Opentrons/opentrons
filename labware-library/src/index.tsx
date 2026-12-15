@@ -1,6 +1,7 @@
 // labware library entry
-import { HashRouter, Route, Routes } from 'react-router-dom'
 import { createRoot, hydrateRoot } from 'react-dom/client'
+import { HashRouter, Route, Routes } from 'react-router-dom'
+
 import { App } from './components/App'
 import { LabwareCreator } from './labware-creator'
 
@@ -29,4 +30,3 @@ if ($root.hasChildNodes()) {
 } else {
   createRoot($root).render(<Root />)
 }
-
