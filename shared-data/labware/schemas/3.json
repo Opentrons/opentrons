@@ -787,6 +787,16 @@
             }
           }
         },
+        "deepWell96ThermalCouplingAsChild": {
+          "type": "object",
+          "required": ["wellExteriorBottomZ"],
+          "properties": {
+            "wellExteriorBottomZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's exterior wells to the bottom of the labware.",
+              "type": "number"
+            }
+          }
+        },
         "screwAnchoredAsParent": {
           "description": "The labware provides a threaded hole into which a child deck item may be screwed securely.",
           "type": "object",

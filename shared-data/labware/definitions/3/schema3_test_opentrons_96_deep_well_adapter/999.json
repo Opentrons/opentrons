@@ -50,10 +50,10 @@
     "quirks": [],
     "isTiprack": false,
     "isMagneticModuleCompatible": false,
-    "loadName": "opentrons_96_deep_well_adapter"
+    "loadName": "schema3_test_opentrons_96_deep_well_adapter"
   },
   "namespace": "opentrons",
-  "version": 2,
+  "version": 999,
   "schemaVersion": 3,
   "allowedRoles": ["adapter"],
   "$otSharedSchema": "#/labware/schemas/3"

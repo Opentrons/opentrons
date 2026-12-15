@@ -212,6 +212,10 @@ class DeepWell96ThermalCouplingAsParentFeature(TypedDict):
     a1CenterY: float
 
 
+class DeepWell96ThermalCouplingAsChildFeature(TypedDict):
+    wellExteriorBottomZ: float
+
+
 class ScrewAnchoredAsParentFeature(TypedDict):
     screwCenter: Vector3D
 
@@ -245,6 +249,9 @@ class LocatingFeatures(TypedDict):
     ]
     deepWell96ThermalCouplingAsParent: NotRequired[
         DeepWell96ThermalCouplingAsParentFeature
+    ]
+    deepWell96ThermalCouplingAsChild: NotRequired[
+        DeepWell96ThermalCouplingAsChildFeature
     ]
     screwAnchoredAsParent: NotRequired[ScrewAnchoredAsParentFeature]
     screwAnchoredAsChild: NotRequired[ScrewAnchoredAsChildFeature]
