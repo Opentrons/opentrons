@@ -21,6 +21,7 @@ interface DeckLabelSetProps {
   invert?: boolean
   showModuleIcon?: boolean
   showBorder?: boolean
+  disablePointerEvents?: boolean
 }
 //  +15/30 to leave room for the deck info label to be fully visible in the viewbox
 const WIDTH_ADJUSTED = 15
@@ -39,6 +40,7 @@ const DeckLabelSetComponent = (
     invert = false,
     showModuleIcon = false,
     showBorder = true,
+    disablePointerEvents,
   } = props
 
   return (
@@ -47,8 +49,10 @@ const DeckLabelSetComponent = (
       y={y}
       width={width + WIDTH_ADJUSTED}
       height={height + HEIGHT_ADJUSTED}
+      outerProps={disablePointerEvents ? { pointerEvents: 'none' } : undefined}
       innerDivProps={{
         transform: `rotate(180deg) scaleX(-1) scaleY(${invert ? '-1' : '1'})`,
+        ...(!!disablePointerEvents ? { pointerEvents: 'none' } : {}),
       }}
     >
       <Box position={POSITION_RELATIVE} width="100%" height="100%">

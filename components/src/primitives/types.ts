@@ -90,6 +90,7 @@ export interface LayoutProps {
   wordSpacing?: string | number
   cursor?: CSSProperties['cursor']
   overflowWrap?: string
+  pointerEvents?: CSSProperties['pointerEvents']
 }
 
 export interface PositionProps {
