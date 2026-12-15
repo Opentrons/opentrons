@@ -122,7 +122,8 @@ const Placeholder = (): JSX.Element => {
             y={0}
             width={DEFAULT_X_DIMENSION}
             height={DEFAULT_Y_DIMENSION}
-            innerDivProps={{ className: styles.error_text_wrapper }}
+            innerDivProps={{ transform: 'scale(1, -1)' }}
+            innerDivEvents={{ className: styles.error_text_wrapper }}
           >
             <div className={styles.error_text}>
               Add missing info to see labware preview
