@@ -277,7 +277,7 @@ Load the riser directly onto the deck with [`ProtocolContext.load_adapter()`][op
 You can load auto-sealing lids in a few ways:
 
 - Load a single auto-sealing lid onto a compatible location (labware or the deck riser) with the appropriate `load_labware()` method.
-- Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to 5 auot-sealing lids directly on the deck or on the deck riser.
+- Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to 5 auto-sealing lids directly on the deck or on the deck riser.
 - Use [`Labware.load_lid_stack()`][opentrons.protocol_api.Labware.load_lid_stack] to load a single auto-sealing lid directly on the deck.
 
 If you try to stack more than five lids, either by loading or moving them, the API will raise an error.
