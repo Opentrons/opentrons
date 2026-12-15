@@ -55,7 +55,7 @@
     }
   },
   "gripForce": 15,
-  "gripHeightFromLabwareBottom": 21.9,
+  "gripHeightFromLabwareOrigin": 21.9,
   "wells": {
     "A1": {
       "depth": 38.05,
