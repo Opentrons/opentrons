@@ -168,7 +168,7 @@ tips_partial = protocol.load_labware(
 
 Tip consumption represents a major consideration in 96-channel protocols.
 A single full pickup uses 96 tips, making tip management critical for workflow efficiency.
-The pipette supports **variable tip pickup** through the Python API, enabling
+The pipette supports **partial tip pickup** through the Python API, enabling
 three distinct strategies:
 
 **1. Full 96-tip operations** maximize throughput for plate replication:
@@ -201,6 +201,20 @@ pipette.configure_nozzle_layout(
 The most efficient protocols minimize configuration changes, grouping similar operations together.
 Staging areas (slots A1-A4) can store additional tip racks, with the Gripper automatically
 replenishing tips during long runs.
+
+### Partial tip pickup with the Flex Vacuum Module
+
+The Flex Vacuum Module (loaded in slot A3) may have a collar placed in slot A3 or A4 that can block a pipette from partial tip pickup. 
+
+- When a collar is in slot A3:
+    - the 8- and 96-channel pipettes cannot access labware in slot B3 starting in row H (starting with H1 or H12; including all partial column layouts).
+    - the 96-channel pipette cannot access labware in slot A2 starting in column 1 (starting with A1 or H1).
+    - The 8- and 96-channel pipettes can access labware in slot B3 starting in row A (starting with A1 or A12; including column layouts).
+    - The 96-channel pipette can access labware in slot A2 or A3 starting with column 12 (starting with A12 or H12).
+- When a collar is in slot A4: 
+    - the 96-channel pipette cannot access labware in slot A3 starting in column 1 (starting with A1 or H1).
+
+Partial tip errors mean a collision can happen with the labware, slot, pipette, and tip selections. Fix the errors by moving labware to a slot not directly adjacent to the collar, or move the collar out of the adjacent slot. 
 
 ## Module integration patterns
 

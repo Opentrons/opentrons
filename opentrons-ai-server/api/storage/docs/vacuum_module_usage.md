@@ -82,7 +82,13 @@ short_collar=filter_plate.load_adapter("opentrons_vacuum_manifold_collar_short")
 - A proper seal is critical for vacuum module function. Use `start_set_vacuum_pressure()` and its `duration` and `timeout` paramters to run an automated test. The API will raise an error if the module fails to reach the target pressure. 
 - Use `move_to_dock()` to move a collar stack from the vacuum module in A3 to the dock in A4. 
 - Moving a collar moves the collar and any labware placed on top of it. 
-- Use the locations `vacuum` for the vacuum module in slot A3 and `collar` for a collar on the dock in slot A4. 
+- Use the locations `vacuum` for the vacuum module in slot A3 and `collar` for a collar on the dock in slot A4.
+- Use `close_vent()` to close the vent before starting the vacuum pump. 
+- When using `start_set_vacuum_pressure()` or `start_set_vacuum_power()`, other Flex commands, like Thermocycler profiles, pipetting, or Heater-Shaker or Temperature Module actions, can be completed simultaneously.
+- Users should choose between closed and open loop pressure control: 
+    - Closed loop pressure control maintains a constant and exact vacuum pressure and uses `start_set_vacuum_pressure()`. 
+    - Open loop pressure control may not maintain an exact pressure and is useful for tasks that don't require a precise vacuum pressure: use `start_set_vacuum_power()` for a task like removing liquid to waste quickly or flushing the system.
+- Always deactivate the vacuum after use. This is required to move filter plates or collars from the vacuum module or to pipette into a plate on the module. Use the paramters `equalize_time` and `vent_after=True` to give the vacuum a number of seconds (time) to equalize the pressure back to normal. 
 
 ### Rules
 
