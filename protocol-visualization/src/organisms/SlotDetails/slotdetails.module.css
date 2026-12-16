@@ -17,6 +17,12 @@
 .slot_details {
   border-radius: var(--border-radius-8);
   background-color: var(--white);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.slot_details::-webkit-scrollbar {
+  display: none;
 }
 
 .command_step_header {
