@@ -63,7 +63,7 @@ vacuum=protocol.load_module(
 
 # load collection plate
 collection_plate=vacuum.load_labware(
-    load_name="opentrons_96_wellplate_200ul_pcr_full_skirt",
+    name="opentrons_96_wellplate_200ul_pcr_full_skirt",
     label="Collection Plate"
 )
 
@@ -79,7 +79,7 @@ short_collar=filter_plate.load_adapter("opentrons_vacuum_manifold_collar_short")
 
 ### Using in a protocol
 
-- A proper seal is critical for vacuum module function. Use `start_set_vacuum_pressure()` and its `duration` and `timeout` paramters to run an automated test. The API will raise an error if the module fails to reach the target pressure. 
+- A proper seal is critical for vacuum module function. Use `start_set_vacuum_pressure()` and its `duration_s` and `timeout_s` paramters to run an automated test. The API will raise an error if the module fails to reach the target pressure. 
 - Use `move_to_dock()` to move a collar stack from the vacuum module in A3 to the dock in A4. 
 - Moving a collar moves the collar and any labware placed on top of it. 
 - Use the locations `vacuum` for the vacuum module in slot A3 and `collar` for a collar on the dock in slot A4.
@@ -88,7 +88,7 @@ short_collar=filter_plate.load_adapter("opentrons_vacuum_manifold_collar_short")
 - Users should choose between closed and open loop pressure control: 
     - Closed loop pressure control maintains a constant and exact vacuum pressure and uses `start_set_vacuum_pressure()`. 
     - Open loop pressure control may not maintain an exact pressure and is useful for tasks that don't require a precise vacuum pressure: use `start_set_vacuum_power()` for a task like removing liquid to waste quickly or flushing the system.
-- Always deactivate the vacuum after use. This is required to move filter plates or collars from the vacuum module or to pipette into a plate on the module. Use the paramters `equalize_time` and `vent_after=True` to give the vacuum a number of seconds (time) to equalize the pressure back to normal. 
+- Always deactivate the vacuum after use. This is required to move filter plates or collars from the vacuum module or to pipette into a plate on the module. Use the parameters `equalize_time_s` and `vent_after=True` to give the vacuum a number of seconds (time) to equalize the pressure back to normal. 
 
 ### Rules
 
@@ -96,6 +96,6 @@ Additional vacuum module rules:
 
 - Support grids are optional and do not have a load name to add to the protocol. Users should add them to their stack. Include a comment in the Python file to remind users to add a support grid.
 - Specify all spacers are collars by loading in the stack.
-- Use `load_adapter_to_dock()` to load a collar directly on top of the vacuum module in A3 and `load_adapter()` to load spacers.
+- Use `load_adapter_to_dock()` to load a collar on the dock (slot A4) and `load_adapter()` to load a collar or spacers on the vacuum module in slot A3.
 - Filter plates cannot be placed on an empty deck slot. Load them on an adapter like a collar, the vacuum module in slot A3, or nested inside of a deeper well plate.
 - The Flex Gripper cannot move spacers. 
