@@ -55,7 +55,7 @@ jobs:
         working-directory: ./analyses-snapshot-testing
         run: make gen-chunks
       - name: Save Chunks
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chunks
           path: analyses-snapshot-testing/chunks/
@@ -107,7 +107,7 @@ jobs:
       - name: Setup the project
         working-directory: ./analyses-snapshot-testing
         run: make setup
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: chunks
           path: analyses-snapshot-testing/chunks/
@@ -115,7 +115,7 @@ jobs:
         working-directory: ./analyses-snapshot-testing
         run: make analyze-chunk CHUNK=${{ matrix.chunk.chunk_id }}
       - name: Upload Analysis Results
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Each chunk uploads its files as one artifact named after the chunk
           name: analysis-results-${{ matrix.chunk.chunk_id }}.zip
@@ -146,7 +146,7 @@ jobs:
         working-directory: ./analyses-snapshot-testing
         run: make setup
       - name: Download All Analysis Results
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: analysis-results-*
           path: all_analysis_results
@@ -172,7 +172,7 @@ jobs:
 
       - name: Upload Report
         if: '!cancelled()'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-report
           path: analyses-snapshot-testing/results/

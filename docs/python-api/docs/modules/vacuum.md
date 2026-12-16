@@ -65,7 +65,7 @@ collar = vacuum.load_adapter_to_dock("opentrons_vacuum_manifold_collar_short")
 
 # Load the sample filter plate onto the staged collar
 filter_plate = collar.load_labware(
-    load_name="millipore_96_wellplate_500ul_ultracel_filter",
+    name="millipore_96_wellplate_500ul_ultracel_filter",
     label="Sample Filter Plate"
 )
 ```
