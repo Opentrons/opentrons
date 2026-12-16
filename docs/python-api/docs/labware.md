@@ -86,7 +86,7 @@ Tip rack lids can't be stacked or placed on the deck.
 
 ## Loading lid stacks 
 
-You might need multiple lids during your protocol. Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack up to five compatible lids on a deck slot, or use [`Labware.load_lid_stack()`][opentrons.protocol_api.labware.Labware.load_lid_stack] to stack Opentrons Tough Auto-Sealing Lids on the deck riser or other compatible adapter.
+You might need multiple lids during your protocol. Use [`ProtocolContext.load_lid_stack()`][opentrons.protocol_api.ProtocolContext.load_lid_stack] to stack compatible lids on a deck slot, or use [`Labware.load_lid_stack()`][opentrons.protocol_api.labware.Labware.load_lid_stack] to stack up to five Opentrons Tough Auto-Sealing Lids on the deck riser or other compatible adapter.
 
 ```python
 lid_stack = protocol.load_lid_stack(
