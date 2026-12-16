@@ -463,7 +463,7 @@ def _get_standardized_parent_deck_item(
         )
 
 
-def _parent_deck_item_to_child_labware_feature_offset(
+def _parent_deck_item_to_child_labware_feature_offset(  # noqa: C901
     child_labware: LabwareDefinition3,
     parent_deck_item: _Labware3SupportedParentDefinition,
     underlying_ancestor_orientation: ModuleOrientation,
