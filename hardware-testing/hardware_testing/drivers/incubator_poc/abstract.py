@@ -7,9 +7,9 @@ from .types import (
     LimitSwitchStatus,
     MoveParams,
     MoveResult,
-    StackerAxis,
-    StackerInfo,
-    StallGuardParams
+    IncubatorPocAxis,
+    IncubatorPocInfo,
+    StallGuardParams,
 )
 
 
@@ -28,7 +28,7 @@ class AbstractIncubatorPocDriver(Protocol):
         """Check connection to stacker."""
         ...
 
-    async def get_device_info(self) -> StackerInfo:
+    async def get_device_info(self) -> IncubatorPocInfo:
         """Get Device Info."""
         ...
 
@@ -36,7 +36,7 @@ class AbstractIncubatorPocDriver(Protocol):
         """Set Serial Number."""
         ...
 
-    async def enable_motors(self, axis: List[StackerAxis]) -> None:
+    async def enable_motors(self, axis: List[IncubatorPocAxis]) -> None:
         """Enables the axis motor if present, disables it otherwise."""
         ...
 
@@ -44,39 +44,39 @@ class AbstractIncubatorPocDriver(Protocol):
         """Stop all motor movement."""
         ...
 
-    async def set_run_current(self, axis: StackerAxis, current: float) -> None:
+    async def set_run_current(self, axis: IncubatorPocAxis, current: float) -> None:
         """Set axis peak run current in amps."""
         ...
 
-    async def set_ihold_current(self, axis: StackerAxis, current: float) -> None:
+    async def set_ihold_current(self, axis: IncubatorPocAxis, current: float) -> None:
         """Set axis hold current in amps."""
         ...
 
     async def set_stallguard_threshold(
-        self, axis: StackerAxis, enable: bool, threshold: int
+        self, axis: IncubatorPocAxis, enable: bool, threshold: int
     ) -> None:
         """Enables and sets the stallguard threshold for the given axis motor."""
         ...
 
     async def set_motor_driver_register(
-        self, axis: StackerAxis, reg: int, value: int
+        self, axis: IncubatorPocAxis, reg: int, value: int
     ) -> None:
         """Set the register of the given motor axis driver to the given value."""
         ...
 
-    async def get_motor_driver_register(self, axis: StackerAxis, reg: int) -> int:
+    async def get_motor_driver_register(self, axis: IncubatorPocAxis, reg: int) -> int:
         """Gets the register value of the given motor axis driver."""
         ...
 
-    async def get_motion_params(self, axis: StackerAxis) -> MoveParams:
+    async def get_motion_params(self, axis: IncubatorPocAxis) -> MoveParams:
         """Get the motion parameters used by the given axis motor."""
         ...
 
-    async def get_stallguard_threshold(self, axis: StackerAxis) -> StallGuardParams:
+    async def get_stallguard_threshold(self, axis: IncubatorPocAxis) -> StallGuardParams:
         """Get the stallguard parameters by the given axis motor."""
         ...
 
-    async def get_limit_switch(self, axis: StackerAxis, direction: Direction) -> bool:
+    async def get_limit_switch(self, axis: IncubatorPocAxis, direction: Direction) -> bool:
         """Get limit switch status.
 
         :return: True if limit switch is triggered, False otherwise
@@ -88,18 +88,18 @@ class AbstractIncubatorPocDriver(Protocol):
         ...
 
     async def move_in_mm(
-        self, axis: StackerAxis, distance: float, params: MoveParams | None = None
+        self, axis: IncubatorPocAxis, distance: float, params: MoveParams | None = None
     ) -> MoveResult:
         """Move axis by the given distance in mm."""
         ...
 
     async def move_to_limit_switch(
-        self, axis: StackerAxis, direction: Direction, params: MoveParams | None = None
+        self, axis: IncubatorPocAxis, direction: Direction, params: MoveParams | None = None
     ) -> MoveResult:
         """Move until limit switch is triggered."""
         ...
 
-    async def home_axis(self, axis: StackerAxis, direction: Direction) -> MoveResult:
+    async def home_axis(self, axis: IncubatorPocAxis, direction: Direction) -> MoveResult:
         """Home axis."""
         ...
 

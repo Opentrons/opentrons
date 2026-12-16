@@ -1,32 +1,23 @@
 import asyncio
-import base64
 import re
 from typing import List, Optional
 
 from .abstract import AbstractIncubatorPocDriver
-from .errors import MotorStallDetected, StackerErrorCodes
+from .errors import MotorStallDetected, IncubatorPocErrorCodes
 from .types import (
     GCODE,
-    ActiveRange,
     Direction,
     HardwareRevision,
     LEDColor,
     LEDPattern,
     LimitSwitchStatus,
-    MeasurementKind,
     MoveParams,
     MoveResult,
-    PlatformStatus,
-    SpadMapID,
-    StackerAxis,
-    StackerInfo,
+    IncubatorPocAxis,
+    IncubatorPocInfo,
     StallGuardParams,
 )
 from opentrons.drivers.asyncio.communication import AsyncResponseSerialConnection
-from opentrons.drivers.asyncio.communication.errors import (
-    NoResponse,
-    TaskNotReady,
-)
 from opentrons.drivers.command_builder import CommandBuilder
 
 INCUBATOR_POC_BAUDRATE = 115200
@@ -48,7 +39,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     """Incubator POC driver."""
 
     @classmethod
-    def parse_device_info(cls, response: str) -> StackerInfo:
+    def parse_device_info(cls, response: str) -> IncubatorPocInfo:
         """Parse stacker info."""
         _RE = re.compile(
             f"^{GCODE.DEVICE_INFO} FW:(?P<fw>\\S+) HW:Opentrons-flex-stacker-(?P<hw>\\S+) SerialNo:(?P<sn>\\S+)$"
@@ -56,7 +47,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         m = _RE.match(response)
         if not m:
             raise ValueError(f"Incorrect Response for device info: {response}")
-        return StackerInfo(
+        return IncubatorPocInfo(
             m.group("fw"), HardwareRevision(m.group("hw")), m.group("sn")
         )
 
@@ -85,7 +76,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         """Parse move params."""
         field_names = MoveParams.get_fields()
         pattern = r"\s".join(rf"{f}:(?P<{f}>(\d*\.)?\d+)" for f in field_names)
-        _RE = re.compile(rf"^{GCODE.GET_MOVE_PARAMS} M:([XZL]) {pattern}$")
+        _RE = re.compile(rf"^{GCODE.GET_MOVE_PARAMS} M:([RZP]) {pattern}$")
         m = _RE.match(response)
         if not m:
             raise ValueError(f"Incorrect Response for move params: {response}")
@@ -98,13 +89,13 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     @classmethod
     def parse_stallguard_params(cls, response: str) -> StallGuardParams:
         """Parse stallguard params."""
-        pattern = r"(?P<M>[XZL]):(?P<E>\d) T:(?P<T>\d+)"
+        pattern = r"(?P<M>[RZP]):(?P<E>\d) T:(?P<T>\d+)"
         _RE = re.compile(f"^{GCODE.GET_STALLGUARD_THRESHOLD} {pattern}$")
         m = _RE.match(response)
         if not m:
             raise ValueError(f"Incorrect Response for stallfguard params: {response}")
         return StallGuardParams(
-            axis=StackerAxis(m.group("M")),
+            axis=IncubatorPocAxis(m.group("M")),
             enabled=bool(int(m.group("E"))),
             threshold=int(m.group("T")),
         )
@@ -112,7 +103,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     @classmethod
     def parse_get_motor_register(cls, response: str) -> int:
         """Parse get motor register value."""
-        pattern = r"(?P<M>[XZL]):(?P<R>\d+) V:(?P<V>\d+)"
+        pattern = r"(?P<M>[RZP]):(?P<R>\d+) V:(?P<V>\d+)"
         _RE = re.compile(f"^{GCODE.GET_MOTOR_DRIVER_REGISTER} {pattern}$")
         m = _RE.match(response)
         if not m:
@@ -172,7 +163,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         """Check connection to stacker."""
         return await self._connection.is_open()
 
-    async def get_device_info(self) -> StackerInfo:
+    async def get_device_info(self) -> IncubatorPocInfo:
         """Get Device Info."""
         response = await self._connection.send_command(
             GCODE.DEVICE_INFO.build_command()
@@ -197,7 +188,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         if not re.match(rf"^{GCODE.SET_SERIAL_NUMBER}$", resp):
             raise ValueError(f"Incorrect Response for set serial number: {resp}")
 
-    async def enable_motors(self, axis: List[StackerAxis]) -> None:
+    async def enable_motors(self, axis: List[IncubatorPocAxis]) -> None:
         """Enables the axis motor if present, disables it otherwise."""
         command = GCODE.ENABLE_MOTORS.build_command()
         for a in axis:
@@ -212,7 +203,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         if not re.match(rf"^{GCODE.STOP_MOTORS}$", resp):
             raise ValueError(f"Incorrect Response for stop motors: {resp}")
 
-    async def set_run_current(self, axis: StackerAxis, current: float) -> None:
+    async def set_run_current(self, axis: IncubatorPocAxis, current: float) -> None:
         """Set axis peak run current in amps."""
         resp = await self._connection.send_command(
             GCODE.SET_RUN_CURRENT.build_command().add_float(axis.name, current)
@@ -220,7 +211,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         if not re.match(rf"^{GCODE.SET_RUN_CURRENT}$", resp):
             raise ValueError(f"Incorrect Response for set run current: {resp}")
 
-    async def set_ihold_current(self, axis: StackerAxis, current: float) -> None:
+    async def set_ihold_current(self, axis: IncubatorPocAxis, current: float) -> None:
         """Set axis hold current in amps."""
         resp = await self._connection.send_command(
             GCODE.SET_IHOLD_CURRENT.build_command().add_float(axis.name, current)
@@ -229,10 +220,10 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             raise ValueError(f"Incorrect Response for set ihold current: {resp}")
 
     async def set_stallguard_threshold(
-        self, axis: StackerAxis, enable: bool, threshold: int
+        self, axis: IncubatorPocAxis, enable: bool, threshold: int
     ) -> None:
         """Enables and sets the stallguard threshold for the given axis motor."""
-        assert axis != StackerAxis.L, "Stallguard not supported for L axis"
+        assert axis != IncubatorPocAxis.P, "Stallguard not supported for P axis"
         if not -64 < threshold < 63:
             raise ValueError(
                 f"Threshold value ({threshold}) should be between -64 and 63."
@@ -246,7 +237,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             raise ValueError(f"Incorrect Response for set stallguard threshold: {resp}")
 
     async def set_motor_driver_register(
-        self, axis: StackerAxis, reg: int, value: int
+        self, axis: IncubatorPocAxis, reg: int, value: int
     ) -> None:
         """Set the register of the given motor axis driver to the given value."""
         resp = await self._connection.send_command(
@@ -259,28 +250,28 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
                 f"Incorrect Response for set motor driver register: {resp}"
             )
 
-    async def get_motor_driver_register(self, axis: StackerAxis, reg: int) -> int:
+    async def get_motor_driver_register(self, axis: IncubatorPocAxis, reg: int) -> int:
         """Gets the register value of the given motor axis driver."""
         response = await self._connection.send_command(
             GCODE.GET_MOTOR_DRIVER_REGISTER.build_command().add_int(axis.name, reg)
         )
         return self.parse_get_motor_register(response)
 
-    async def get_motion_params(self, axis: StackerAxis) -> MoveParams:
+    async def get_motion_params(self, axis: IncubatorPocAxis) -> MoveParams:
         """Get the motion parameters used by the given axis motor."""
         response = await self._connection.send_command(
             GCODE.GET_MOVE_PARAMS.build_command().add_element(axis.name)
         )
         return self.parse_move_params(response)
 
-    async def get_stallguard_threshold(self, axis: StackerAxis) -> StallGuardParams:
+    async def get_stallguard_threshold(self, axis: IncubatorPocAxis) -> StallGuardParams:
         """Get the stallguard parameters by the given axis motor."""
         response = await self._connection.send_command(
             GCODE.GET_STALLGUARD_THRESHOLD.build_command().add_element(axis.name)
         )
         return self.parse_stallguard_params(response)
 
-    async def get_limit_switch(self, axis: StackerAxis, direction: Direction) -> bool:
+    async def get_limit_switch(self, axis: IncubatorPocAxis, direction: Direction) -> bool:
         """Get limit switch status.
 
         :return: True if limit switch is triggered, False otherwise
@@ -296,7 +287,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         return self.parse_limit_switch_status(response)
 
     async def move_in_mm(
-        self, axis: StackerAxis, distance: float, params: MoveParams | None = None
+        self, axis: IncubatorPocAxis, distance: float, params: MoveParams | None = None
     ) -> MoveResult:
         """Move axis by the given distance in mm."""
         command = self.append_move_params(
@@ -306,7 +297,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             params,
         )
         try:
-            resp = await self._connection.send_command(command, timeout=FS_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
             if not re.match(rf"^{GCODE.MOVE_TO}$", resp):
                 raise ValueError(f"Incorrect Response for move to: {resp}")
         except MotorStallDetected:
@@ -315,7 +306,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         return MoveResult.NO_ERROR
 
     async def move_to_limit_switch(
-        self, axis: StackerAxis, direction: Direction, params: MoveParams | None = None
+        self, axis: IncubatorPocAxis, direction: Direction, params: MoveParams | None = None
     ) -> MoveResult:
         """Move until limit switch is triggered."""
         command = self.append_move_params(
@@ -323,7 +314,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             params,
         )
         try:
-            resp = await self._connection.send_command(command, timeout=FS_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
             if not re.match(rf"^{GCODE.MOVE_TO_SWITCH}$", resp):
                 raise ValueError(f"Incorrect Response for move to switch: {resp}")
         except MotorStallDetected:
@@ -331,11 +322,11 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             return MoveResult.STALL_ERROR
         return MoveResult.NO_ERROR
 
-    async def home_axis(self, axis: StackerAxis, direction: Direction) -> MoveResult:
+    async def home_axis(self, axis: IncubatorPocAxis, direction: Direction) -> MoveResult:
         """Home axis."""
         command = GCODE.HOME_AXIS.build_command().add_int(axis.name, direction.value)
         try:
-            resp = await self._connection.send_command(command, timeout=FS_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
         except MotorStallDetected:
             self.reset_serial_buffers()
             return MoveResult.STALL_ERROR
@@ -395,7 +386,7 @@ async def main():
     driver = await IncubatorPocDriver.create(port="COM7", loop=asyncio.get_event_loop())
     info = await driver.get_device_info()
     print(f"Device info: {info}")
-    await driver.move_in_mm(StackerAxis.X, 50)
+    await driver.move_in_mm(IncubatorPocAxis.R, 50)
     await driver.disconnect()
 
 if __name__ == "__main__":
