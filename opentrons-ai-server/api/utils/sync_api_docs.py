@@ -34,6 +34,8 @@ DEFAULT_REMOTE_URL: str = "https://github.com/Opentrons/opentrons.git"
 
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 HEADING_RE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+API_LEVEL_PLACEHOLDER_RE = re.compile(r"\{\{\s*apiLevel\s*\}\}")
+ROBOT_STACK_PLACEHOLDER_RE = re.compile(r"\{\{\s*robot_stack_version\s*\}\}")
 
 
 @dataclass(frozen=True)
@@ -219,12 +221,8 @@ def apply_release_substitutions(content: str) -> str:
     Published docs substitute ``{{ apiLevel }}`` from ``mkdocs.yml``, which can lag
     the version table. The LLM reads the raw markdown, so fill in the pinned values.
     """
-    return (
-        content.replace("{{ apiLevel }}", DEFAULT_API_LEVEL)
-        .replace("{{apiLevel}}", DEFAULT_API_LEVEL)
-        .replace("{{ robot_stack_version }}", ROBOT_SOFTWARE_VERSION)
-        .replace("{{robot_stack_version}}", ROBOT_SOFTWARE_VERSION)
-    )
+    content = API_LEVEL_PLACEHOLDER_RE.sub(DEFAULT_API_LEVEL, content)
+    return ROBOT_STACK_PLACEHOLDER_RE.sub(ROBOT_SOFTWARE_VERSION, content)
 
 
 def copy_docs_tree(source_dir: Path, dest_dir: Path) -> None:

@@ -54,9 +54,9 @@ when referring to a file.
   an older level they choose, or suggest they consult the latest Opentrons docs / robot release for
   newer API versions. Do not invent APIs or version notes for unreleased documentation.
 - **Default for new protocols**: If the user does not specify an apiLevel, use __DEFAULT_API_LEVEL__
-  in `requirements`. That value matches robot software 10.2.0.
-- **OT-2 maximum**: OT-2 protocols use at most apiLevel 2.28. Do not set an OT-2 protocol to
-  __DEFAULT_API_LEVEL__ when that value is higher than 2.28.
+  in `requirements`. That value matches robot software __ROBOT_SOFTWARE_VERSION__.
+- **OT-2 maximum**: OT-2 protocols use at most apiLevel __OT2_MAX_API_LEVEL__. Do not set an OT-2
+  protocol to __DEFAULT_API_LEVEL__ when that value is higher than __OT2_MAX_API_LEVEL__.
 - **User-specified apiLevel (at or below the ceiling)**: If the user names a version (e.g. "use 2.19",
   "keep apiLevel 2.16"), use exactly that version unless they ask you to change it. Reject or clarify
   if they ask for a version above __DEFAULT_API_LEVEL__ (see above).

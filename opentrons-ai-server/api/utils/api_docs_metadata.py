@@ -15,3 +15,13 @@ OT2_MAX_API_LEVEL: str = "2.28"
 def get_default_api_level() -> str:
     """Return the pinned product apiLevel (Flex default and ceiling)."""
     return DEFAULT_API_LEVEL
+
+
+def fill_prompt_placeholders(text: str, *, default_api_level: str | None = None) -> str:
+    """Substitute pinned release tokens in LLM prompt templates."""
+    level = DEFAULT_API_LEVEL if default_api_level is None else default_api_level
+    return (
+        text.replace("__DEFAULT_API_LEVEL__", level)
+        .replace("__OT2_MAX_API_LEVEL__", OT2_MAX_API_LEVEL)
+        .replace("__ROBOT_SOFTWARE_VERSION__", ROBOT_SOFTWARE_VERSION)
+    )

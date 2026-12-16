@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from api.domain.anthropic_predict import AnthropicPredict
-from api.utils.api_docs_metadata import DEFAULT_API_LEVEL, get_default_api_level
+from api.utils.api_docs_metadata import DEFAULT_API_LEVEL, fill_prompt_placeholders, get_default_api_level
 from api.utils.api_docs_struct_curated import (
     CURATED_ABOUT_PATH,
     DOCS_V2_DIR,
@@ -44,13 +44,27 @@ def test_get_default_api_level_is_pinned() -> None:
 
 
 @pytest.mark.unit
+def test_fill_prompt_placeholders_uses_pinned_release() -> None:
+    filled = fill_prompt_placeholders("flex __DEFAULT_API_LEVEL__ ot2 __OT2_MAX_API_LEVEL__ sw __ROBOT_SOFTWARE_VERSION__")
+    assert filled == "flex 2.31 ot2 2.28 sw 10.2.0"
+    assert fill_prompt_placeholders("flex __DEFAULT_API_LEVEL__", default_api_level="2.19") == "flex 2.19"
+
+
+@pytest.mark.unit
 def test_apply_release_substitutions_uses_pinned_release() -> None:
-    content = 'requirements = {"apiLevel": "{{ apiLevel }}", "robotType": "Flex"}\nlatest software ({{ robot_stack_version }})'
+    content = "\n".join(
+        [
+            'requirements = {"apiLevel": "{{ apiLevel }}", "robotType": "Flex"}',
+            'tight = {"apiLevel":"{{apiLevel}}"}',
+            "latest software ({{ robot_stack_version }})",
+            "tight software ({{robot_stack_version}})",
+        ]
+    )
     rewritten = apply_release_substitutions(content)
-    assert '"2.31"' in rewritten
-    assert "10.2.0" in rewritten
-    assert "{{ apiLevel }}" not in rewritten
-    assert "{{ robot_stack_version }}" not in rewritten
+    assert rewritten.count('"2.31"') == 2
+    assert rewritten.count("10.2.0") == 2
+    assert "{{" not in rewritten
+    assert "}}" not in rewritten
 
 
 @pytest.mark.unit
