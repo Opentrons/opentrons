@@ -254,6 +254,22 @@ def requires_update(func: Wrapped) -> Wrapped:
     return cast(Wrapped, wrapper)
 
 
+def _identity_is_blank(pipette: ohc_tool_types.PipetteInformation) -> bool:
+    blank = getattr(pipette, "identity_blank", None)
+    if blank is not None:
+        return bool(blank)
+    # Legacy detectors discard serial padding, so cannot positively identify
+    # an erased EEPROM. Require the matching detector for ambiguous identities.
+    if (pipette.name_int == 0 and pipette.model == "0.0" and not pipette.serial) or (
+        pipette.name_int == 0xFFFF and pipette.model == "6553.5"
+    ):
+        raise UnsupportedHardwareCommand(
+            "Cannot verify a blank pipette identity with this hardware package. "
+            "Deploy the matching opentrons-hardware package."
+        )
+    return False
+
+
 def requires_provisioned_pipette(func: Wrapped) -> Wrapped:
     """Prevent motion with a physically mounted pipette of unknown geometry."""
 
@@ -1111,7 +1127,7 @@ class OT3Controller(FlexBackend):
     def _build_attached_pip(
         attached: ohc_tool_types.PipetteInformation, mount: OT3Mount
     ) -> AttachedPipette:
-        if attached.identity_blank or attached.name == FirmwarePipetteName.unknown:
+        if _identity_is_blank(attached) or attached.name == FirmwarePipetteName.unknown:
             raise InvalidPipetteName(name=attached.name_int, mount=mount.name)
         try:
             # TODO (lc 12-8-2022) We should return model as an int rather than
@@ -1152,7 +1168,7 @@ class OT3Controller(FlexBackend):
     def _generate_attached_instrs(
         attached: ohc_tool_types.ToolSummary,
     ) -> Iterator[Tuple[OT3Mount, OT3AttachedInstruments]]:
-        if attached.left and not attached.left.identity_blank:
+        if attached.left and not _identity_is_blank(attached.left):
             yield (
                 OT3Mount.LEFT,
                 OT3Controller._build_attached_pip(attached.left, OT3Mount.LEFT),
@@ -1171,7 +1187,7 @@ class OT3Controller(FlexBackend):
     @property
     def left_pipette_needs_provisioning(self) -> bool:
         left = self._subsystem_manager.tools.left
-        return left is not None and left.identity_blank
+        return left is not None and _identity_is_blank(left)
 
     async def get_attached_instruments(
         self, expected: Mapping[OT3Mount, PipetteName]

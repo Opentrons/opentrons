@@ -135,11 +135,16 @@ def test_calibration_does_not_rehome_with_probe_attached(
 ) -> None:
     """Calibration must not home a plunger after the probe is attached."""
     hardware = SimpleNamespace(
-        home=AsyncMock(), retract=AsyncMock(), is_simulator=False
+        home=AsyncMock(),
+        retract=AsyncMock(),
+        is_simulator=False,
+        hardware_pipettes={
+            OT3Mount.LEFT.to_mount(): SimpleNamespace(pipette_offset=object())
+        },
     )
     offset = Point(1, 2, 3)
     calibrate = AsyncMock(return_value=offset)
-    monkeypatch.setattr(qc, "calibrate_pipette", calibrate)
+    monkeypatch.setattr(qc, "find_pipette_offset", calibrate)
     qc._qc_observe("pressure", pressure_pa=8.0, sensor="S0")
     result = asyncio.run(
         qc._calibrate_pipette_patch(
@@ -153,7 +158,10 @@ def test_calibration_does_not_rehome_with_probe_attached(
         hardware, OT3Mount.LEFT, slot=5, probe=InstrumentProbeType.SECONDARY
     )
     assert trace.last_failure is None
-    assert [event["action"] for event in trace.events] == ["pressure", "calibration.probe"]
+    assert [event["action"] for event in trace.events] == [
+        "pressure",
+        "calibration.probe",
+    ]
 
 
 @pytest.mark.parametrize("as_bytes", [False, True])

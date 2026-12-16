@@ -85,6 +85,7 @@ def ot3_hardware_api(
         from opentrons.hardware_control.ot3api import OT3API
 
         mock = decoy.mock(cls=OT3API)
+        decoy.when(mock.left_pipette_needs_provisioning).then_return(False)
         decoy.when(mock.get_robot_type()).then_return(FlexRobotType)
         return mock
     except ImportError:
@@ -102,6 +103,16 @@ async def test_get_instruments_empty(
     result = await get_attached_instruments(hardware=ot3_hardware_api)
     assert result.content.data == []
     assert result.status_code == 200
+
+
+@pytest.mark.ot3_only
+async def test_get_blank_pipette(decoy: Decoy, ot3_hardware_api: OT3API) -> None:
+    decoy.when(ot3_hardware_api.left_pipette_needs_provisioning).then_return(True)
+    decoy.when(ot3_hardware_api.attached_gripper).then_return(None)
+    decoy.when(ot3_hardware_api.attached_pipettes).then_return({})
+    decoy.when(ot3_hardware_api.attached_subsystems).then_return({})
+    response = await get_attached_instruments(hardware=ot3_hardware_api)
+    assert response.content.data == []
 
 
 @pytest.mark.ot3_only

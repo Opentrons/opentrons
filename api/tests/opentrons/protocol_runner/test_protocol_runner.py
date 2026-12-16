@@ -715,6 +715,16 @@ async def test_load_legacy_python(
 
 
 @pytest.mark.parametrize(
+    "pending,operation",
+    [
+        (True, None),
+        (False, None),
+        (True, "bootstrap"),
+        (False, "bootstrap"),
+        (True, "write"),
+    ],
+)
+@pytest.mark.parametrize(
     "filename", ["provision_pipette_ot3.py", "renamed_protocol.py"]
 )
 @pytest.mark.parametrize(
@@ -737,6 +747,10 @@ async def test_load_python_with_pe_papi_core(
     task_queue: TaskQueue,
     protocol_engine: ProtocolEngine,
     python_runner_subject: PythonAndLegacyRunner,
+    hardware_api: HardwareAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    pending: bool,
+    operation: str | None,
     robot_type: RobotType,
     metadata: PythonProtocolMetadata,
     initial_home_count: int,
@@ -766,6 +780,20 @@ async def test_load_python_with_pe_papi_core(
         extra_labware=None,
     )
 
+    from opentrons.protocol_api._parameters import Parameters
+
+    monkeypatch.setattr(
+        hardware_api, "left_pipette_needs_provisioning", pending, raising=False
+    )
+    parameters = Parameters({"operation": operation}) if operation is not None else None
+    decoy.when(
+        python_protocol_executor.extract_run_parameters(
+            protocol=protocol,
+            parameter_context=matchers.Anything(),
+            run_time_param_overrides=None,
+            run_time_param_file_overrides=None,
+        )
+    ).then_return(parameters)
     protocol_context = decoy.mock(cls=ProtocolContext)
 
     decoy.when(
@@ -802,13 +830,13 @@ async def test_load_python_with_pe_papi_core(
         await protocol_engine.add_and_execute_command(
             request=pe_commands.HomeCreate(params=pe_commands.HomeParams(axes=None))
         ),
-        times=initial_home_count,
+        times=initial_home_count if pending and operation in (None, "bootstrap") else 1,
     )
     decoy.verify(
         await python_protocol_executor.execute(
             protocol=protocol,
             context=protocol_context,
-            run_time_parameters_with_overrides=None,
+            run_time_parameters_with_overrides=parameters,
         ),
         times=1,
     )
