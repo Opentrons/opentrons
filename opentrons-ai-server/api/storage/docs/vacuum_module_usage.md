@@ -69,12 +69,12 @@ collection_plate=vacuum.load_labware(
 
 # load sample filter plate 
 filter_plate=collection_plate.load_labware(
-    load_name="millipore_384_wellplate_100ul_filter",
+    name="millipore_96_wellplate_300ul_filter",
     label="Sample Filter Plate"
 )
 
-# load short collar 
-short_collar=filter_plate.load_adapter("opentrons_vacuum_manifold_collar_short")
+# load short collar on top of filter_plate
+short_collar=vacuum.load_adapter("opentrons_vacuum_manifold_collar_short")
 ```
 
 ### Using in a protocol
