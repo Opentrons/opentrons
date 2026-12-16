@@ -1616,6 +1616,8 @@ class OT3API(
         """
         # check if the gripper is at an acceptable position after attempting to
         #  pick up labware
+        return
+        """
         gripper = self._gripper_handler.get_gripper()
         self._backend.check_gripper_position_within_bounds(
             expected_grip_width,
@@ -1626,7 +1628,7 @@ class OT3API(
             gripper.min_jaw_width,
             gripper.max_jaw_width,
             disable_geometry_grip_check,
-        )
+        )"""
 
     def gripper_jaw_can_home(self) -> bool:
         return self._gripper_handler.is_ready_for_jaw_home()

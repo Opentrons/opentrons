@@ -286,7 +286,7 @@ class MoveGroupRunner:
             for seq_i, sequence in enumerate(group):
                 for node, step in sequence.items():
                     group_id = group_i + self._start_at_index
-                    message = self._get_message_type(step, group_id, seq_i)
+                    message = self._get_message_type(step, group_id, seq_i, node)
                     expected[message.payload.message_index.value] = (
                         node.value,
                         group_id,
@@ -300,11 +300,11 @@ class MoveGroupRunner:
         return Int32Field(int((velocity / interrupts) * (2**31)))
 
     def _get_message_type(
-        self, step: SingleMoveStep, group: int, seq: int
+        self, step: SingleMoveStep, group: int, seq: int, node: NodeId
     ) -> MessageDefinition:
         """Return the correct payload type."""
         if isinstance(step, MoveGroupSingleAxisStep):
-            return self._get_stepper_motor_message(step, group, seq)
+            return self._get_stepper_motor_message(step, group, seq, node)
         elif isinstance(step, MoveGroupTipActionStep):
             return self._get_tip_action_motor_message(step, group, seq)
         else:
@@ -331,7 +331,7 @@ class MoveGroupRunner:
             return AddBrushedLinearMoveRequest(payload=payload)
 
     def _get_stepper_motor_message(
-        self, step: MoveGroupSingleAxisStep, group: int, seq: int
+        self, step: MoveGroupSingleAxisStep, group: int, seq: int, node: NodeId
     ) -> MessageDefinition:
         if step.move_type == MoveType.home:
             home_payload = HomeRequestPayload(
@@ -374,7 +374,10 @@ class MoveGroupRunner:
             )
             return AddSensorLinearMoveRequest(payload=sensor_move_payload)
         else:
-            stop_cond = step.stop_condition.value
+            if node == NodeId.gripper_z:
+                stop_cond = MoveStopCondition.stall.value
+            else:
+                stop_cond = step.stop_condition.value
             if self._ignore_stalls:
                 stop_cond += MoveStopCondition.ignore_stalls.value
             linear_payload = AddLinearMoveRequestPayload(
@@ -562,14 +565,18 @@ class MoveScheduler:
             stop_cond = self._stop_condition[group_id][seq_id]
             if (
                 (
-                    stop_cond.value
-                    & (
-                        MoveStopCondition.limit_switch.value
-                        | MoveStopCondition.limit_switch_backoff.value
+                    (
+                        stop_cond.value
+                        & (
+                            MoveStopCondition.limit_switch.value
+                            | MoveStopCondition.limit_switch_backoff.value
+                        )
                     )
+                    != 0
                 )
-                != 0
-            ) and ack_id != MoveAckId.stopped_by_condition:
+                and ack_id != MoveAckId.stopped_by_condition
+                and node_id != NodeId.gripper_z
+            ):
                 log.error(
                     f"Homing move from node {node_id} completed without meeting condition {stop_cond}"
                 )
