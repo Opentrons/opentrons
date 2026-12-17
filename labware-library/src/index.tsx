@@ -1,11 +1,13 @@
-// labware library entry
-import { hydrate, render } from 'react-dom'
 import { HashRouter, Route, Routes } from 'react-router-dom'
+// labware library entry
+import { createRoot, hydrateRoot } from 'react-dom/client'
+
+import './styles.global.module.css'
+
+import '@opentrons/components/styles/global'
 
 import { App } from './components/App'
 import { LabwareCreator } from './labware-creator'
-
-import './styles.global.module.css'
 
 export * from './labware-creator'
 
@@ -25,7 +27,7 @@ const Root = (): JSX.Element => (
 )
 
 if ($root.hasChildNodes()) {
-  hydrate(<Root />, $root)
+  hydrateRoot($root, <Root />)
 } else {
-  render(<Root />, $root)
+  createRoot($root).render(<Root />)
 }

@@ -6,6 +6,8 @@ import {
   ABSORBANCE_READER_V1,
   FLEX_STACKER_MODULE_TYPE,
   FLEX_STACKER_MODULE_V1,
+  VACUUM_MODULE_TYPE,
+  VACUUM_MODULE_V1,
 } from '@opentrons/shared-data'
 
 import { renderWithProviders } from '/ai-client/__testing-utils__'
@@ -46,5 +48,16 @@ describe('ModelDiagram', () => {
 
     expect(image.getAttribute('src')).toContain('flex_plate_reader')
     expect(image).toHaveAttribute('alt', ABSORBANCE_READER_TYPE)
+  })
+
+  it('should render Vacuum Module with correct image and alt text', () => {
+    props.type = VACUUM_MODULE_TYPE
+    props.model = VACUUM_MODULE_V1
+
+    render(props)
+    const image = screen.getByRole('img')
+
+    expect(image.getAttribute('src')).toContain('vacuum_module')
+    expect(image).toHaveAttribute('alt', VACUUM_MODULE_TYPE)
   })
 })

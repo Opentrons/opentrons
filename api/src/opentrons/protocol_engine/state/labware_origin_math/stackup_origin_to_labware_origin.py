@@ -6,7 +6,7 @@ from typing import Optional, Union, overload
 
 from typing_extensions import assert_type
 
-from opentrons_shared_data.deck.types import DeckDefinitionV5, SlotDefV3
+from opentrons_shared_data.deck.types import DeckDefinitionV6
 from opentrons_shared_data.labware.labware_definition import (
     AxisAlignedBoundingBox3D,
     Extents,
@@ -18,7 +18,6 @@ from opentrons_shared_data.labware.labware_definition import (
 from opentrons_shared_data.labware.types import (
     LocatingFeatures,
     SlotFootprintAsChildFeature,
-    SlotFootprintAsParentFeature,
     SpringDirectionalForce,
 )
 from opentrons_shared_data.labware.types import (
@@ -56,8 +55,6 @@ from opentrons.protocol_engine.types import (
 )
 from opentrons.types import DeckSlotName, Point
 
-_OFFSET_ON_TC_OT2 = Point(x=0, y=0, z=10.7)
-
 LabwareStackupAncestorDefinition = Union[
     DeckLocationDefinition,
     ModuleDefinition,
@@ -92,8 +89,7 @@ def get_stackup_origin_to_labware_origin(
     stackup_lw_info_top_to_bottom: list[tuple[LabwareDefinition, LabwareLocation]],
     underlying_ancestor_definition: LabwareStackupAncestorDefinition,
     slot_name: DeckSlotName,
-    module_parent_to_child_offset: Point | None,
-    deck_definition: DeckDefinitionV5,
+    deck_definition: DeckDefinitionV6,
 ) -> Point:
     """Returns the offset from the stackup placement origin to child labware origin.
 
@@ -103,8 +99,6 @@ def get_stackup_origin_to_labware_origin(
         return _get_stackup_origin_to_lw_origin(
             stackup_lw_info_top_to_bottom=stackup_lw_info_top_to_bottom,
             underlying_ancestor_definition=underlying_ancestor_definition,
-            module_parent_to_child_offset=module_parent_to_child_offset,
-            deck_definition=deck_definition,
             slot_name=slot_name,
         )
     else:
@@ -123,8 +117,6 @@ def get_stackup_origin_to_labware_origin(
         return gripper_offset + _get_stackup_origin_to_lw_origin(
             stackup_lw_info_top_to_bottom=stackup_lw_info_top_to_bottom,
             underlying_ancestor_definition=underlying_ancestor_definition,
-            module_parent_to_child_offset=module_parent_to_child_offset,
-            deck_definition=deck_definition,
             slot_name=slot_name,
         )
 
@@ -132,8 +124,6 @@ def get_stackup_origin_to_labware_origin(
 def _get_stackup_origin_to_lw_origin(
     stackup_lw_info_top_to_bottom: list[tuple[LabwareDefinition, LabwareLocation]],
     underlying_ancestor_definition: LabwareStackupAncestorDefinition,
-    module_parent_to_child_offset: Point | None,
-    deck_definition: DeckDefinitionV5,
     slot_name: DeckSlotName,
     is_topmost_labware: bool = True,
 ) -> Point:
@@ -146,36 +136,31 @@ def _get_stackup_origin_to_lw_origin(
     if isinstance(
         location, (AddressableAreaLocation, DeckSlotLocation, ModuleLocation)
     ):
-        return _get_parent_placement_origin_to_lw_origin_by_location(
-            labware_location=location,
-            labware_definition=definition,
-            parent_definition=underlying_ancestor_definition,
-            deck_definition=deck_definition,
-            module_parent_to_child_offset=module_parent_to_child_offset,
+        return _get_parent_placement_origin_to_lw_origin(
+            child_labware=definition,
+            parent_deck_item=underlying_ancestor_definition,  # type: ignore[arg-type]
             is_topmost_labware=is_topmost_labware,
+            labware_location=location,  # type: ignore[arg-type]
             underlying_ancestor_orientation=underlying_ancestor_orientation,
         )
     elif isinstance(location, OnLabwareLocation):
         parent_definition = stackup_lw_info_top_to_bottom[1][0]
 
         parent_placement_origin_to_lw_origin = (
-            _get_parent_placement_origin_to_lw_origin_by_location(
-                labware_location=location,
-                labware_definition=definition,
-                parent_definition=parent_definition,
-                deck_definition=deck_definition,
-                module_parent_to_child_offset=module_parent_to_child_offset,
+            _get_parent_placement_origin_to_lw_origin(
+                child_labware=definition,
+                parent_deck_item=parent_definition,
                 is_topmost_labware=is_topmost_labware,
+                labware_location=location,
                 underlying_ancestor_orientation=underlying_ancestor_orientation,
             )
         )
+
         remaining_lw_defs_locs_top_to_bottom = stackup_lw_info_top_to_bottom[1:]
 
         return parent_placement_origin_to_lw_origin + _get_stackup_origin_to_lw_origin(
             stackup_lw_info_top_to_bottom=remaining_lw_defs_locs_top_to_bottom,
             underlying_ancestor_definition=underlying_ancestor_definition,
-            module_parent_to_child_offset=module_parent_to_child_offset,
-            deck_definition=deck_definition,
             slot_name=slot_name,
             is_topmost_labware=False,
         )
@@ -214,60 +199,10 @@ def _get_underlying_ancestor_orientation(
         return underlying_ancestor_definition["orientation"]
 
 
-def _get_parent_placement_origin_to_lw_origin_by_location(
-    labware_location: LabwareLocation,
-    labware_definition: LabwareDefinition,
-    parent_definition: _LabwareStackupDefinition,
-    deck_definition: DeckDefinitionV5,
-    module_parent_to_child_offset: Point | None,
-    underlying_ancestor_orientation: ModuleOrientation,
-    is_topmost_labware: bool,
-) -> Point:
-    if isinstance(labware_location, ModuleLocation):
-        if module_parent_to_child_offset is None:
-            raise ValueError(
-                "Expected value for module_parent_to_child_offset, received None."
-            )
-        else:
-            return _get_parent_placement_origin_to_lw_origin(
-                child_labware=labware_definition,
-                parent_deck_item=parent_definition,  # type: ignore[arg-type]
-                module_parent_to_child_offset=module_parent_to_child_offset,
-                deck_definition=deck_definition,
-                is_topmost_labware=is_topmost_labware,
-                labware_location=labware_location,
-                underlying_ancestor_orientation=underlying_ancestor_orientation,
-            )
-    elif isinstance(labware_location, OnLabwareLocation):
-        return _get_parent_placement_origin_to_lw_origin(
-            child_labware=labware_definition,
-            parent_deck_item=parent_definition,  # type: ignore[arg-type]
-            module_parent_to_child_offset=None,
-            deck_definition=deck_definition,
-            is_topmost_labware=is_topmost_labware,
-            labware_location=labware_location,
-            underlying_ancestor_orientation=underlying_ancestor_orientation,
-        )
-    elif isinstance(labware_location, (DeckSlotLocation, AddressableAreaLocation)):
-        return _get_parent_placement_origin_to_lw_origin(
-            child_labware=labware_definition,
-            parent_deck_item=parent_definition,  # type: ignore[arg-type]
-            module_parent_to_child_offset=None,
-            deck_definition=deck_definition,
-            is_topmost_labware=is_topmost_labware,
-            labware_location=labware_location,
-            underlying_ancestor_orientation=underlying_ancestor_orientation,
-        )
-    else:
-        raise ValueError(f"Invalid labware location: {labware_location}")
-
-
 @overload
 def _get_parent_placement_origin_to_lw_origin(
     child_labware: LabwareDefinition,
     parent_deck_item: ModuleDefinition,
-    module_parent_to_child_offset: Point,
-    deck_definition: DeckDefinitionV5,
     is_topmost_labware: bool,
     labware_location: ModuleLocation,
     underlying_ancestor_orientation: ModuleOrientation,
@@ -278,8 +213,6 @@ def _get_parent_placement_origin_to_lw_origin(
 def _get_parent_placement_origin_to_lw_origin(
     child_labware: LabwareDefinition,
     parent_deck_item: DeckLocationDefinition,
-    module_parent_to_child_offset: None,
-    deck_definition: DeckDefinitionV5,
     is_topmost_labware: bool,
     labware_location: Union[DeckSlotLocation, AddressableAreaLocation],
     underlying_ancestor_orientation: ModuleOrientation,
@@ -290,8 +223,6 @@ def _get_parent_placement_origin_to_lw_origin(
 def _get_parent_placement_origin_to_lw_origin(
     child_labware: LabwareDefinition,
     parent_deck_item: LabwareDefinition,
-    module_parent_to_child_offset: None,
-    deck_definition: DeckDefinitionV5,
     is_topmost_labware: bool,
     labware_location: OnLabwareLocation,
     underlying_ancestor_orientation: ModuleOrientation,
@@ -301,8 +232,6 @@ def _get_parent_placement_origin_to_lw_origin(
 def _get_parent_placement_origin_to_lw_origin(
     child_labware: LabwareDefinition,
     parent_deck_item: _LabwareStackupDefinition,
-    module_parent_to_child_offset: Point | None,
-    deck_definition: DeckDefinitionV5,
     is_topmost_labware: bool,
     labware_location: LabwareLocation,
     underlying_ancestor_orientation: ModuleOrientation,
@@ -322,8 +251,6 @@ def _get_parent_placement_origin_to_lw_origin(
             _get_parent_deck_item_origin_to_child_labware_placement_origin(
                 child_labware=child_labware,
                 parent_deck_item=parent_deck_item,
-                module_parent_to_child_offset=module_parent_to_child_offset,
-                deck_definition=deck_definition,
                 labware_location=labware_location,
             )
         )
@@ -363,24 +290,17 @@ def _get_parent_placement_origin_to_lw_origin(
         assert_type(child_labware, LabwareDefinition3)
 
         # TODO(jh, 06-25-25): This code is entirely temporary and only exists for the purposes of more useful
-        #  snapshot testing. This code should exist in NO capacity after features are implemented outside of the
-        #  module_parent_to_child_offset.
+        #  snapshot testing. This code should exist in NO capacity after features are implemented.
         if _shim_does_locating_feature_pair_exist(
             child_labware=child_labware,
             parent_deck_item=_get_standardized_parent_deck_item(parent_deck_item),
         ):
-            parent_deck_item_origin_to_child_labware_placement_origin = (
-                _module_parent_to_child_offset(
-                    module_parent_to_child_offset, labware_location
-                )
-            )
+            parent_deck_item_origin_to_child_labware_placement_origin = Point(0, 0, 0)
         else:
             parent_deck_item_origin_to_child_labware_placement_origin = (
                 _get_parent_deck_item_origin_to_child_labware_placement_origin(
                     child_labware=child_labware,
                     parent_deck_item=parent_deck_item,
-                    module_parent_to_child_offset=module_parent_to_child_offset,
-                    deck_definition=deck_definition,
                     labware_location=labware_location,
                 )
             )
@@ -391,8 +311,6 @@ def _get_parent_placement_origin_to_lw_origin(
                 parent_deck_item=_get_standardized_parent_deck_item(parent_deck_item),
                 underlying_ancestor_orientation=underlying_ancestor_orientation,
             )
-        ) + _feature_exception_offsets(
-            deck_definition=deck_definition, parent_deck_item=parent_deck_item
         )
 
         return (
@@ -404,8 +322,6 @@ def _get_parent_placement_origin_to_lw_origin(
 def _get_parent_deck_item_origin_to_child_labware_placement_origin(
     child_labware: LabwareDefinition,
     parent_deck_item: _LabwareStackupDefinition,
-    module_parent_to_child_offset: Point | None,
-    deck_definition: DeckDefinitionV5,
     labware_location: LabwareLocation,
 ) -> Point:
     """Get the offset vector from parent entity origin to child labware placement origin."""
@@ -419,16 +335,10 @@ def _get_parent_deck_item_origin_to_child_labware_placement_origin(
             _get_child_labware_overlap_with_parent_module(
                 child_labware=child_labware,
                 parent_module_model=parent_deck_item.model,
-                deck_definition=deck_definition,
             )
         )
-        module_parent_to_child_offset = _module_parent_to_child_offset(
-            module_parent_to_child_offset, labware_location
-        )
 
-        return (
-            module_parent_to_child_offset - child_labware_overlap_with_parent_deck_item
-        )
+        return child_labware_overlap_with_parent_deck_item * -1
 
     elif isinstance(labware_location, OnLabwareLocation):
         assert isinstance(parent_deck_item, (LabwareDefinition2, LabwareDefinition3))
@@ -469,20 +379,6 @@ def _get_corner_offset_from_extents(child_labware: LabwareDefinition3) -> Point:
     z = back_left_bottom.z
 
     return Point(x, y, z)
-
-
-def _module_parent_to_child_offset(
-    module_parent_to_child_offset: Point | None,
-    labware_location: LabwareLocation,
-) -> Point:
-    """Returns the module offset if applicable."""
-    if (
-        isinstance(labware_location, ModuleLocation)
-        and module_parent_to_child_offset is not None
-    ):
-        return Point.from_xyz_attrs(module_parent_to_child_offset)
-    else:
-        return Point(0, 0, 0)
 
 
 def _shim_does_locating_feature_pair_exist(
@@ -526,20 +422,10 @@ def _get_standardized_parent_deck_item(
     ],
 ) -> _Labware3SupportedParentDefinition:
     """Returns a standardized parent deck item interface."""
-    if isinstance(parent_deck_item, ModuleDefinition):
-        slot_footprint_as_parent = _module_slot_footprint_as_parent(parent_deck_item)
-        if slot_footprint_as_parent is not None:
-            return _Labware3SupportedParentDefinition(
-                features={
-                    **parent_deck_item.features,
-                    "slotFootprintAsParent": slot_footprint_as_parent,
-                },
-                extents=parent_deck_item.extents,
-            )
-        else:
-            return _Labware3SupportedParentDefinition(
-                features=parent_deck_item.features, extents=parent_deck_item.extents
-            )
+    if isinstance(parent_deck_item, (ModuleDefinition, LabwareDefinition3)):
+        return _Labware3SupportedParentDefinition(
+            features=parent_deck_item.features, extents=parent_deck_item.extents
+        )
     elif isinstance(parent_deck_item, AddressableArea):
         extents = Extents(
             total=AxisAlignedBoundingBox3D(
@@ -551,23 +437,8 @@ def _get_standardized_parent_deck_item(
                 ),
             )
         )
-
-        slot_footprint_as_parent = _aa_slot_footprint_as_parent(parent_deck_item)
-        if slot_footprint_as_parent is not None:
-            return _Labware3SupportedParentDefinition(
-                features={
-                    **parent_deck_item.features,
-                    "slotFootprintAsParent": slot_footprint_as_parent,
-                },
-                extents=extents,
-            )
-        else:
-            return _Labware3SupportedParentDefinition(
-                parent_deck_item.features, extents=extents
-            )
-    elif isinstance(parent_deck_item, LabwareDefinition3):
         return _Labware3SupportedParentDefinition(
-            features=parent_deck_item.features, extents=parent_deck_item.extents
+            parent_deck_item.features, extents=extents
         )
     # The slotDefV3 case.
     else:
@@ -581,84 +452,10 @@ def _get_standardized_parent_deck_item(
                 ),
             )
         )
-        slot_footprint_as_parent = _slot_def_slot_footprint_as_parent(parent_deck_item)
         return _Labware3SupportedParentDefinition(
-            features={
-                **parent_deck_item["features"],
-                "slotFootprintAsParent": slot_footprint_as_parent,
-            },
+            features=parent_deck_item["features"],
             extents=extents,
         )
-
-
-def _module_slot_footprint_as_parent(
-    parent_deck_item: ModuleDefinition,
-) -> SlotFootprintAsParentFeature | None:
-    """Returns the slot footprint as parent feature if inherently supported by the module definition.
-
-    This utility is a normalization shim until labwareOffset + labwareInterfaceX/YDimension is deleted in module defs
-    and replaced with the same slotFootprintAsParent that exists in labware def v3.
-    """
-    dimensions = parent_deck_item.dimensions
-    if (
-        dimensions.labwareInterfaceYDimension is None
-        or dimensions.labwareInterfaceXDimension is None
-    ):
-        return None
-    else:
-        # Modules with springs would require special mating types and therefore are not handled here.
-        return SlotFootprintAsParentFeature(
-            z=0,
-            backLeft={"x": 0, "y": dimensions.labwareInterfaceYDimension},
-            frontRight={"x": dimensions.labwareInterfaceXDimension, "y": 0},
-        )
-
-
-def _aa_slot_footprint_as_parent(
-    parent_deck_item: AddressableArea,
-) -> SlotFootprintAsParentFeature | None:
-    """Returns the slot footprint as parent feature for addressable areas.
-
-    This utility is a normalization shim until bounding box in deck defs and
-    replaced with the same slotFootprintAsParent that exists in labware def v3.
-    """
-    bb = parent_deck_item.bounding_box
-
-    if parent_deck_item.mating_surface_unit_vector is not None:
-        if parent_deck_item.mating_surface_unit_vector == [-1, 1, -1]:
-            return SlotFootprintAsParentFeature(
-                z=0,
-                backLeft={"x": 0, "y": bb.y},
-                frontRight={"x": bb.x, "y": 0},
-                springDirectionalForce="backLeftBottom",
-            )
-        else:
-            raise NotImplementedError(
-                "Slot footprint as parent does not support mating surface unit vector."
-            )
-    else:
-        return SlotFootprintAsParentFeature(
-            z=0,
-            backLeft={"x": 0, "y": bb.y},
-            frontRight={"x": bb.x, "y": 0},
-        )
-
-
-def _slot_def_slot_footprint_as_parent(
-    parent_deck_item: SlotDefV3,
-) -> SlotFootprintAsParentFeature:
-    """Returns the slot footprint as parent feature for slot definitions.
-
-    This utility is a normalization shim until bounding box in deck defs and
-    replaced with the same slotFootprintAsParent that exists in labware def v3.
-    """
-    bb = parent_deck_item["boundingBox"]
-    return SlotFootprintAsParentFeature(
-        z=0,
-        backLeft={"x": 0, "y": bb["yDimension"]},
-        frontRight={"x": bb["xDimension"], "y": 0},
-        springDirectionalForce="backLeftBottom",
-    )
 
 
 def _parent_deck_item_to_child_labware_feature_offset(
@@ -1047,48 +844,15 @@ def _get_child_labware_overlap_with_parent_labware(
 def _get_child_labware_overlap_with_parent_module(
     child_labware: LabwareDefinition,
     parent_module_model: ModuleModel,
-    deck_definition: DeckDefinitionV5,
 ) -> Point:
     """Get the child labware's overlap with the parent module model."""
     child_labware_overlap = child_labware.stackingOffsetWithModule.get(
         str(parent_module_model.value)
     )
     if not child_labware_overlap:
-        if _is_thermocycler_on_ot2(parent_module_model, deck_definition):
-            return _OFFSET_ON_TC_OT2
-        else:
-            return Point(x=0, y=0, z=0)
-
-    return Point.from_xyz_attrs(child_labware_overlap)
-
-
-def _feature_exception_offsets(
-    parent_deck_item: _LabwareStackupDefinition,
-    deck_definition: DeckDefinitionV5,
-) -> Point:
-    """These offsets are intended for legacy reasons only and should generally be avoided post labware schema 2.
-
-    If you need to make exceptions for a parent-child stackup, use the `custom` locating feature.
-    """
-    if isinstance(parent_deck_item, ModuleDefinition) and _is_thermocycler_on_ot2(
-        parent_deck_item.model, deck_definition
-    ):
-        return _OFFSET_ON_TC_OT2
-    else:
         return Point(x=0, y=0, z=0)
 
-
-def _is_thermocycler_on_ot2(
-    parent_module_model: ModuleModel,
-    deck_definition: DeckDefinitionV5,
-) -> bool:
-    """Whether the given parent module is a thermocycler with the current deck being an OT2 deck."""
-    robot_model = deck_definition["robot"]["model"]
-    return (
-        parent_module_model
-        in [ModuleModel.THERMOCYCLER_MODULE_V1, ModuleModel.THERMOCYCLER_MODULE_V2]
-        and robot_model == "OT-2 Standard"
-    )
+    return Point.from_xyz_attrs(child_labware_overlap)
 
 
 def _get_labware_footprint_as_child(
@@ -1108,7 +872,7 @@ def _get_labware_footprint_as_child(
 def _total_nominal_gripper_offsets(
     stackup_lw_info_top_to_bottom: list[tuple[LabwareDefinition, LabwareLocation]],
     slot_name: DeckSlotName,
-    deck_definition: DeckDefinitionV5,
+    deck_definition: DeckDefinitionV6,
     underlying_ancestor_definition: LabwareStackupAncestorDefinition,
 ) -> _GripperOffsets:
     """Get the total of the offsets to be used to pick up and drop labware."""
@@ -1175,7 +939,7 @@ def _nominal_gripper_offsets_for_location(
     labware_location: LabwareLocation,
     labware_definition: LabwareDefinition,
     slot_name: DeckSlotName,
-    deck_definition: DeckDefinitionV5,
+    deck_definition: DeckDefinitionV6,
     underlying_ancestor_definition: LabwareStackupAncestorDefinition,
 ) -> LabwareMovementOffsetData:
     """Provide the default gripper offset data for the given location type."""
@@ -1194,7 +958,7 @@ def _nominal_gripper_offsets_for_location(
 
 
 def _get_deck_default_gripper_offsets(
-    deck_definition: DeckDefinitionV5,
+    deck_definition: DeckDefinitionV6,
 ) -> Optional[LabwareMovementOffsetData]:
     """Get the deck's default gripper offsets."""
     parsed_offsets = deck_definition.get("gripperOffsets", {}).get("default")

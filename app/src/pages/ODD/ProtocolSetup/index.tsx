@@ -14,10 +14,10 @@ import {
   DIRECTION_COLUMN,
   Flex,
   JUSTIFY_SPACE_BETWEEN,
-  LegacyStyledText,
   OVERFLOW_WRAP_ANYWHERE,
   POSITION_STICKY,
   SPACING,
+  StyledText,
   truncateString,
   TYPOGRAPHY,
   useConditionalConfirm,
@@ -646,20 +646,20 @@ function PrepareToRun({
           >
             {!isLoading ? (
               <>
-                <LegacyStyledText
+                <StyledText
                   forwardedAs="h4"
                   fontWeight={TYPOGRAPHY.fontWeightBold}
                 >
                   {t('prepare_to_run')}
-                </LegacyStyledText>
-                <LegacyStyledText
+                </StyledText>
+                <StyledText
                   forwardedAs="h4"
                   color={COLORS.grey50}
                   fontWeight={TYPOGRAPHY.fontWeightSemiBold}
                   overflowWrap={OVERFLOW_WRAP_ANYWHERE}
                 >
                   {truncateString(protocolName, 100)}
-                </LegacyStyledText>
+                </StyledText>
               </>
             ) : (
               <ProtocolSetupTitleSkeleton />
@@ -988,6 +988,9 @@ export function ProtocolSetup(): ReactNode {
   const offsetSource = useSelector(selectOffsetSource(runId))
   const storageInfo = useRobotStorageInfo()
   useInitializeCameraState(runId)
+  const totalOffsets = useSelector(
+    selectTotalCountLocationSpecificOffsets(runId)
+  )
 
   // orchestrate setup subpages/components
   const [setupScreen, setSetupScreen] = useState<SetupScreens>('prepare to run')
@@ -1003,7 +1006,7 @@ export function ProtocolSetup(): ReactNode {
         robotName={robotName}
         runRecord={runRecord ?? null}
         labwareConfirmed={labwareConfirmed}
-        isLPCInitializing={lpcLaunchProps.isFlexLPCInitializing}
+        isLPCInitializing={lpcLaunchProps.isLPCInitializing}
         offsetsConfirmed={offsetsConfirmed}
         cameraSettingsConfirmed={cameraSettingsConfirmed}
         isCameraRequired={isCameraRequired}
@@ -1071,6 +1074,7 @@ export function ProtocolSetup(): ReactNode {
         <ConfirmSetupStepsCompleteModal
           onCloseClick={cancelExitMissingStepsConfirmation}
           missingSteps={missingSteps}
+          offsetCount={totalOffsets}
           onConfirmClick={() => {
             runStatus === RUN_STATUS_IDLE && isHeaterShakerInProtocol
               ? confirmAttachment()

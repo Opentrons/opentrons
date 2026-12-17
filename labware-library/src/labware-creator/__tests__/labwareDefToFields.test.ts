@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
-  fixture_12_trough,
-  fixture_24_tuberack,
-  fixture_96_plate,
-  fixture_irregular_example_1,
-} from '@opentrons/shared-data/labware/fixtures/2'
+  fixture12Trough,
+  fixture24Tuberack,
+  fixture96Plate,
+  fixtureIrregularExample1,
+} from '@opentrons/shared-data'
 
 import { labwareDefToFields } from '../labwareDefToFields'
 
@@ -14,8 +14,8 @@ import type { LabwareDefinition2 } from '@opentrons/shared-data'
 vi.mock('../../definitions')
 
 describe('labwareDefToFields', () => {
-  it('fixture_96_plate', () => {
-    const def = fixture_96_plate
+  it('fixture96Plate', () => {
+    const def = fixture96Plate
     const result = labwareDefToFields(
       def as LabwareDefinition2,
       [def, def] as LabwareDefinition2[]
@@ -30,6 +30,7 @@ describe('labwareDefToFields', () => {
       footprintXDimension: String(def.dimensions.xDimension),
       footprintYDimension: String(def.dimensions.yDimension),
       labwareZDimension: String(def.dimensions.zDimension),
+      skirtHeight: '0',
 
       gridRows: '8',
       gridColumns: '12',
@@ -68,7 +69,7 @@ describe('labwareDefToFields', () => {
 
   it('fixture_12_trough', () => {
     // make sure rectangular wells + single row works as expected
-    const def = fixture_12_trough
+    const def = fixture12Trough
     const result = labwareDefToFields(
       def as LabwareDefinition2,
       [def, def] as LabwareDefinition2[]
@@ -80,8 +81,8 @@ describe('labwareDefToFields', () => {
     expect(result).toMatchSnapshot()
   })
 
-  it('fixture_irregular_example_1 should return null (until multi-grid labware is supported in LC)', () => {
-    const def = fixture_irregular_example_1
+  it('fixtureIrregularExample1 should return null (until multi-grid labware is supported in LC)', () => {
+    const def = fixtureIrregularExample1
     const result = labwareDefToFields(
       def as LabwareDefinition2,
       [def, def] as LabwareDefinition2[]
@@ -89,8 +90,8 @@ describe('labwareDefToFields', () => {
     expect(result).toEqual(null)
   })
 
-  it('fixture_24_tuberack should match snapshot', () => {
-    const def = fixture_24_tuberack
+  it('fixture24Tuberack should match snapshot', () => {
+    const def = fixture24Tuberack
     const result = labwareDefToFields(
       def as LabwareDefinition2,
       [def, def] as LabwareDefinition2[]
@@ -103,5 +104,61 @@ describe('labwareDefToFields', () => {
     expect(result?.groupBrandId).toBe('tube123,other123')
 
     expect(result).toMatchSnapshot()
+  })
+
+  it('maps a filterPlate definition back to the filter plate labware type', () => {
+    const def = {
+      ...fixture96Plate,
+      metadata: {
+        ...fixture96Plate.metadata,
+        displayCategory: 'filterPlate',
+      },
+      parameters: {
+        ...fixture96Plate.parameters,
+        quirks: ['filterPlate', 'noLabwarePositionCheck'],
+      },
+      skirtHeight: 5,
+    } as LabwareDefinition2
+
+    const result = labwareDefToFields(def, [def])
+
+    expect(result?.labwareType).toEqual('filterPlate')
+    expect(result?.hasLpcQuirk).toEqual('true')
+    expect(result?.skirtHeight).toEqual('5')
+    expect(result?.labwareZDimension).toEqual(
+      String(fixture96Plate.dimensions.zDimension)
+    )
+  })
+
+  it('keeps total height as zDimension when wells hang past the skirt', () => {
+    const def = {
+      ...fixture96Plate,
+      dimensions: {
+        ...fixture96Plate.dimensions,
+        zDimension: 35,
+      },
+      skirtHeight: 10,
+    } as LabwareDefinition2
+
+    const result = labwareDefToFields(def, [def])
+
+    expect(result?.labwareZDimension).toEqual('35')
+    expect(result?.skirtHeight).toEqual('10')
+    expect(result?.wellDepth).toEqual('10.54')
+  })
+
+  it('treats a well plate with the filterPlate quirk as a filter plate', () => {
+    const def = {
+      ...fixture96Plate,
+      parameters: {
+        ...fixture96Plate.parameters,
+        quirks: ['filterPlate'],
+      },
+    } as LabwareDefinition2
+
+    const result = labwareDefToFields(def, [def])
+
+    expect(result?.labwareType).toEqual('filterPlate')
+    expect(result?.hasLpcQuirk).toEqual('false')
   })
 })

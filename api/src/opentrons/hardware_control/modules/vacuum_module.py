@@ -466,10 +466,10 @@ class VacuumModule(mod_abc.AbstractModule):
 
     @property
     def current_gauge_pressure_mbar(self) -> float:
-        """Gauge pressure derived from absolute and atmospheric sensor readings."""
-        state = self.vacuum_state
-        avg_pressure = round((state.pressure_abs_a + state.pressure_abs_b) / 2, 2)
-        return round(avg_pressure - state.pressure_atm, 2)
+        """Gauge pressure from sensor B minus the atmospheric reading."""
+        return round(
+            self.vacuum_state.pressure_abs_b - self.vacuum_state.pressure_atm, 2
+        )
 
     @property
     def pressure_equalized(self) -> bool:

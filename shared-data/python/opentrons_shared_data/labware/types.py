@@ -21,6 +21,7 @@ LabwareDisplayCategory = Literal[
     "reservoir",
     "trash",
     "wellPlate",
+    "filterPlate",
     "aluminumBlock",
     "adapter",
     "other",
@@ -207,12 +208,18 @@ class ScrewAnchoredAsChildFeature(TypedDict):
     screwCenter: Vector3D
 
 
+class MagneticBlockWellAsParentFeature(TypedDict):
+    topZ: float
+    floorZ: float
+    a1CenterX: float
+    a1CenterY: float
+
+
 class LocatingFeatures(TypedDict):
     """A dictionary of locating features."""
 
     slotFootprintAsChild: NotRequired[SlotFootprintAsChildFeature]
     slotFootprintAsParent: NotRequired[SlotFootprintAsParentFeature]
-    springDirectionalForceAsParent: NotRequired[SpringDirectionalForce]
     opentronsFlexTipRackLidAsParent: NotRequired[OpentronsFlexTipRackLidAsParentFeature]
     opentronsFlexTipRackLidAsChild: NotRequired[OpentronsFlexTipRackLidAsChildFeature]
     heaterShakerUniversalFlatAdapter: NotRequired[
@@ -223,6 +230,7 @@ class LocatingFeatures(TypedDict):
     ]
     screwAnchoredAsParent: NotRequired[ScrewAnchoredAsParentFeature]
     screwAnchoredAsChild: NotRequired[ScrewAnchoredAsChildFeature]
+    magneticBlockWellAsParent: NotRequired[MagneticBlockWellAsParentFeature]
 
 
 class LabwareDefinition2(TypedDict):
@@ -243,6 +251,7 @@ class LabwareDefinition2(TypedDict):
     gripperOffsets: NotRequired[dict[str, GripperOffsets]]
     gripForce: NotRequired[float]
     gripHeightFromLabwareBottom: NotRequired[float]
+    skirtHeight: NotRequired[float]
     stackLimit: NotRequired[int]
     compatibleParentLabware: NotRequired[list[str]]
     # The innerLabwareGeometry dict values are not currently modeled in these
@@ -279,6 +288,7 @@ class LabwareDefinition3(_OTSharedSchemaMixin, TypedDict):
     gripperOffsets: NotRequired[dict[str, GripperOffsets]]
     gripForce: NotRequired[float]
     gripHeightFromLabwareOrigin: NotRequired[float]
+    skirtHeight: NotRequired[float]
     stackLimit: NotRequired[int]
     compatibleParentLabware: NotRequired[list[str]]
     # The innerLabwareGeometry dict values are not currently modeled in these

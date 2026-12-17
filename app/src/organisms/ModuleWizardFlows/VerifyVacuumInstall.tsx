@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { css } from 'styled-components'
 
 import {
   AnimationVideo,
@@ -10,11 +9,8 @@ import {
   InlineNotification,
   JUSTIFY_FLEX_END,
   PrimaryButton,
-  RESPONSIVENESS,
   SecondaryButton,
   SPACING,
-  StyledText,
-  TYPOGRAPHY,
 } from '@opentrons/components'
 import {
   FLEX_SINGLE_SLOT_BY_CUTOUT_ID,
@@ -23,14 +19,18 @@ import {
 
 import CheckCollar from '/app/assets/videos/error-recovery/Vacuum_CheckCollar.webm'
 import CheckConnections from '/app/assets/videos/error-recovery/Vacuum_CheckConnections.webm'
-import { SmallButton } from '/app/atoms/buttons'
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
 import {
   SimpleWizardBody,
   SimpleWizardInProgressBody,
-} from '/app/molecules/SimpleWizardBody'
+} from '/app/components/adhoc/shared/wizards/SimpleWizardBody'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
+import { SmallButton } from '/app/components/ODD/buttons'
 
-import { VERIFY_VACUUM_GAUGE_PRESSURE_MBAR } from './constants'
+import {
+  VERIFY_VACUUM_GAUGE_PRESSURE_MBAR,
+  VERIFY_VACUUM_PRESSURE_TOL_MBAR,
+} from './constants'
 import {
   getVacuumCleanupCommands,
   getVerifyVacuumCommands,
@@ -41,7 +41,11 @@ import type { DeckConfiguration } from '@opentrons/shared-data'
 import type { ModuleSetupWizardMaybePipetteStepProps } from './types'
 
 type VacuumVerifyScreen =
-  'checkTubes' | 'checkCollar' | 'inProgress' | 'failed' | 'success'
+  | 'checkTubes'
+  | 'checkCollar'
+  | 'inProgress'
+  | 'failed'
+  | 'success'
 
 interface VerifyVacuumInstallProps extends ModuleSetupWizardMaybePipetteStepProps {
   deckConfig: DeckConfiguration
@@ -71,8 +75,17 @@ export function VerifyVacuumInstall(
   } | null>(null)
   const verificationAttempt = useRef(0)
   const startedVerification = useRef(false)
+  const reachedVerifyTarget = useRef(false)
   const attachedModulesRef = useRef(attachedModules)
   attachedModulesRef.current = attachedModules
+  if (
+    screen === 'inProgress' &&
+    livePressureReachedVerifyTarget(
+      getVacuumLivePressures(attachedModules, attachedModule).current
+    )
+  ) {
+    reachedVerifyTarget.current = true
+  }
 
   const cutoutId = deckConfig.find(
     cc => cc.opentronsModuleSerialNumber === attachedModule.serialNumber
@@ -111,6 +124,7 @@ export function VerifyVacuumInstall(
 
     verificationAttempt.current += 1
     startedVerification.current = true
+    reachedVerifyTarget.current = false
     const taskId = `vacuum-setup-verify-${verificationAttempt.current}`
     const runCommands = chainRunCommands
 
@@ -126,6 +140,14 @@ export function VerifyVacuumInstall(
       .then(results => {
         if (!verificationCommandsSucceeded(results)) {
           throw new Error('Vacuum verification did not succeed')
+        }
+        const sawTarget = sawVerifyTargetPressure(
+          reachedVerifyTarget.current,
+          attachedModulesRef.current,
+          attachedModule
+        )
+        if (!sawTarget) {
+          throw new Error('Vacuum target pressure was not observed')
         }
         return stopVacuum()
       })
@@ -206,6 +228,29 @@ export function VerifyVacuumInstall(
   )
 }
 
+function livePressureReachedVerifyTarget(
+  currentPressure: number | null
+): boolean {
+  return (
+    currentPressure != null &&
+    currentPressure <=
+      VERIFY_VACUUM_GAUGE_PRESSURE_MBAR + VERIFY_VACUUM_PRESSURE_TOL_MBAR
+  )
+}
+
+function sawVerifyTargetPressure(
+  reachedDuringAttempt: boolean,
+  modules: AttachedModule[],
+  attachedModule: AttachedModule
+): boolean {
+  if (reachedDuringAttempt) {
+    return true
+  }
+  return livePressureReachedVerifyTarget(
+    getVacuumLivePressures(modules, attachedModule).current
+  )
+}
+
 function getVacuumLivePressures(
   modules: AttachedModule[],
   attachedModule: AttachedModule
@@ -248,15 +293,6 @@ function verificationCommandsSucceeded(results: unknown): boolean {
   })
 }
 
-const BODY_STYLE = css`
-  ${TYPOGRAPHY.pRegular};
-
-  @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
-    font-size: 1.275rem;
-    line-height: 1.75rem;
-  }
-`
-
 interface VacuumInstructionScreenProps {
   onBack: () => void
   onContinue: () => void
@@ -278,7 +314,7 @@ function VacuumCheckTubeConnectionsScreen({
       }
       bodyText={
         <>
-          <StyledText css={BODY_STYLE}>{t('tubes_must_be_secured')}</StyledText>
+          <WizardBodyText>{t('tubes_must_be_secured')}</WizardBodyText>
           <InlineNotification type="alert" heading={t('push_tube')} />
         </>
       }
@@ -306,12 +342,8 @@ function VacuumCheckCollarScreen({
       }
       bodyText={
         <>
-          <StyledText css={BODY_STYLE}>
-            {t('collar_block_description')}
-          </StyledText>
-          <StyledText css={BODY_STYLE}>
-            {t('collar_block_description_2')}
-          </StyledText>
+          <WizardBodyText>{t('collar_block_description')}</WizardBodyText>
+          <WizardBodyText>{t('collar_block_description_2')}</WizardBodyText>
         </>
       }
       back={onBack}

@@ -62,7 +62,7 @@ class CommandPersistenceInterface:
         command_batch = [
             (
                 command_json.index,
-                command_json.command_type.model_validate_json(command_json.command),
+                command_json.command,
             )
             for command_json in command_json_batch
         ]
@@ -225,21 +225,17 @@ class CommandHistory:
 
     def get_slice(
         self, start: int, stop: int, command_ids: Optional[list[str]] = None
-    ) -> List[Command]:
-        """Get a list of commands between start and stop."""
+    ) -> List[str]:
+        """Get a list of commands in JSON format between start and stop."""
         commands = self._all_command_ids[start:stop]
         selected_command_ids = (
             command_ids if command_ids is not None else self._all_command_ids
         )
         commands = selected_command_ids[start:stop]
-        raw_command_slice = [self._commands_by_id[command] for command in commands]
-        command_slice = [
-            raw_command_entry.command_type.model_validate_json(
-                raw_command_entry.command
-            )
-            for raw_command_entry in raw_command_slice
+        raw_command_slice = [
+            self._commands_by_id[command].command for command in commands
         ]
-        return command_slice
+        return raw_command_slice
 
     def del_end_slice(self, length: int) -> None:
         """Delete the end of the command history up to a given length."""
@@ -416,7 +412,9 @@ class CommandHistory:
                 self._all_command_ids_but_fixit_command_ids.append(command_id)
 
         self._commands_by_id[command_id] = CommandEntryJSON(
-            command=command_entry.command.model_dump_json(by_alias=True),
+            command=command_entry.command.model_dump_json(
+                by_alias=True,
+            ),
             command_type=type(command_entry.command),
             index=command_entry.index,
         )

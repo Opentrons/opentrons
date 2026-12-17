@@ -1,2 +1,5 @@
 export type DeleteRecordsType =
-  'allRuns' | 'selectedRun' | 'selectedRuns' | 'selectedLogs'
+  | 'allRuns'
+  | 'selectedRun'
+  | 'selectedRuns'
+  | 'selectedLogs'

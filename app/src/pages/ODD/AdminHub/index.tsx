@@ -8,8 +8,8 @@ import {
   useUsersQuery,
 } from '@opentrons/react-api-client'
 
+import { ChildNavigation } from '/app/components/ODD/headers/ChildNavigation'
 import { useDocumentationState } from '/app/local-resources/access-control/useDocumentationState'
-import { ChildNavigation } from '/app/organisms/ODD/ChildNavigation'
 import { ComplianceReadySettings } from '/app/organisms/ODD/RobotSettingsDashboard/ComplianceReady/ComplianceReadySettings'
 import { SettingsListButton } from '/app/organisms/ODD/RobotSettingsDashboard/ComplianceReady/SettingsListButton'
 import { UserManagement } from '/app/organisms/ODD/RobotSettingsDashboard/ComplianceReady/UserManagement/UserManagement'
@@ -30,7 +30,9 @@ import type { ReactNode } from 'react'
 import type { AuthUserResponse, UpdateSelfRequest } from '@opentrons/api-client'
 
 type AdminHubPages =
-  'user_management' | 'crs_settings' | 'personal_account_settings'
+  | 'user_management'
+  | 'crs_settings'
+  | 'personal_account_settings'
 
 export function AdminHub(): ReactNode {
   const robotName = useLocalRobotName()

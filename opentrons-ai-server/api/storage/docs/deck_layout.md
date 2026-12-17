@@ -21,9 +21,9 @@ OT-2 deck slots: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, trash bin.
   - Not allowed: Slots 2, 5, 8, 11
 
 - Magnetic Block: Not compatible with OT-2
-  
+
 - Plate Reader Module (Absorbance): Not compatible with OT-2
-  
+
 - Temperature Module
   - Recommended: Slot 3
   - Allowed: Slot 1, 4, 6, 7, 9, 10
@@ -33,8 +33,10 @@ OT-2 deck slots: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, trash bin.
   - Recommended/Allowed: Slots 7, 8, 10, and 11 (All four slots)
   - Not allowed: Any other location
   - Note: Only one Thermocycler module can be added to the deck.
-    
+
 - Flex Stacker Module: Not compatible with OT-2
+
+- Flex Vacuumm Module: Not compatible with OT-2
 
 - Fixtures - N/A
   - The OT-2 waste bin is fixed on the deck map, taking up what would have been Slot 12.
@@ -76,7 +78,7 @@ Flex deck layout: D1, D2, D3, C1, C2, C3, B1, B2, B3, A1, A2, A3 (Trash bin)
   - Not allowed: Slots A2, B2, C2, or D2
 
 - Magnetic Module: Not compatible with Flex
-  
+
 - Magnetic Block
   - Recommended: Slot D2
   - Allowed: Slots A1, B1, C1, D1, A2, B2, C2, D2, A3, B3, C3, or D3
@@ -95,7 +97,7 @@ Flex deck layout: D1, D2, D3, C1, C2, C3, B1, B2, B3, A1, A2, A3 (Trash bin)
 - Thermocycler Module
   - Recommended/Allowed: A1 + B1 (Both slots)
   - Not allowed: Any other location
- 
+
 - Flex Stacker Module
   - Recommended: D4
   - Allowed: A4, B4, C4, or D4
@@ -104,6 +106,13 @@ Flex deck layout: D1, D2, D3, C1, C2, C3, B1, B2, B3, A1, A2, A3 (Trash bin)
     - Modules or fixtures that are loaded beneath the deck (trash bin, temperature module, heater-shaker module, and absorbance plate reader module) cannot be added to column 3 while a Flex Stacker is in the same row.
     - Modules or fixtures that are loaded above the deck (waste chute, magnetic block) can be added to column 3. This means the magnetic block can be added to column 3 in the same row as a Flex Stacker, and the waste chute can be added to slot D3 even if it is next to a Flex Stacker in slot D4.
     - Any labware can be added to column 3 in the same row as a Flex Stacker.
+
+- Flex Vacuum Module
+  - Loads in: slot A3
+  - Notes: 
+    - Uses a deck adapter that physically occupies slot A3 (when loaded in slot A3) and slot A4
+    - Creates slot A4 when the module and deck adapter are loaded on the Flex
+
 
 ### Fixtures
 

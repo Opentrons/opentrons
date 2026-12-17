@@ -2,8 +2,9 @@ import { useTranslation } from 'react-i18next'
 
 import { StyledText } from '@opentrons/components'
 
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
-import { SimpleWizardInProgressBody } from '/app/molecules/SimpleWizardBody'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
+import { SimpleWizardInProgressBody } from '/app/components/adhoc/shared/wizards/SimpleWizardBody'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
 
 import { SECTIONS } from './constants'
 import { getPipetteAnimations } from './utils'
@@ -48,12 +49,9 @@ export const DetachProbe = (props: DetachProbeProps): ReactNode => {
         channel,
       })}
       bodyText={
-        <StyledText
-          desktopStyle="bodyDefaultRegular"
-          oddStyle="bodyTextRegular"
-        >
+        <WizardBodyText>
           {i18n.format(t('remove_probe'), 'capitalize')}
-        </StyledText>
+        </WizardBodyText>
       }
       proceedButtonText={
         errorMessage != null ? t('exit_cal') : t('complete_cal')

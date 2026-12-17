@@ -13,15 +13,16 @@ import {
 } from '@opentrons/components'
 import { LEFT, NINETY_SIX_CHANNEL, RIGHT } from '@opentrons/shared-data'
 
-import { SmallButton } from '/app/atoms/buttons'
-import { usePipetteNameSpecs } from '/app/local-resources/instruments'
 import {
   SimpleWizardBody,
   SimpleWizardInProgressBody,
-} from '/app/molecules/SimpleWizardBody'
+} from '/app/components/adhoc/shared/wizards/SimpleWizardBody'
+import { SmallButton } from '/app/components/ODD/buttons'
+import { usePipetteNameSpecs } from '/app/local-resources/instruments'
 
 import { CheckPipetteButton } from './CheckPipetteButton'
 import { FLOWS } from './constants'
+import styles from './results.module.css'
 
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import type { LoadedPipette, MotorAxes } from '@opentrons/shared-data'
@@ -253,11 +254,7 @@ export const Results = (props: ResultsProps): ReactNode => {
       <>
         {Boolean(isOnDevice) ? (
           <Btn onClick={goBack} aria-label="back">
-            <StyledText
-              desktopStyle="bodyDefaultSemiBold"
-              oddStyle="bodyTextSemiBold"
-              color={COLORS.grey50}
-            >
+            <StyledText className={styles.go_back_text}>
               {t('shared:go_back')}
             </StyledText>
           </Btn>

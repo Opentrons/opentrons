@@ -10,12 +10,12 @@ import {
   Flex,
   Icon,
   JUSTIFY_FLEX_END,
-  LegacyStyledText,
   Modal,
   PrimaryButton,
   SecondaryButton,
   SIZE_1,
   SPACING,
+  StyledText,
   TYPOGRAPHY,
 } from '@opentrons/components'
 
@@ -28,11 +28,18 @@ export interface ConfirmMissingStepsModalProps {
   onConfirmClick: () => void
   missingSteps: StepKey[]
   isRunStarting: boolean
+  offsetCount: number
 }
 export const ConfirmMissingStepsModal = (
   props: ConfirmMissingStepsModalProps
 ): JSX.Element | null => {
-  const { missingSteps, onCloseClick, onConfirmClick, isRunStarting } = props
+  const {
+    missingSteps,
+    onCloseClick,
+    onConfirmClick,
+    isRunStarting,
+    offsetCount,
+  } = props
   const { t, i18n } = useTranslation(['protocol_setup', 'shared'])
 
   const confirmAttached = (): void => {
@@ -51,7 +58,7 @@ export const ConfirmMissingStepsModal = (
     const i18nKey = isMissingLPCStep
       ? 'you_havent_confirmed_lpc_missing'
       : 'you_havent_confirmed'
-    return t(i18nKey, { missingSteps: formattedSteps })
+    return t(i18nKey, { missingSteps: formattedSteps, count: offsetCount })
   }
 
   return (
@@ -61,9 +68,9 @@ export const ConfirmMissingStepsModal = (
       onClose={onCloseClick}
     >
       <Flex flexDirection={DIRECTION_COLUMN} fontSize={TYPOGRAPHY.fontSizeP}>
-        <LegacyStyledText paddingBottom={SPACING.spacing4}>
+        <StyledText paddingBottom={SPACING.spacing4}>
           {buildMissingStepsCopy()}
-        </LegacyStyledText>
+        </StyledText>
       </Flex>
       <Flex
         flexDirection={DIRECTION_ROW}

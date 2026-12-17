@@ -1,6 +1,5 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, it, vi } from 'vitest'
-import { when } from 'vitest-when'
 
 import { renderWithProviders } from '/app/__testing-utils__'
 import { i18n } from '/app/i18n'
@@ -8,11 +7,11 @@ import { useIsFlex } from '/app/redux-resources/robots'
 import { useAttachedPipettesFromInstrumentsQuery } from '/app/resources/instruments'
 import { mockAttachedPipetteInformation } from '/app/resources/instruments/__fixtures__'
 
+import type { FormattedPipetteOffsetCalibration } from '..'
 import { PipetteOffsetCalibrationItems } from '../CalibrationDetails/PipetteOffsetCalibrationItems'
 import { RobotSettingsPipetteOffsetCalibration } from '../RobotSettingsPipetteOffsetCalibration'
 
 import type { ComponentProps } from 'react'
-import type { FormattedPipetteOffsetCalibration } from '..'
 
 vi.mock('/app/organisms/Desktop/Devices/hooks')
 vi.mock('/app/resources/instruments')
@@ -42,7 +41,7 @@ const render = (
 
 describe('RobotSettingsPipetteOffsetCalibration', () => {
   beforeEach(() => {
-    when(useIsFlex).calledWith('otie').thenReturn(false)
+    vi.when(useIsFlex).calledWith('otie').thenReturn(false)
     vi.mocked(useAttachedPipettesFromInstrumentsQuery).mockReturnValue({
       left: null,
       right: null,
@@ -53,7 +52,7 @@ describe('RobotSettingsPipetteOffsetCalibration', () => {
   })
 
   it('renders a title and description - Pipette Calibrations', () => {
-    when(useIsFlex).calledWith('otie').thenReturn(true)
+    vi.when(useIsFlex).calledWith('otie').thenReturn(true)
     vi.mocked(useAttachedPipettesFromInstrumentsQuery).mockReturnValue({
       left: mockAttachedPipetteInformation,
       right: null,

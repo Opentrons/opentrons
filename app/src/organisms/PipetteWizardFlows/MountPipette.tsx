@@ -13,8 +13,9 @@ import {
   WEIGHT_OF_96_CHANNEL,
 } from '@opentrons/shared-data'
 
-import { Skeleton } from '/app/atoms/Skeleton'
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
+import { Skeleton } from '/app/components/adhoc/shared/Skeleton'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
 
 import { CheckPipetteButton } from './CheckPipetteButton'
 import { SECTIONS } from './constants'
@@ -64,14 +65,11 @@ export const MountPipette = (props: MountPipetteProps): ReactNode => {
   } else {
     bodyText = (
       <>
-        <StyledText
-          desktopStyle="bodyDefaultRegular"
-          oddStyle="bodyTextRegular"
-        >
+        <WizardBodyText>
           {isSingleMountPipette
             ? t('align_the_connector')
             : t('hold_pipette_carefully')}
-        </StyledText>
+        </WizardBodyText>
         {!isSingleMountPipette ? (
           <Banner
             type="warning"

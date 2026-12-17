@@ -1,14 +1,26 @@
 import { useTranslation } from 'react-i18next'
 
-import { PrimaryButton, RadioButton, StyledText } from '@opentrons/components'
+import {
+  ALIGN_CENTER,
+  COLORS,
+  Flex,
+  Icon,
+  Link,
+  PrimaryButton,
+  RadioButton,
+  SPACING,
+  StyledText,
+} from '@opentrons/components'
 
-import { SmallButton } from '/app/atoms/buttons'
-import { NeedHelpLink } from '/app/molecules/OT2CalibrationNeedHelpLink'
+import { SmallButton } from '/app/components/ODD/buttons'
 
 import { CALIBRATION_DECK_SLOTS } from './constants'
 import styles from './selectcalibrationslot.module.css'
 
+import type { ReactNode } from 'react'
 import type { CalibrationDeckSlot } from './types'
+
+const SUPPORT_PAGE_URL = 'https://support.opentrons.com/s/ot2-calibration'
 
 interface SelectCalibrationSlotProps {
   header: string
@@ -66,5 +78,25 @@ export function SelectCalibrationSlot({
         )}
       </div>
     </div>
+  )
+}
+
+function NeedHelpLink(): ReactNode {
+  const { t } = useTranslation('robot_calibration')
+
+  return (
+    <Flex alignItems={ALIGN_CENTER}>
+      <Icon
+        color={COLORS.grey50}
+        size="1rem"
+        marginRight={SPACING.spacing4}
+        name="help"
+      />
+      <Link external href={SUPPORT_PAGE_URL}>
+        <StyledText desktopStyle="bodyDefaultSemiBold">
+          {t('need_help')}
+        </StyledText>
+      </Link>
+    </Flex>
   )
 }

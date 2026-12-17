@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -35,6 +36,9 @@ MessageType = Literal["create", "update"]
 # Global variable to track Weave initialization
 _weave_initialized = False
 
+# Placeholder default of Settings.wandb_api_key; means no real key was configured
+_WANDB_API_KEY_PLACEHOLDER = "default_wandb_api_key"
+
 
 def setup_weave_analytics(enable_analytics: bool) -> None:
     """Setup Weave initialization only (thread-safe, request-agnostic)."""
@@ -45,6 +49,13 @@ def setup_weave_analytics(enable_analytics: bool) -> None:
     # Initialize Weave on first call (regardless of analytics preference)
     if not _weave_initialized:
         try:
+            wandb_api_key = get_settings().wandb_api_key.get_secret_value()
+            if wandb_api_key == _WANDB_API_KEY_PLACEHOLDER:
+                # Without a key, weave.init prompts for one on stdin, which hangs the request.
+                logger.warning("WANDB_API_KEY is not set; skipping Weave initialization")
+                return
+            # Settings loads .env into the model only; weave/wandb read the process environment.
+            os.environ["WANDB_API_KEY"] = wandb_api_key
             weave.init("opentronsai/OpentronsAI-Phase-May-23-25")
             logger.info("Weave initialized successfully")
         except Exception as e:

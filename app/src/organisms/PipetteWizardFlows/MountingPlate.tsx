@@ -3,8 +3,9 @@ import { Trans, useTranslation } from 'react-i18next'
 import { SPACING, StyledText } from '@opentrons/components'
 import { LEFT } from '@opentrons/shared-data'
 
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
-import { SimpleWizardInProgressBody } from '/app/molecules/SimpleWizardBody'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
+import { SimpleWizardInProgressBody } from '/app/components/adhoc/shared/wizards/SimpleWizardBody'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
 
 import { FLOWS, SECTIONS } from './constants'
 import { getPipetteAnimations96 } from './utils'
@@ -74,22 +75,13 @@ export const MountingPlate = (
             t={t}
             i18nKey="attach_mounting_plate_instructions"
             components={{
-              block: (
-                <StyledText
-                  desktopStyle="bodyDefaultRegular"
-                  oddStyle="bodyTextRegular"
-                  marginBottom={SPACING.spacing16}
-                />
-              ),
+              block: <WizardBodyText marginBottom={SPACING.spacing16} />,
             }}
           />
         ) : (
-          <StyledText
-            desktopStyle="bodyDefaultRegular"
-            oddStyle="bodyTextRegular"
-          >
+          <WizardBodyText>
             {t('detach_mounting_plate_instructions')}
-          </StyledText>
+          </WizardBodyText>
         )
       }
       proceedButtonText={i18n.format(t('shared:continue'), 'capitalize')}

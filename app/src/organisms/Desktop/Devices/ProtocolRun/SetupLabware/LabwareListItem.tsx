@@ -37,7 +37,7 @@ import {
   THERMOCYCLER_MODULE_V2,
 } from '@opentrons/shared-data'
 
-import { ToggleButton } from '/app/atoms/buttons'
+import { ToggleButton } from '/app/components/adhoc/desktop/ToggleButton'
 import { useDocumentationState } from '/app/local-resources/access-control/useDocumentationState'
 
 import { SecureLabwareModal } from './SecureLabwareModal'
@@ -119,7 +119,8 @@ export function LabwareListItem(
   let isCorrectHeaterShakerAttached: boolean = false
   let isHeaterShakerInProtocol: boolean = false
   let latchCommand:
-    HeaterShakerOpenLatchCreateCommand | HeaterShakerCloseLatchCreateCommand
+    | HeaterShakerOpenLatchCreateCommand
+    | HeaterShakerCloseLatchCreateCommand
 
   if (moduleInStack != null) {
     moduleType = getModuleType(moduleInStack.moduleModel)
@@ -242,7 +243,8 @@ export function LabwareListItem(
           <RobotInfoLabel deckLabel={slotInfo} />
         ) : (
           <StyledText
-            css={TYPOGRAPHY.pSemiBold}
+            forwardedAs="p"
+            fontWeight={TYPOGRAPHY.fontWeightSemiBold}
             data-testid={`slot_info_${slotInfo}`}
           >
             {slotInfo}

@@ -10,15 +10,15 @@ import {
   DIRECTION_COLUMN,
   DIRECTION_ROW,
   Flex,
-  LegacyStyledText,
   RadioButton,
   SPACING,
+  StyledText,
   truncateString,
   TYPOGRAPHY,
 } from '@opentrons/components'
 import { useAllCsvFilesQuery } from '@opentrons/react-api-client'
 
-import { ChildNavigation } from '/app/organisms/ODD/ChildNavigation'
+import { ChildNavigation } from '/app/components/ODD/headers/ChildNavigation'
 import { getShellUpdateDataFiles } from '/app/redux/shell'
 
 import { EmptyFile } from './EmptyFile'
@@ -89,6 +89,7 @@ export function ChooseCsvFile({
     handleGoBack()
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (csvFilesOnUSB.length === 0) {
       setCsvFileSelected({})
@@ -115,9 +116,9 @@ export function ChooseCsvFile({
       >
         <Flex flexDirection={DIRECTION_ROW} gridGap={SPACING.spacing48}>
           <Flex css={CONTAINER_STYLE}>
-            <LegacyStyledText css={HEADER_TEXT_STYLE}>
+            <StyledText css={HEADER_TEXT_STYLE}>
               {t('csv_files_on_robot')}
-            </LegacyStyledText>
+            </StyledText>
             <Flex css={LIST_CONTAINER_STYLE}>
               {csvFilesOnRobot.length !== 0 ? (
                 csvFilesOnRobot.map((csv: CsvFileData) => (
@@ -143,9 +144,9 @@ export function ChooseCsvFile({
             </Flex>
           </Flex>
           <Flex css={CONTAINER_STYLE}>
-            <LegacyStyledText css={HEADER_TEXT_STYLE}>
+            <StyledText css={HEADER_TEXT_STYLE}>
               {t('csv_files_on_usb')}
-            </LegacyStyledText>
+            </StyledText>
             <Flex css={LIST_CONTAINER_STYLE}>
               {sortedCsvFilesOnUSB.length !== 0 ? (
                 sortedCsvFilesOnUSB.map(csvFilePath => {

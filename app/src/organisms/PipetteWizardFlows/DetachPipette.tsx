@@ -17,13 +17,14 @@ import {
 import { useInstrumentsQuery } from '@opentrons/react-api-client'
 import { RIGHT, WEIGHT_OF_96_CHANNEL } from '@opentrons/shared-data'
 
-import { SmallButton } from '/app/atoms/buttons'
-import { Skeleton } from '/app/atoms/Skeleton'
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
+import { Skeleton } from '/app/components/adhoc/shared/Skeleton'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
 import {
   SimpleWizardBody,
   SimpleWizardInProgressBody,
-} from '/app/molecules/SimpleWizardBody'
+} from '/app/components/adhoc/shared/wizards/SimpleWizardBody'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
+import { SmallButton } from '/app/components/ODD/buttons'
 
 import { SECTIONS } from './constants'
 import { getPipetteAnimations, getPipetteAnimations96 } from './utils'
@@ -152,12 +153,7 @@ export const DetachPipette = (props: DetachPipetteProps): ReactNode => {
   } else {
     bodyText = (
       <>
-        <StyledText
-          desktopStyle="bodyDefaultRegular"
-          oddStyle="bodyTextRegular"
-        >
-          {t('hold_and_loosen')}
-        </StyledText>
+        <WizardBodyText>{t('hold_and_loosen')}</WizardBodyText>
         {is96ChannelPipette && (
           <Banner
             type="warning"

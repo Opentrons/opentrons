@@ -4,9 +4,9 @@ from datetime import datetime
 from typing import Annotated, Union
 
 import fastapi
-from starlette.status import HTTP_422_UNPROCESSABLE_ENTITY
+from starlette.status import HTTP_422_UNPROCESSABLE_CONTENT
 
-from opentrons_shared_data.deck.types import DeckDefinitionV5
+from opentrons_shared_data.deck.types import DeckDefinitionV6
 from server_utils.audit.fastapi import get_audit_logger
 from server_utils.auth.resource_server.fastapi import require_scopes
 from server_utils.auth.scopes import Scope
@@ -58,7 +58,7 @@ router = LightRouter()
         fastapi.status.HTTP_200_OK: {
             "model": SimpleBody[models.DeckConfigurationResponse]
         },
-        fastapi.status.HTTP_422_UNPROCESSABLE_ENTITY: {
+        fastapi.status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "model": ErrorBody[models.InvalidDeckConfiguration]
         },
     },
@@ -73,7 +73,7 @@ async def put_deck_configuration(  # noqa: D103
         DeckConfigurationStore, fastapi.Depends(get_deck_configuration_store)
     ],
     now: Annotated[datetime, fastapi.Depends(get_current_time)],
-    deck_definition: Annotated[DeckDefinitionV5, fastapi.Depends(get_deck_definition)],
+    deck_definition: Annotated[DeckDefinitionV6, fastapi.Depends(get_deck_definition)],
 ) -> PydanticResponse[
     Union[
         SimpleBody[models.DeckConfigurationResponse],
@@ -91,7 +91,7 @@ async def put_deck_configuration(  # noqa: D103
         error_data = validation_mapping.map_out(validation_errors)
         return await PydanticResponse.create(
             content=ErrorBody.model_construct(errors=error_data),
-            status_code=HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
 

@@ -1,7 +1,7 @@
 import ReactSelect, { components as reactSelectComponents } from 'react-select'
 import cx from 'classnames'
 
-import { Icon } from '../icons'
+import { Icon } from '../helix/icons'
 import { Z_INDEX } from '../styles'
 import styles from './Select.module.css'
 
@@ -51,7 +51,9 @@ export interface SelectOptionGroup {
 export type SelectOptionOrGroup = SelectOption | SelectOptionGroup
 
 export type SelectPlacement =
-  typeof PLACEMENT_AUTO | typeof PLACEMENT_BOTTOM | typeof PLACEMENT_TOP
+  | typeof PLACEMENT_AUTO
+  | typeof PLACEMENT_BOTTOM
+  | typeof PLACEMENT_TOP
 
 export type SelectPosition = typeof POSITION_ABSOLUTE | typeof POSITION_FIXED
 

@@ -10,12 +10,12 @@ classifiers = [
 
 dependencies = [
     "server-utils==0.0.0",
-    "fastapi==0.100.0",
+    "fastapi==0.162.2",
     "pydantic==2.11.7",
     "pydantic-settings==2.4.0",
     "typing-extensions>=4.0.0,<5",
-    "uvicorn==0.27.0.post1",
-    "cryptography==42.0.5"
+    "uvicorn==0.54.0",
+    "cryptography==50.0.2"
 ]
 
 [tool.uv.dependency-groups]
@@ -25,29 +25,30 @@ dev = {requires-python = ">=3.11"}
 # Robot dependencies - exact versions for robot deployment
 robot = [
     "server-utils==0.0.0",
-    "fastapi==0.100.0",
+    "fastapi==0.162.2",
     "pydantic==2.11.7",
     "pydantic-settings==2.4.0",
     "typing-extensions>=4.0.0,<5",
-    "uvicorn==0.27.0.post1",
-    "cryptography==42.0.5"
+    "uvicorn==0.54.0",
+    "cryptography==50.0.2"
 ]
 dev = [
-    "ruff==0.14.10",
-    "build~=1.2.0",
-    "decoy>=2.2.0,<3",
-    "hypothesis>=6.128,<7",
-    "httpx==0.26.0",
-    "mypy==1.19.1",
-    "pytest>=9.0.2",
-    "pytest-asyncio>=1.3.0,<2",
-    "pytest-cov==4.1.0",
-    "pytest-lazy-fixtures>=1.1.4,<2",
-    "pytest-xdist~=2.5.0",
-    "types-requests==2.33.*",
-    "tavern>=3.0.2",
-    "requests==2.33.*",
-    "watchfiles>=1.2.0,<2", # For uvicorn hot reloading.
+    "ruff==0.17.4",
+    "coverage==7.16.2",
+    "build==1.6.1",
+    "decoy==2.6.0",
+    "hypothesis==6.168.5",
+    "httpx==0.28.1",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.4.1.post1",
+    "pytest-cov==7.1.0",
+    "pytest-lazy-fixtures==1.4.1",
+    "pytest-xdist==3.8.0",
+    "types-requests==2.33.0.20261030",
+    "tavern==3.7.2",
+    "requests==2.34.2",
+    "watchfiles==1.3.0",  # For uvicorn hot reloading.
 ]
 
 [tool.ruff.lint]
@@ -133,9 +134,6 @@ addopts = ["--color=yes", "--strict-markers"]
 asyncio_mode = "auto"
 filterwarnings = [
     "error::pydantic.PydanticDeprecatedSince20",
-    # FastAPI 0.100.0 calls pydantic_core's deprecated `general_plain_validator_function`
-    # internally. Ignore until we upgrade FastAPI.
-    "ignore:`general_plain_validator_function` is deprecated:DeprecationWarning",
 ]
 
 [tool.mypy]

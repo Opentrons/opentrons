@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import {
   Icon,
   InlineNotification,
-  LegacyStyledText,
+  StyledText,
+  TYPOGRAPHY,
 } from '@opentrons/components'
 import {
   useLogLevelQuery,
@@ -14,9 +15,9 @@ import {
   useUpdateRobotSettingMutation,
 } from '@opentrons/react-api-client'
 
+import { Navigation } from '/app/components/ODD/headers/Navigation'
 import { LANGUAGES, US_ENGLISH_DISPLAY_NAME } from '/app/i18n'
 import { useDocumentationState } from '/app/local-resources/access-control/useDocumentationState'
-import { Navigation } from '/app/organisms/ODD/Navigation'
 import {
   OnOffToggle,
   RobotSettingButton,
@@ -386,12 +387,12 @@ function FeatureFlags(): ReactNode {
               color="#171717"
             />
             <div className={styles.feature_flag_text_content}>
-              <LegacyStyledText
+              <StyledText
                 forwardedAs="h4"
-                className={styles.feature_flag_title}
+                fontWeight={TYPOGRAPHY.fontWeightSemiBold}
               >
                 {t(`__dev_internal__${flag}`)}
-              </LegacyStyledText>
+              </StyledText>
             </div>
           </div>
           <OnOffToggle isOn={Boolean(devInternalFlags?.[flag])} />

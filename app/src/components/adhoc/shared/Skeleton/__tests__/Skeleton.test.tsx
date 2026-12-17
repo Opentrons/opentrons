@@ -1,0 +1,33 @@
+import { screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import '@testing-library/jest-dom/vitest'
+
+import { renderWithProviders } from '/app/__testing-utils__'
+import { i18n } from '/app/i18n'
+
+import { Skeleton } from '..'
+
+import type { ComponentProps } from 'react'
+
+const render = (props: ComponentProps<typeof Skeleton>) => {
+  return renderWithProviders(<Skeleton {...props} />, {
+    i18nInstance: i18n,
+  })[0]
+}
+
+describe('Skeleton', () => {
+  it('renders Skeleton with correct dimensions/style', () => {
+    const props = {
+      width: '10rem',
+      height: '2rem',
+      backgroundSize: '99rem',
+    }
+    render(props)
+    const skeleton = screen.getByRole('status')
+    expect(skeleton).toHaveStyle('animation: shimmer 2s infinite linear')
+    expect(skeleton).toHaveStyle(`width: ${props.width}`)
+    expect(skeleton).toHaveStyle(`height: ${props.height}`)
+    expect(skeleton).toHaveStyle(`background-size: ${props.backgroundSize}`)
+  })
+})

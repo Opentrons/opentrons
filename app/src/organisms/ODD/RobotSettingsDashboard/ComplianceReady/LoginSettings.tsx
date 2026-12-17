@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ChildNavigation } from '/app/organisms/ODD/ChildNavigation'
+import { ChildNavigation } from '/app/components/ODD/headers/ChildNavigation'
 import {
   MAX_IDLE_LOGOUT_MINUTES,
   MAX_NUMBER_OF_LOGIN_ATTEMPTS,
@@ -19,7 +19,10 @@ import type { ReactNode } from 'react'
 import type { AuthSettingsData } from '@opentrons/api-client'
 
 type CRSLoginSettingsPages =
-  'max_logins' | 'password_reset_time' | 'password_complexity' | 'idle_logout'
+  | 'max_logins'
+  | 'password_reset_time'
+  | 'password_complexity'
+  | 'idle_logout'
 
 export function LoginSettings({
   authSettings,

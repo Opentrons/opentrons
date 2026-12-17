@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { BORDERS, Divider, PrimaryButton } from '@opentrons/components'
 
-import { TextOnlyButton } from '/app/atoms/buttons'
+import { TextOnlyButton } from '/app/components/adhoc/shared/buttons/TextOnlyButton'
 import {
   DEFAULT_PASSWORD_COMPLEXITY_SETTINGS,
   hasPasswordComplexityIncreased,

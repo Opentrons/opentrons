@@ -3,8 +3,9 @@ import capitalize from 'lodash/capitalize'
 
 import { PrimaryButton, SPACING, StyledText } from '@opentrons/components'
 
-import { SmallButton } from '/app/atoms/buttons'
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
+import { SmallButton } from '/app/components/ODD/buttons'
 
 import { FLOWS, SECTIONS } from './constants'
 import { getPipetteAnimations96 } from './utils'
@@ -74,13 +75,7 @@ export const Carriage = (props: PipetteWizardStepProps): JSX.Element | null => {
             flowType === FLOWS.ATTACH ? 'unscrew_at_top' : 'how_to_reattach'
           }
           components={{
-            block: (
-              <StyledText
-                desktopStyle="bodyDefaultRegular"
-                oddStyle="bodyTextRegular"
-                marginBottom={SPACING.spacing16}
-              />
-            ),
+            block: <WizardBodyText marginBottom={SPACING.spacing16} />,
           }}
         />
       }

@@ -13,8 +13,9 @@ import {
 import pipetteProbe1 from '/app/assets/videos/pipette-wizard-flows/Pipette_Probing_1.webm'
 import pipetteProbe8 from '/app/assets/videos/pipette-wizard-flows/Pipette_Probing_8.webm'
 import probing96 from '/app/assets/videos/pipette-wizard-flows/Pipette_Probing_96.webm'
-import { GenericWizardTile } from '/app/molecules/GenericWizardTile'
-import { SimpleWizardInProgressBody } from '/app/molecules/SimpleWizardBody'
+import { GenericWizardTile } from '/app/components/adhoc/shared/wizards/GenericWizardTile'
+import { SimpleWizardInProgressBody } from '/app/components/adhoc/shared/wizards/SimpleWizardBody'
+import { WizardBodyText } from '/app/components/adhoc/shared/wizards/WizardBodyText'
 
 import { FLOWS, SECTIONS } from './constants'
 import { getPipetteAnimations } from './utils'
@@ -111,10 +112,7 @@ export const AttachProbe = (props: AttachProbeProps): JSX.Element | null => {
       })}
       bodyText={
         <Flex flexDirection={DIRECTION_COLUMN} gridGap={SPACING.spacing16}>
-          <StyledText
-            desktopStyle="bodyDefaultRegular"
-            oddStyle="bodyTextRegular"
-          >
+          <WizardBodyText>
             <Trans
               t={t}
               i18nKey={'install_probe'}
@@ -123,7 +121,7 @@ export const AttachProbe = (props: AttachProbeProps): JSX.Element | null => {
                 bold: <strong />,
               }}
             />
-          </StyledText>
+          </WizardBodyText>
           {showWasteChuteWarning ? (
             <InlineNotification
               type="alert"
