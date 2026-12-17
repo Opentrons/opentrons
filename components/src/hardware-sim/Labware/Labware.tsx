@@ -2,11 +2,6 @@ import { Fragment, memo } from 'react'
 import map from 'lodash/map'
 import styled from 'styled-components'
 
-import {
-  getSchema2CornerOffsetFromSlot,
-  getSchema2Dimensions,
-} from '@opentrons/shared-data'
-
 import { COLORS } from '../../helix-design-system'
 import { customSVGLoadNames, LabwareAdapter } from './LabwareAdapter'
 import {
@@ -29,10 +24,6 @@ import type {
 export interface LabwareProps {
   /** Labware definition to render */
   definition: LabwareDefinition
-  /* See docs on LabwareRender. */
-  positioningMode: 'passThrough' | 'offsetInSlot'
-  /** See docs on LabwareRender. */
-  shouldRotateAdapterOrientation?: boolean
   /** boolean to show well labels */
   showLabels?: boolean
   /** color to render well labels */
@@ -89,7 +80,6 @@ const LabwareDetailGroup = styled.g`
 export const Labware = (props: LabwareProps): ReactNode => {
   const {
     definition,
-    positioningMode,
     gRef,
     hideOutline = false,
     highlight,
@@ -104,38 +94,20 @@ export const Labware = (props: LabwareProps): ReactNode => {
     wellStroke = {},
   } = props
 
-  const cornerOffsetFromSlot = getSchema2CornerOffsetFromSlot(definition)
   const labwareLoadName = definition.parameters.loadName
   const isNeedingCustomSVG = customSVGLoadNames.includes(labwareLoadName)
   const isLid = definition.allowedRoles?.includes('lid')
   if (isNeedingCustomSVG || isLid) {
-    const { shouldRotateAdapterOrientation = false } = props
-    const { xDimension, yDimension } = getSchema2Dimensions(definition)
     const lidDimensions =
       'dimensions' in definition ? definition.dimensions : null
 
     return (
-      <g
-        transform={
-          positioningMode === 'offsetInSlot' && shouldRotateAdapterOrientation
-            ? `rotate(180, ${xDimension / 2}, ${yDimension / 2})`
-            : undefined
-        }
-      >
-        <g
-          transform={
-            positioningMode === 'offsetInSlot'
-              ? `translate(${cornerOffsetFromSlot.x}, ${cornerOffsetFromSlot.y})`
-              : undefined
-          }
-          ref={gRef}
-        >
-          <LabwareAdapter
-            labwareLoadName={labwareLoadName as LabwareAdapterLoadName}
-            isLid={isLid}
-            lidDimensions={lidDimensions}
-          />
-        </g>
+      <g ref={gRef}>
+        <LabwareAdapter
+          labwareLoadName={labwareLoadName as LabwareAdapterLoadName}
+          isLid={isLid}
+          lidDimensions={lidDimensions}
+        />
       </g>
     )
   }
@@ -143,14 +115,7 @@ export const Labware = (props: LabwareProps): ReactNode => {
   const { isTiprack } = definition.parameters
 
   return (
-    <g
-      transform={
-        positioningMode === 'offsetInSlot'
-          ? `translate(${cornerOffsetFromSlot.x}, ${cornerOffsetFromSlot.y})`
-          : undefined
-      }
-      ref={gRef}
-    >
+    <g ref={gRef}>
       <g onClick={onLabwareClick}>
         {!hideOutline ? (
           <LabwareDetailGroup>

@@ -53,13 +53,7 @@ const Template: Story<React.ComponentProps<typeof LabwareRender>> = ({
 }) => {
   // Ensure we have a valid definition
   const resolvedDef = definition || fixture96Plate
-  return (
-    <LabwareRender
-      definition={resolvedDef}
-      positioningMode="passThrough"
-      {...args}
-    />
-  )
+  return <LabwareRender definition={resolvedDef} {...args} />
 }
 
 export const Basic = Template.bind({})
@@ -68,12 +62,6 @@ Basic.argTypes = {
     control: {
       type: 'select',
       options: Object.keys(labwareDefMap),
-    },
-  },
-  positioningMode: {
-    control: {
-      type: 'select',
-      options: ['passThrough', 'offsetInSlot'],
     },
   },
 }
@@ -93,16 +81,9 @@ TipRack.argTypes = {
       options: Object.keys(tipRackDefMap),
     },
   },
-  positioningMode: {
-    control: {
-      type: 'select',
-      options: ['passThrough', 'offsetInSlot'],
-    },
-  },
 }
 TipRack.args = {
   definition: fixtureTiprack10,
-  positioningMode: 'passThrough',
   wellLabelOption: 'SHOW_LABEL_INSIDE',
   highlightedWells: { A1: null, A2: null },
   missingTips: { C3: null, D4: null },
