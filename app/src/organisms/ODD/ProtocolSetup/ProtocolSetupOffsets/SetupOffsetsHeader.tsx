@@ -52,12 +52,7 @@ export function SetupOffsetsHeader({
         }}
       />
       {isConfirmed ? (
-        <Chip
-          background
-          iconName="ot-check"
-          text={t('offsets_applied')}
-          type="success"
-        />
+        <Chip iconName="ot-check" text={t('offsets_applied')} type="success" />
       ) : (
         <SmallButton
           buttonText={t('apply_offsets')}

@@ -197,7 +197,6 @@ export function ProtocolSetupLabware({
             />
             {isConfirmed ? (
               <Chip
-                background
                 iconName="ot-check"
                 text={t('placements_confirmed')}
                 type="success"

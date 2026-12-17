@@ -70,7 +70,7 @@ export function UserManagementTableRow({
         <div className={styles.cell}>
           <Chip
             type={user.locked ? 'warning' : 'neutral'}
-            background={user.locked}
+            variant={user.locked ? 'filled' : 'ghost'}
             hasIcon={false}
             text={
               user.locked

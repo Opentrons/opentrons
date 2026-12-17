@@ -233,7 +233,7 @@ export function ProtocolWithLastRun({
         <Chip
           paddingLeft="0"
           type={isOk ? (isReadyToBeReRun ? 'success' : 'warning') : 'error'}
-          background={false}
+          variant="ghost"
           text={i18n.format(chipText, 'capitalize')}
         />
         {showSpinner && (

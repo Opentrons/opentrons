@@ -220,7 +220,7 @@ export function ModuleTableItem({
             <Chip
               text={t('location_conflict')}
               type="warning"
-              background={false}
+              variant="ghost"
               iconName="connection-status"
             />
             <SmallButton
@@ -237,7 +237,7 @@ export function ModuleTableItem({
           <Chip
             text={t('module_connected')}
             type="success"
-            background={false}
+            variant="ghost"
             iconName="connection-status"
           />
         )
@@ -246,7 +246,7 @@ export function ModuleTableItem({
           <Chip
             text={t('missing_shuttle')}
             type="warning"
-            background={false}
+            variant="ghost"
             iconName="ot-alert"
           />
         )
@@ -288,7 +288,7 @@ export function ModuleTableItem({
           <Chip
             text={t('module_disconnected')}
             type="warning"
-            background={false}
+            variant="ghost"
             iconName="connection-status"
           />
         )

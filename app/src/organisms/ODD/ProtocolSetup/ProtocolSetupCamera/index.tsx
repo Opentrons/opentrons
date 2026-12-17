@@ -178,7 +178,6 @@ function SetupCameraHeader({
       />
       {cameraConfirmed ? (
         <Chip
-          background
           iconName="ot-check"
           text={cameraEnabled ? t('camera_enabled') : t('camera_disabled')}
           type="success"

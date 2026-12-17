@@ -16,9 +16,12 @@ export type ChipType = 'error' | 'info' | 'neutral' | 'success' | 'warning'
 
 type ChipSize = 'medium' | 'small'
 
+// filled: with background-color
+// outlined: with background-color + stroke
+// ghost: without background-color
+type ChipVariant = 'filled' | 'outlined' | 'ghost'
+
 interface ChipProps extends StyleProps {
-  /** Display background color? */
-  background?: boolean
   /** Chip icon */
   iconName?: IconName
   /** Chip content */
@@ -31,6 +34,8 @@ interface ChipProps extends StyleProps {
   chipSize?: ChipSize
   /** icon should pulse */
   pulseIcon?: boolean
+  /** chip variant */
+  variant?: ChipVariant
 }
 
 const CHIP_PROPS_BY_TYPE: Record<
@@ -38,6 +43,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   {
     backgroundColor30: string
     backgroundColor35: string
+    borderColor: string
     borderRadius: string
     iconColor?: string
     iconName?: IconName
@@ -47,6 +53,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   error: {
     backgroundColor30: COLORS.red30,
     backgroundColor35: COLORS.red35,
+    borderColor: `color-mix(in srgb, ${COLORS.red50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.red60,
     textColor: COLORS.red60,
@@ -54,6 +61,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   info: {
     backgroundColor30: COLORS.blue30,
     backgroundColor35: COLORS.blue35,
+    borderColor: `color-mix(in srgb, ${COLORS.blue50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.blue60,
     textColor: COLORS.blue60,
@@ -61,6 +69,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   neutral: {
     backgroundColor30: `${COLORS.black90}${COLORS.opacity20HexCode}`,
     backgroundColor35: `${COLORS.black90}${COLORS.opacity20HexCode}`,
+    borderColor: `color-mix(in srgb, ${COLORS.black90} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.grey60,
     textColor: COLORS.grey60,
@@ -68,6 +77,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   success: {
     backgroundColor30: COLORS.green30,
     backgroundColor35: COLORS.green35,
+    borderColor: `color-mix(in srgb, ${COLORS.green50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.green60,
     iconName: 'ot-check',
@@ -76,6 +86,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   warning: {
     backgroundColor30: COLORS.yellow30,
     backgroundColor35: COLORS.yellow35,
+    borderColor: `color-mix(in srgb, ${COLORS.yellow50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.yellow60,
     textColor: COLORS.yellow60,
@@ -84,16 +95,17 @@ const CHIP_PROPS_BY_TYPE: Record<
 
 export function Chip(props: ChipProps): ReactNode {
   const {
-    background,
     iconName,
     type,
     text,
     hasIcon = true,
     chipSize = 'medium',
     pulseIcon = false,
+    variant = 'filled',
     ...styleProps
   } = props
   const chipProps = CHIP_PROPS_BY_TYPE[type]
+  const hasBackground = variant !== 'ghost'
   const icon = iconName ?? chipProps.iconName ?? 'ot-alert'
   const iconColor = chipProps.iconColor
   const getIconSize = (iconName: string | undefined): string => {
@@ -116,19 +128,21 @@ export function Chip(props: ChipProps): ReactNode {
       height={FLEX_MAX_CONTENT}
       css={css`
         background-color: ${
-          background === false
+          hasBackground === false
             ? COLORS.transparent
             : chipProps.backgroundColor30
         };
 
+        ${variant === 'outlined' ? BORDER_STYLE(type) : ''}
+
         ${
           chipSize === 'medium'
-            ? MEDIUM_CONTAINER_STYLE(background)
-            : SMALL_CONTAINER_STYLE(background)
+            ? MEDIUM_CONTAINER_STYLE(hasBackground)
+            : SMALL_CONTAINER_STYLE(hasBackground)
         }
 
         /* touchscreen */
-        ${background !== false ? BACKGROUND_COLOR_STYLE(type) : ''}
+        ${hasBackground !== false ? BACKGROUND_COLOR_STYLE(type) : ''}
       `}
       data-testid={`Chip_${type}`}
       {...styleProps}
@@ -229,5 +243,13 @@ const BACKGROUND_COLOR_STYLE = (
 ): FlattenSimpleInterpolation => css`
   @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
     background-color: ${CHIP_PROPS_BY_TYPE[type].backgroundColor35};
+  }
+`
+
+const BORDER_STYLE = (type: ChipType): FlattenSimpleInterpolation => css`
+  border: 1px solid ${CHIP_PROPS_BY_TYPE[type].borderColor};
+
+  @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
+    border: none;
   }
 `

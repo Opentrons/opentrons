@@ -151,7 +151,7 @@ function NetworkSettingButton({
             type={chipType}
             text={chipText}
             iconName="connection-status"
-            background={false}
+            variant="ghost"
           />
         </Flex>
         <Flex justifyContent="flex-end" alignSelf="stretch">
