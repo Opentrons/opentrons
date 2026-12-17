@@ -6,14 +6,13 @@ import styles from './skeletonforslotdetail.module.css'
 
 import type { ReactNode } from 'react'
 
-// backgroundSize 23px + 360px from the default design size
 export function SkeletonForSlotDetail(): ReactNode {
   return (
     <div className={styles.slot_loading_container}>
       <div className={styles.slot_loading_header}>
         <Skeleton
-          width="23px"
-          height="20px"
+          width="100%"
+          height="2.5rem"
           borderRadius={BORDERS.borderRadius4}
           backgroundSize="24rem"
         />
