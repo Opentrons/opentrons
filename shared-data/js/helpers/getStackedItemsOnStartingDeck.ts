@@ -327,6 +327,174 @@ function placeStackAtLocation(
   )
 }
 
+// helper function that takes in a labware loading command and returns the state of the deck after the command
+function getStackedItemsOnDeckFromLoadCommands(
+  acc: InProgressStackedItemsOnDeck,
+  command: RunTimeCommand,
+  loadedLabware: LoadedLabware[],
+  loadedModules: LoadedModule[],
+  labwareDefinitions: LabwareDefinitionsByURI,
+  loadLidCommands: LoadLidOnLabwareCommand[]
+): InProgressStackedItemsOnDeck {
+  if (command.commandType === 'loadLabware') {
+    const commandLocation = command.params.location
+    if (commandLocation === 'systemLocation') {
+      return acc
+    }
+    // if labware is off deck, add its items off deck
+    if (commandLocation === 'offDeck' && command.result != null) {
+      const labware = getLabwareFromCommand(command, loadLidCommands)
+      if (!labware) return acc
+      return addStackOffDeck(acc, [labware])
+    }
+    // if command has a location sequence, find the correct location and add labware there
+    if (command.result?.locationSequence != null) {
+      const location = getLocationNameFromLocationSequence(
+        command.result.locationSequence,
+        loadedModules
+      )
+      if (location == null) return acc
+      const topLabware = getLabwareFromCommand(command, loadLidCommands)
+      if (topLabware == null) return acc
+      const stack = getStackFromLocationSequence(
+        command.result.locationSequence,
+        [topLabware],
+        loadedLabware,
+        loadedModules,
+        labwareDefinitions
+      )
+      return placeStackAtLocation(acc, location, stack, labwareDefinitions)
+    }
+    // no location sequence for some reason.
+    return acc
+  }
+  // Lid stacks work pretty much the same as labware, just with some extra handling
+  if (command.commandType === 'loadLidStack') {
+    if (command.params.location === 'systemLocation') {
+      return acc
+    }
+    // if lids are off deck, add them off deck
+    if (command.params.location === 'offDeck') {
+      if (command.result?.definition == null) {
+        return acc
+      }
+      const { definition } = command.result
+      const definitionUri = getLabwareDefURI(definition)
+      const newLids = command.result.labwareIds.map(labwareId => ({
+        labwareId,
+        definitionUri,
+        displayName: command.result?.definition?.metadata.displayName ?? '',
+      }))
+      return addStackOffDeck(acc, newLids)
+    }
+    // if locationsequence is present, find location and add stack there
+    if (
+      command.result != null &&
+      command.result.stackLocationSequence != null &&
+      command.result.definition != null
+    ) {
+      const { stackLocationSequence: locationSequence, definition } =
+        command.result
+
+      const location = getLocationNameFromLocationSequence(
+        locationSequence,
+        loadedModules
+      )
+      if (location == null) {
+        return acc
+      }
+      const definitionUri = getLabwareDefURI(definition)
+      const lidsArray: LabwareInStack[] = command.result.labwareIds
+        .toReversed()
+        .map((lidId: string) => {
+          return {
+            labwareId: lidId,
+            definitionUri,
+            displayName: command.result?.definition?.metadata.displayName ?? '',
+          }
+        })
+      const stack = getStackFromLocationSequence(
+        locationSequence,
+        lidsArray,
+        loadedLabware,
+        loadedModules,
+        labwareDefinitions
+      )
+      return placeStackAtLocation(acc, location, stack, labwareDefinitions)
+    }
+    // result, location sequence, or definitions are null
+    return acc
+  }
+  // For the stacker, find the correct hopper and add labware there
+  if (command.commandType === 'flexStacker/setStoredLabware') {
+    if (command.result == null) return acc
+    const definitionUri = getLabwareDefURI(
+      command.result.primaryLabwareDefinition
+    )
+    const displayName =
+      command.result.primaryLabwareDefinition.metadata.displayName
+    const lidDisplayName =
+      command.result.lidLabwareDefinition != null
+        ? command.result.lidLabwareDefinition.metadata.displayName
+        : undefined
+    const stackerModule = loadedModules.find(
+      module => module.id === command.params.moduleId
+    )
+    if (stackerModule == null) return acc
+    const hopperLocation = getLocationFromModule(stackerModule)
+    const labwareInHopper: StackItem[] =
+      command.result.storedLabware?.toReversed().map(labwareGroup => {
+        return {
+          definitionUri,
+          displayName,
+          labwareId: labwareGroup.primaryLabwareId,
+          lidDisplayName,
+          lidId: labwareGroup.lidLabwareId ?? undefined,
+        }
+      }) ?? []
+    labwareInHopper.push({
+      moduleModel: stackerModule.model,
+      moduleId: command.params.moduleId,
+      moduleSlotName: stackerModule.location.slotName,
+    })
+    // setting the stacker labware should freeze the hopper location, as you can only really do this once.
+    return placeStackAtLocation(
+      acc,
+      hopperLocation,
+      labwareInHopper,
+      labwareDefinitions,
+      true
+    )
+  }
+  // for stacker fills, we add the labware off deck
+  if (command.commandType === 'flexStacker/fill') {
+    if (command.result == null) return acc
+    const definitionUri = command.result.primaryLabwareURI
+    // fill results only carry URIs, so the definitions may not be known
+    const displayName = getDisplayNameFromDefinitionUri(
+      definitionUri,
+      labwareDefinitions
+    )
+    const lidDefinitionUri = command.result.lidLabwareURI
+    const lidDisplayName =
+      lidDefinitionUri != null
+        ? getDisplayNameFromDefinitionUri(lidDefinitionUri, labwareDefinitions)
+        : undefined
+    const newLabware: StackItem[] = []
+    command.result.addedLabware?.forEach(labwareGroup => {
+      newLabware.push({
+        definitionUri,
+        displayName,
+        labwareId: labwareGroup.primaryLabwareId,
+        lidDisplayName,
+        lidId: labwareGroup.lidLabwareId ?? undefined,
+      })
+    })
+    return addStackOffDeck(acc, newLabware)
+  }
+  return acc
+}
+
 /**
  * This function parses all commands in protocol order and makes a map of
  * shape [location]: ordered list of stacked items in slot at the start of a protocol, returning
@@ -360,166 +528,15 @@ export function getStackedItemsOnStartingDeck(
       acc: InProgressStackedItemsOnDeck,
       command: RunTimeCommand
     ): InProgressStackedItemsOnDeck => {
-      if (command.commandType === 'loadLabware') {
-        const commandLocation = command.params.location
-        if (commandLocation === 'systemLocation') {
-          return acc
-        }
-        // if labware is off deck, add its items off deck
-        if (commandLocation === 'offDeck' && command.result != null) {
-          const labware = getLabwareFromCommand(command, loadLidCommands)
-          if (!labware) return acc
-          return addStackOffDeck(acc, [labware])
-        }
-        // if command has a location sequence, find the correct location and add labware there
-        if (command.result?.locationSequence != null) {
-          const location = getLocationNameFromLocationSequence(
-            command.result.locationSequence,
-            loadedModules
-          )
-          if (location == null) return acc
-          const topLabware = getLabwareFromCommand(command, loadLidCommands)
-          if (topLabware == null) return acc
-          const stack = getStackFromLocationSequence(
-            command.result.locationSequence,
-            [topLabware],
-            loadedLabware,
-            loadedModules,
-            labwareDefinitions
-          )
-          return placeStackAtLocation(acc, location, stack, labwareDefinitions)
-        }
-        // no location sequence for some reason.
-        return acc
-      }
-      // Lid stacks work pretty much the same as labware, just with some extra handling
-      if (command.commandType === 'loadLidStack') {
-        if (command.params.location === 'systemLocation') {
-          return acc
-        }
-        // if lids are off deck, add them off deck
-        if (command.params.location === 'offDeck') {
-          if (command.result?.definition == null) {
-            return acc
-          }
-          const { definition } = command.result
-          const definitionUri = getLabwareDefURI(definition)
-          const newLids = command.result.labwareIds.map(labwareId => ({
-            labwareId,
-            definitionUri,
-            displayName: command.result?.definition?.metadata.displayName ?? '',
-          }))
-          return addStackOffDeck(acc, newLids)
-        }
-        // if locationsequence is present, find location and add stack there
-        if (
-          command.result != null &&
-          command.result.stackLocationSequence != null &&
-          command.result.definition != null
-        ) {
-          const { stackLocationSequence: locationSequence, definition } =
-            command.result
-
-          const location = getLocationNameFromLocationSequence(
-            locationSequence,
-            loadedModules
-          )
-          if (location == null) {
-            return acc
-          }
-          const definitionUri = getLabwareDefURI(definition)
-          const lidsArray: LabwareInStack[] = command.result.labwareIds
-            .toReversed()
-            .map((lidId: string) => {
-              return {
-                labwareId: lidId,
-                definitionUri,
-                displayName:
-                  command.result?.definition?.metadata.displayName ?? '',
-              }
-            })
-          const stack = getStackFromLocationSequence(
-            locationSequence,
-            lidsArray,
-            loadedLabware,
-            loadedModules,
-            labwareDefinitions
-          )
-          return placeStackAtLocation(acc, location, stack, labwareDefinitions)
-        }
-        // result, location sequence, or definitions are null
-        return acc
-      }
-      // For the stacker, find the correct hopper and add labware there
-      if (command.commandType === 'flexStacker/setStoredLabware') {
-        if (command.result == null) return acc
-        const definitionUri = getLabwareDefURI(
-          command.result.primaryLabwareDefinition
-        )
-        const displayName =
-          command.result.primaryLabwareDefinition.metadata.displayName
-        const lidDisplayName =
-          command.result.lidLabwareDefinition != null
-            ? command.result.lidLabwareDefinition.metadata.displayName
-            : undefined
-        const stackerModule = loadedModules.find(
-          module => module.id === command.params.moduleId
-        )
-        if (stackerModule == null) return acc
-        const hopperLocation = getLocationFromModule(stackerModule)
-        const labwareInHopper: StackItem[] =
-          command.result.storedLabware?.toReversed().map(labwareGroup => {
-            return {
-              definitionUri,
-              displayName,
-              labwareId: labwareGroup.primaryLabwareId,
-              lidDisplayName,
-              lidId: labwareGroup.lidLabwareId ?? undefined,
-            }
-          }) ?? []
-        labwareInHopper.push({
-          moduleModel: stackerModule.model,
-          moduleId: command.params.moduleId,
-          moduleSlotName: stackerModule.location.slotName,
-        })
-        // setting the stacker labware should freeze the hopper location, as you can only really do this once.
-        return placeStackAtLocation(
-          acc,
-          hopperLocation,
-          labwareInHopper,
-          labwareDefinitions,
-          true
-        )
-      }
-      // for stacker fills, we add the labware off deck
-      if (command.commandType === 'flexStacker/fill') {
-        if (command.result == null) return acc
-        const definitionUri = command.result.primaryLabwareURI
-        // fill results only carry URIs, so the definitions may not be known
-        const displayName = getDisplayNameFromDefinitionUri(
-          definitionUri,
-          labwareDefinitions
-        )
-        const lidDefinitionUri = command.result.lidLabwareURI
-        const lidDisplayName =
-          lidDefinitionUri != null
-            ? getDisplayNameFromDefinitionUri(
-                lidDefinitionUri,
-                labwareDefinitions
-              )
-            : undefined
-        const newLabware: StackItem[] = []
-        command.result.addedLabware?.forEach(labwareGroup => {
-          newLabware.push({
-            definitionUri,
-            displayName,
-            labwareId: labwareGroup.primaryLabwareId,
-            lidDisplayName,
-            lidId: labwareGroup.lidLabwareId ?? undefined,
-          })
-        })
-        return addStackOffDeck(acc, newLabware)
-      }
+      // if command loads labware, add all labware loaded to the deck.
+      const accFromLabwareCommand = getStackedItemsOnDeckFromLoadCommands(
+        acc,
+        command,
+        loadedLabware,
+        loadedModules,
+        labwareDefinitions,
+        loadLidCommands
+      )
 
       // if command is destructive, freeze all locations it affects.
       // 'destructive' here means that any further loadLabware would cause the protocol to be in an unclear state.
@@ -527,7 +544,7 @@ export function getStackedItemsOnStartingDeck(
       const locationsFrozen = getLocationsFrozenByCommand(
         command,
         loadedModules,
-        acc
+        accFromLabwareCommand
       )
       return locationsFrozen.reduce<InProgressStackedItemsOnDeck>(
         (
@@ -539,7 +556,7 @@ export function getStackedItemsOnStartingDeck(
             [location]: { stack: newAcc[location]?.stack ?? [], frozen: true },
           }
         },
-        acc
+        accFromLabwareCommand
       )
     },
     {}
