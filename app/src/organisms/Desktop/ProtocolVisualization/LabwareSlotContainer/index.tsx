@@ -252,7 +252,6 @@ export function LabwareSlotContainer(
                     <g>
                       <LabwareRender
                         definition={labwareDef}
-                        positioningMode="passThrough"
                         wellFill={wellFill}
                         highlightedWells={hoveredWellGroup}
                         selectedWells={wellGroup}

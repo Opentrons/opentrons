@@ -175,7 +175,6 @@ export function WellSelection(props: WellSelectionProps): ReactNode {
     >
       <Labware
         definition={definition}
-        positioningMode="passThrough"
         hideOutline
         isInteractive
         showLabels={true}

@@ -33,7 +33,7 @@ export type CenterLabwareInModuleChildSlotProps = PropsWithChildren<{
  * ```
  * <Module childrenPositioningMode="passThrough" ...>
  *   <CenterLabwareInModuleChildSlot ...>
- *     <LabwareRender positioningMode="passThrough" ... />
+ *     <LabwareRender ... />
  *   </CenterLabwareInModuleChildSlot>
  * </Module>
  * ```

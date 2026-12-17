@@ -82,7 +82,6 @@ export const LabwareLiquidsDetailModal = (
   const labwareRender = (
     <LabwareRender
       definition={labwareDefinition}
-      positioningMode="passThrough"
       wellFill={wellFill}
       wellLabelOption="SHOW_LABEL_INSIDE"
       highlightedWells={

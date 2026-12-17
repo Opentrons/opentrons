@@ -133,10 +133,7 @@ export function LabwareMapView(props: LabwareMapViewProps): ReactNode {
       labwareChildren:
         matchingLidDef != null ? (
           <CenterLabwareInSlot definition={matchingLidDef}>
-            <LabwareRender
-              definition={matchingLidDef}
-              positioningMode="passThrough"
-            />
+            <LabwareRender definition={matchingLidDef} />
           </CenterLabwareInSlot>
         ) : null,
     }

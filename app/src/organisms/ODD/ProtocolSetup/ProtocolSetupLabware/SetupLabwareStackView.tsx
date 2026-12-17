@@ -187,7 +187,6 @@ export function SetupLabwareStackView({
             >
               <LabwareRender
                 definition={labwareDefinition}
-                positioningMode="passThrough"
                 wellFill={wellFill}
               />
             </g>

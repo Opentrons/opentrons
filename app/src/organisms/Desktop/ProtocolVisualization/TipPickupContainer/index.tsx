@@ -68,7 +68,6 @@ export function TipPickupContainer(props: TipPickupContainerProps): ReactNode {
             <g>
               <LabwareRender
                 definition={def}
-                positioningMode="passThrough"
                 missingTips={missingTips}
                 statusByWellName={tipStatusByWellName}
               />

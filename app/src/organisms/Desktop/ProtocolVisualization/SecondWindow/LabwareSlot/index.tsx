@@ -268,7 +268,6 @@ export function LabwareSlot(props: LabwareSlotContainerProps): ReactNode {
                     <g>
                       <LabwareRender
                         definition={labwareDef}
-                        positioningMode="passThrough"
                         wellFill={wellFill}
                         highlightedWells={hoveredWellGroup}
                         selectedWells={wellGroup}

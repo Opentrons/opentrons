@@ -46,7 +46,6 @@ export function LPCLabwareJogRender({
           <CenterLabwareInSlot definition={itemLwDef}>
             <LabwareRender
               definition={itemLwDef}
-              positioningMode="passThrough"
               wellStroke={{ A1: COLORS.blue50 }}
               wellLabelOption={WELL_LABEL_OPTIONS.SHOW_LABEL_OUTSIDE}
               highlightedWellLabels={{ wells: ['A1'] }}

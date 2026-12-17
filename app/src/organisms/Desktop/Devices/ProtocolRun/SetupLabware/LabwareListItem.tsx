@@ -411,7 +411,6 @@ function StandaloneLabware(props: {
     <LabwareThumbnail viewBox={`${minX} ${minY} ${xDimension} ${yDimension}`}>
       <LabwareRender
         definition={definition}
-        positioningMode="passThrough"
         wellLabelOption={WELL_LABEL_OPTIONS.SHOW_LABEL_INSIDE}
       />
     </LabwareThumbnail>

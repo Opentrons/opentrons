@@ -76,12 +76,7 @@ export function LabwareCard(props: LabwareCardProps): ReactNode {
         <RobotWorkSpace
           viewBox={`${viewBox.minX} ${viewBox.minY} ${xDimensionOverride} ${viewBox.yDimension}`}
         >
-          {() => (
-            <LabwareRender
-              definition={definition}
-              positioningMode="passThrough"
-            />
-          )}
+          {() => <LabwareRender definition={definition} />}
         </RobotWorkSpace>
       </Box>
       {/* labware category name min:7.5 rem for the longest, Aluminum Block  */}

@@ -83,7 +83,6 @@ export function LabwareOnDeck(props: LabwareOnDeckProps): ReactNode {
       cursor="pointer"
     >
       <LabwareRender
-        positioningMode="passThrough"
         definition={labwareDef}
         wellFill={wellFill}
         highlightedWells={wellGroup}

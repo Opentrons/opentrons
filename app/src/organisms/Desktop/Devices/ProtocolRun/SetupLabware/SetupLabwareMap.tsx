@@ -219,10 +219,7 @@ export function SetupLabwareMap({
         <>
           {matchingLidDef != null ? (
             <CenterLabwareInSlot definition={matchingLidDef}>
-              <LabwareRender
-                definition={matchingLidDef}
-                positioningMode="passThrough"
-              />
+              <LabwareRender definition={matchingLidDef} />
             </CenterLabwareInSlot>
           ) : null}
           <g

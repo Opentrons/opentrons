@@ -68,7 +68,6 @@ export function TipPickupSlot(props: TipPickupSlotProps): ReactNode {
             <g>
               <LabwareRender
                 definition={def}
-                positioningMode="passThrough"
                 missingTips={missingTips}
                 statusByWellName={tipStatusByWellName}
               />

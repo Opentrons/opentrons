@@ -47,12 +47,7 @@ export function Gallery(props: GalleryProps): ReactNode {
         key="center"
         viewBox={`${minX} ${minY} ${xDimensionOverride} ${yDimension}`}
       >
-        {() => (
-          <LabwareRender
-            definition={definition}
-            positioningMode="passThrough"
-          />
-        )}
+        {() => <LabwareRender definition={definition} />}
       </RobotWorkSpace>
     </Box>
   )

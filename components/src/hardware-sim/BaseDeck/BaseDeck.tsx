@@ -8,7 +8,6 @@ import {
   getModuleDef,
   getModuleType,
   getPositionFromSlotId,
-  HEATERSHAKER_MODULE_V1,
   inferModuleOrientationFromXCoordinate,
   locationIsOffDeck,
   locationIsOnSlot,
@@ -409,15 +408,8 @@ export function BaseDeck(props: BaseDeckProps): ReactNode {
                       >
                         <LabwareRender
                           definition={nestedLabwareDefsBottomToTop[0]}
-                          positioningMode="passThrough"
                           onLabwareClick={onLabwareClick}
                           wellFill={nestedLabwareWellFill}
-                          shouldRotateAdapterOrientation={
-                            inferModuleOrientationFromXCoordinate(
-                              slotPosition[0]
-                            ) === 'left' &&
-                            moduleModel === HEATERSHAKER_MODULE_V1
-                          }
                           highlight={highlightLabware}
                           highlightShadow={highlightShadowLabware}
                         />
@@ -502,7 +494,6 @@ export function BaseDeck(props: BaseDeckProps): ReactNode {
                       <g cursor={onLabwareClick != null ? CURSOR_POINTER : ''}>
                         <LabwareRender
                           definition={nestedLabwareDefsBottomToTop[0]}
-                          positioningMode="passThrough"
                           onLabwareClick={onLabwareClick}
                           wellFill={nestedLabwareWellFill}
                           highlight={highlightLabware}
@@ -561,16 +552,9 @@ export function BaseDeck(props: BaseDeckProps): ReactNode {
                       >
                         <LabwareRender
                           definition={def}
-                          positioningMode="passThrough"
                           onLabwareClick={onLabwareClick}
                           wellFill={
                             index === 0 ? nestedLabwareWellFill : undefined
-                          }
-                          shouldRotateAdapterOrientation={
-                            inferModuleOrientationFromXCoordinate(
-                              slotPosition[0]
-                            ) === 'left' &&
-                            moduleModel === HEATERSHAKER_MODULE_V1
                           }
                           highlight={highlightLabware}
                           highlightShadow={highlightShadowLabware}
@@ -620,7 +604,6 @@ export function BaseDeck(props: BaseDeckProps): ReactNode {
                 <CenterLabwareInSlot definition={definition}>
                   <LabwareRender
                     definition={definition}
-                    positioningMode="passThrough"
                     onLabwareClick={onLabwareClick}
                     wellFill={wellFill ?? undefined}
                     missingTips={missingTips}
