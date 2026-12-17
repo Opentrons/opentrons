@@ -21,7 +21,12 @@ capacity. Liquid is only aspirated if the fixture puts
 liquid at the tips; motion completion alone does not verify liquid transfer.
 Use --check-tip to record physical tip attachment/removal with the tip sensor;
 state mismatches warn and continue.
+On hardware, optional sampling timeouts warn and continue by default. Known
+plunger faults trigger bounded recovery; uncertain motion faults pause for review.
 Repeated pickup requires the rack to remain aligned with all nozzles.
+
+After successful aging, run unattended P_L and Q current-setpoint checks.
+Use --current-test-only on a parked, empty fixture to run them separately.
 
 Simulation example::
 
@@ -43,6 +48,9 @@ from uuid import uuid4
 
 from hardware_testing import data
 from hardware_testing.opentrons_api import helpers_ot3
+from hardware_testing.production_qc.ninety_six_assembly_qc_ot3.unattended import (
+    run_current_test,
+)
 from hardware_testing.scripts.rail_lifetime_data import (
     PlungerRecorder,
     error_details,
@@ -56,15 +64,19 @@ from hardware_testing.scripts.rail_lifetime_recovery import (
     add_arguments as add_recovery_arguments,
     fixture_lock,
     install_read_retries,
+    observe_tip,
+    pause_for_recovery,
     record_exit,
     run_cycles,
     tip_action,
+    warn_read,
     with_shutdown,
 )
 from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
 from opentrons.hardware_control.ot3api import OT3API
 from opentrons.hardware_control.types import Axis, OT3Mount, TipStateType
+from opentrons_shared_data.errors.exceptions import CommandTimedOutError
 
 
 MOUNT = OT3Mount.LEFT
@@ -137,6 +149,12 @@ def _parser() -> argparse.ArgumentParser:
         help="Override Z speed, mm/s (default: system Z speed)",
     )
     parser.add_argument(
+        "--connect-speed",
+        type=_positive,
+        default=None,
+        help="Limit only the final Z descent from rack top to Q engagement (mm/s)",
+    )
+    parser.add_argument(
         "--volume",
         type=_positive,
         default=None,
@@ -174,13 +192,24 @@ def _parser() -> argparse.ArgumentParser:
         default=50,
         help="Home Z and pipette after this many completed cycles; 0 disables (default: 50)",
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--current-test-only",
+        action="store_true",
+        help="Run only the P_L and Q current checks on a parked fixture",
+    )
+    mode.add_argument(
+        "--skip-current-test",
+        action="store_true",
+        help="Finish after aging without running current checks",
+    )
     add_recovery_arguments(parser)
     return parser
 
 
 def _validate(args: argparse.Namespace) -> None:
     if args.fault_policy is None:
-        args.fault_policy = "stop" if args.simulate else "auto-home"
+        args.fault_policy = "stop" if args.simulate else "continue"
     if args.volume is None:
         args.volume = float(args.pipette)
     if args.cycles < 1:
@@ -343,15 +372,26 @@ async def _pickup(
     )
     connection = args.pickup_height - (spec.z_distance_to_tiprack or 0.0)
     liquid = args.safe_height
-    await _fixture_z(api, args, args.pickup_height)
-    await _fixture_z(api, args, connection)
+    for step, target, speed in (
+        ("Approach", args.pickup_height, args.z_speed),
+        ("Connect", connection, args.connect_speed),
+    ):
+        motion.result["pickup_substep"] = step
+        await _move_z(
+            api, target, speed, args.position_tolerance, evidence=motion.result
+        )
+    motion.result["pickup_substep"] = "Q"
     async with api._motion_lock:
         await tip_action(api, spec.tip_action_moves, motion)
-    await _fixture_z(api, args, liquid)
+    motion.result["pickup_substep"] = "Retract"
+    await _move_z(
+        api, liquid, args.z_speed, args.position_tolerance, evidence=motion.result
+    )
+    motion.result.pop("pickup_substep")
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, True)
     if args.check_tip:
-        await motion.observe_tip(api, TipStateType.PRESENT)
+        await observe_tip(api, args, motion, TipStateType.PRESENT)
     api.add_tip(MOUNT, args.effective_tip_length)
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = False
@@ -368,7 +408,7 @@ async def _eject(
     if isinstance(api._backend, OT3Simulator):
         api._backend._update_tip_state(MOUNT, False)
     if args.check_tip:
-        await motion.observe_tip(api, TipStateType.ABSENT)
+        await observe_tip(api, args, motion, TipStateType.ABSENT)
     api.remove_tip(MOUNT)
 
 
@@ -459,6 +499,63 @@ def _save(path: Path, result: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
+async def _initial_home(
+    api: OT3API, args: argparse.Namespace, motion: PlungerRecorder, summary: Path
+) -> bool:
+    """Keep a failed initial home at cycle zero until recovery is confirmed."""
+    result = motion.result
+    # The 96-channel home flow may also home Q; both P_L and Q are
+    # fixture test axes. Only the left lift and pipette axes are requested.
+    try:
+        await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
+        await asyncio.wait_for(
+            _fixture_z(api, args, args.safe_height),
+            args.action_timeout,
+        )
+    except Exception as exc:
+        if args.fault_policy != "continue":
+            raise
+        return await pause_for_recovery(
+            api,
+            motion,
+            exc,
+            lambda: _recover_fixture(api, args),
+            lambda: _save(summary, result),
+        )
+    return True
+
+
+async def _build_api(args: argparse.Namespace) -> OT3API:
+    return await helpers_ot3.build_async_ot3_hardware_api(
+        is_simulating=args.simulate,
+        use_defaults=False,
+        stall_detection_enable=True,
+        pipette_left="p1000_96_v3.4" if args.pipette == 1000 else "p200_96_v3.1",
+    )
+
+
+def _check_pipette(api: OT3API, args: argparse.Namespace) -> None:
+    instrument = api._pipette_handler.get_pipette(MOUNT)
+    if instrument.config.channels != 96 or instrument.working_volume != args.pipette:
+        raise ValueError("Expected the selected 96-channel model on LEFT mount")
+    if args.expected_sn is not None and args.expected_sn != instrument.pipette_id:
+        raise ValueError("Pipette SN mismatch")
+
+
+def _resolve_speeds(
+    api: OT3API, args: argparse.Namespace, result: dict[str, Any]
+) -> None:
+    if args.z_speed is None:
+        args.z_speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
+            api, Axis.Z_L
+        ).max_speed
+    if not math.isfinite(args.z_speed) or args.z_speed <= 0:
+        raise ValueError("System Z speed must be finite and positive")
+    result["resolved_z_speed_mm_s"] = args.z_speed
+    args.connect_speed = min(args.connect_speed or args.z_speed, args.z_speed)
+    result["resolved_connect_speed_mm_s"] = args.connect_speed
+
+
 async def _main(args: argparse.Namespace) -> None:
     _validate(args)
     root = (
@@ -468,6 +565,15 @@ async def _main(args: argparse.Namespace) -> None:
     progress_tag = f"_progress-{args.progress}" if args.progress else ""
     run_path = root / f"{data.create_run_id()}-{uuid4().hex[:8]}{progress_tag}"
     run_path.mkdir(parents=True, exist_ok=False)
+    api: OT3API | None
+    if args.current_test_only:
+        api = await _build_api(args)
+        try:
+            _check_pipette(api, args)
+            await run_current_test(api, run_path / "current_test", args)
+        finally:
+            await api.clean_up()
+        return
     result: dict[str, Any] = {
         "parameters": {
             k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()
@@ -485,6 +591,7 @@ async def _main(args: argparse.Namespace) -> None:
         "fault_count": 0,
         "recovery_count": 0,
         "position_read_retries": 0,
+        "read_warning_count": 0,
         "auto_recovery_count": 0,
         "auto_recovery_attempts": 0,
         "error": "",
@@ -498,6 +605,7 @@ async def _main(args: argparse.Namespace) -> None:
     )
     api = None
     motion = None
+    aging_finalized = False
     started = time.monotonic()
     try:
         with (run_path / "samples.csv").open(
@@ -505,34 +613,14 @@ async def _main(args: argparse.Namespace) -> None:
         ) as output, PlungerRecorder(run_path, started, result) as motion:
             writer = csv.writer(output)
             writer.writerow(HEADER)
-            api = await helpers_ot3.build_async_ot3_hardware_api(
-                is_simulating=args.simulate,
-                use_defaults=False,
-                stall_detection_enable=True,
-                pipette_left="p1000_96_v3.4"
-                if args.pipette == 1000
-                else "p200_96_v3.1",
-            )
+            api = await _build_api(args)
             instrument = api._pipette_handler.get_pipette(MOUNT)
-            if (
-                instrument.config.channels != 96
-                or instrument.working_volume != args.pipette
-            ):
-                raise ValueError("Expected the selected 96-channel model on LEFT mount")
             result["pipette_sn"] = instrument.pipette_id
-            if (
-                args.expected_sn is not None
-                and args.expected_sn != instrument.pipette_id
-            ):
-                raise ValueError("Pipette SN mismatch")
+            _check_pipette(api, args)
             result["pickup_geometry"] = _resolve_pickup_height(api, args)
-            if args.z_speed is None:
-                args.z_speed = helpers_ot3.get_gantry_load_per_axis_motion_settings_ot3(
-                    api, Axis.Z_L
-                ).max_speed
-            if not math.isfinite(args.z_speed) or args.z_speed <= 0:
-                raise ValueError("System Z speed must be finite and positive")
-            result["resolved_z_speed_mm_s"] = args.z_speed
+            _resolve_speeds(api, args, result)
+            refresh_positions = api.refresh_positions
+            get_tip_status = api._backend.get_tip_status
             install_read_retries(api, args, motion)
             _validate(args)
             result["pickup_geometry"].update(_validate_fixture(api, args))
@@ -540,15 +628,11 @@ async def _main(args: argparse.Namespace) -> None:
                 f"Pickup geometry: {json.dumps(result['pickup_geometry'])}", flush=True
             )
             print(f"Approach/retract Z speed: {args.z_speed} mm/s", flush=True)
+            print(f"Final connection Z speed: {args.connect_speed} mm/s", flush=True)
             result["phase"] = "Home"
             _save(summary, result)
-            # The 96-channel home flow may also home Q; both P_L and Q are
-            # fixture test axes. Only the left lift and pipette axes are requested.
-            await asyncio.wait_for(api.home([Axis.Z_L, Axis.P_L]), args.action_timeout)
-            await asyncio.wait_for(
-                _fixture_z(api, args, args.safe_height),
-                args.action_timeout,
-            )
+            if not await _initial_home(api, args, motion, summary):
+                return
             result["status"] = "running"
 
             async def stage(phase: str, action: Awaitable[None]) -> None:
@@ -558,12 +642,26 @@ async def _main(args: argparse.Namespace) -> None:
                 phase_started = time.monotonic()
                 error = ""
                 details: dict[str, Any] = {}
-                motor = encoder = None
+                motor = encoder = z_motor = None
+                sample_missing = False
                 try:
                     await asyncio.wait_for(action, args.action_timeout)
-                    motor, encoder = await asyncio.wait_for(
-                        _plunger_position(api, motion), args.action_timeout
-                    )
+                    # The action already verified its own motion. Only this
+                    # additional report sample may be missing on a timeout.
+                    try:
+                        motor, encoder = await asyncio.wait_for(
+                            _plunger_position(api, motion), args.action_timeout
+                        )
+                        positions = await asyncio.wait_for(
+                            api._backend.update_position(), args.action_timeout
+                        )
+                        z_motor = positions[Axis.Z_L]
+                    except (TimeoutError, CommandTimedOutError) as exc:
+                        if args.fault_policy != "continue":
+                            raise
+                        warn_read(motion, "phase_sample", exc)
+                        sample_missing = True
+                        details = error_details(exc)
                 except BaseException as exc:
                     error = f"{type(exc).__name__}: {exc}"
                     details = error_details(exc)
@@ -574,6 +672,10 @@ async def _main(args: argparse.Namespace) -> None:
                     if error:
                         motor = snapshot.get("motor_mm")
                         encoder = snapshot.get("encoder_mm")
+                    tip_result = motion.tip_observation.get("result")
+                    warning = sample_missing or tip_result in ("MISMATCH", "READ_ERROR")
+                    if not details:
+                        details = motion.tip_observation.get("error", {})
                     writer.writerow(
                         [
                             datetime.now(timezone.utc).isoformat(),
@@ -586,23 +688,17 @@ async def _main(args: argparse.Namespace) -> None:
                             if motor is not None and encoder is not None
                             else "",
                             api._backend.gear_motor_position,
-                            (await api._backend.update_position())[Axis.Z_L]
-                            if not error
-                            else "",
+                            z_motor,
                             instrument.current_volume,
                             "ENABLED" if args.check_tip else "NOT_CHECKED",
-                            "FAIL"
-                            if error
-                            else "WARN"
-                            if motion.tip_observation.get("result") == "MISMATCH"
-                            else "OK",
+                            "FAIL" if error else "WARN" if warning else "OK",
                             error,
                             "last_known"
                             if error and snapshot
                             else "unavailable"
-                            if error
+                            if motor is None
                             else "fresh_phase_end",
-                            snapshot.get("elapsed_s"),
+                            snapshot.get("elapsed_s") if motor is not None else "",
                             round(time.monotonic() - phase_started, 6),
                             json.dumps(details, ensure_ascii=False),
                             motion.tip_observation.get("expected", ""),
@@ -630,18 +726,30 @@ async def _main(args: argparse.Namespace) -> None:
                 result["status"] = "completed"
     except BaseException as exc:
         raise await record_exit(api, motion, result, exc)
+    else:
+        if completed and not args.skip_current_test:
+            # Close the aging files and detach retry accounting before QC.
+            result["elapsed_s"] = round(time.monotonic() - started, 3)
+            _save(summary, result)
+            aging_finalized = True
+            api.refresh_positions = refresh_positions  # type: ignore[method-assign]
+            api._backend.get_tip_status = get_tip_status  # type: ignore[method-assign]
+            await run_current_test(api, run_path / "current_test", args)
     finally:
         try:
             if api is not None:
                 await api.clean_up()
         except BaseException as cleanup_error:
+            if aging_finalized:
+                raise
             result["cleanup_error"] = str(cleanup_error)
             if result["status"] == "completed":
                 result["status"] = "failed"
                 raise
         finally:
-            result["elapsed_s"] = round(time.monotonic() - started, 3)
-            _save(summary, result)
+            if not aging_finalized:
+                result["elapsed_s"] = round(time.monotonic() - started, 3)
+                _save(summary, result)
 
 
 if __name__ == "__main__":
@@ -661,7 +769,7 @@ if __name__ == "__main__":
         )
     except Exception as exc:
         print(
-            f"Test stopped: {exc}. See summary.json and fault.json for details.",
+            f"Test stopped: {exc}. See the corresponding lifetime or current test report.",
             flush=True,
         )
         raise SystemExit(1) from None

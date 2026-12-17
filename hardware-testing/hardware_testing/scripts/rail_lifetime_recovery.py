@@ -11,7 +11,7 @@ import traceback
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Iterator
+from typing import Any, Awaitable, Callable, Iterator, TypeVar
 from uuid import uuid4
 
 from hardware_testing.scripts.rail_lifetime_data import (
@@ -20,10 +20,13 @@ from hardware_testing.scripts.rail_lifetime_data import (
     save_json,
 )
 from opentrons.hardware_control.ot3api import OT3API
+from opentrons.hardware_control.types import TipStateType
 from opentrons_shared_data.errors.exceptions import (
     CommandTimedOutError,
     PositionUnknownError,
     StallOrCollisionDetectedError,
+    TipDetectorNotFound,
+    UnmatchedTipPresenceStates,
 )
 
 
@@ -117,15 +120,15 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Configure automatic homing limits, query retries and fallback fault behavior."""
     parser.add_argument(
         "--fault-policy",
-        choices=["auto-home", "pause", "stop"],
+        choices=["continue", "auto-home", "pause", "stop"],
         default=None,
-        help="Fault behavior (default: auto-home for identified plunger position loss on hardware, stop in simulation)",
+        help="Hardware default: continue on optional read failures and auto-home known plunger faults. Other motion faults pause. Simulation default: stop.",
     )
     parser.add_argument(
         "--read-retries",
         type=int,
         default=2,
-        help="Additional attempts for position-query timeouts only (default: 2)",
+        help="Additional attempts for position queries and (in continue mode) raw tip sensor timeouts (default: 2)",
     )
     parser.add_argument(
         "--max-auto-recoveries",
@@ -191,36 +194,95 @@ def record_event(motion: PlungerRecorder, kind: str, **details: Any) -> None:
         output.write(json.dumps(event, allow_nan=False) + "\n")
 
 
+_T = TypeVar("_T")
+
+
+class _TipReadTimeout(Exception):
+    """Distinguish a sensor timeout from a timeout moving the Q motor."""
+
+
+def warn_read(motion: PlungerRecorder, source: str, exc: Exception) -> None:
+    """Report missing optional data without marking the motion as failed."""
+    result = motion.result
+    result["read_warning_count"] = result.get("read_warning_count", 0) + 1
+    record_event(motion, "read_warning", source=source, error=error_details(exc))
+    print(
+        f"WARNING: cycle {result['attempted_cycles']} {result['phase']} "
+        f"{source}: {type(exc).__name__}: {exc}",
+        flush=True,
+    )
+
+
+async def observe_tip(
+    api: OT3API,
+    args: argparse.Namespace,
+    motion: PlungerRecorder,
+    expected: TipStateType,
+) -> None:
+    """Allow missing optional sensor data only after Q has returned successfully."""
+    try:
+        await motion.observe_tip(api, expected)
+    except (_TipReadTimeout, TipDetectorNotFound, UnmatchedTipPresenceStates) as exc:
+        if args.fault_policy != "continue":
+            raise
+        warn_read(motion, "tip_sensor", exc)
+        motion.tip_observation = {
+            "expected": expected.name,
+            "actual": "",
+            "result": "READ_ERROR",
+            "error": error_details(exc),
+        }
+        motion.tip_counts["read_errors"] = motion.tip_counts.get("read_errors", 0) + 1
+
+
 def install_read_retries(
     api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
 ) -> None:
-    """Retry only position refresh requests, never the surrounding movement."""
-    original = api.refresh_positions
+    """Retry only read requests, never the surrounding movement."""
 
-    async def refresh(acquire_lock: bool = True) -> None:
-        for attempt in range(args.read_retries + 1):
+    async def retry_query(kind: str, query: Callable[[], Awaitable[_T]]) -> _T:
+        attempt = 0
+        while True:
             try:
-                await original(acquire_lock=acquire_lock)
-                return
+                return await query()
             except (TimeoutError, CommandTimedOutError) as exc:
-                if attempt == args.read_retries:
+                if attempt >= args.read_retries:
                     raise
-                motion.result["position_read_retries"] = (
-                    motion.result.get("position_read_retries", 0) + 1
-                )
+                attempt += 1
+                key = f"{kind}_read_retries"
+                motion.result[key] = motion.result.get(key, 0) + 1
                 record_event(
                     motion,
-                    "position_read_retry",
-                    attempt=attempt + 1,
+                    f"{kind}_read_retry",
+                    attempt=attempt,
                     error=error_details(exc),
                 )
                 print(
-                    f"Position query timeout; retry {attempt + 1}/{args.read_retries}",
+                    f"{kind.title()} query timeout; retry {attempt}/{args.read_retries}",
                     flush=True,
                 )
                 await asyncio.sleep(0.25)
 
+    original = api.refresh_positions
+
+    async def refresh(acquire_lock: bool = True) -> None:
+        await retry_query("position", lambda: original(acquire_lock=acquire_lock))
+
     api.refresh_positions = refresh  # type: ignore[method-assign]
+
+    if getattr(args, "fault_policy", None) != "continue" or not args.check_tip:
+        return
+    # OT3API.get_tip_presence_status also moves and homes Q. Only the backend
+    # request between those motions is a retryable sensor read.
+    read_tip = api._backend.get_tip_status
+
+    async def sensor(*params: Any, **kwargs: Any) -> TipStateType:
+        try:
+            return await retry_query("tip", lambda: read_tip(*params, **kwargs))
+        except (TimeoutError, CommandTimedOutError) as exc:
+            raise _TipReadTimeout(str(exc)) from exc
+
+    api._backend.get_tip_status = sensor  # type: ignore[method-assign]
 
 
 async def tip_action(api: OT3API, moves: Any, motion: PlungerRecorder) -> None:
@@ -264,7 +326,7 @@ async def _wait_for_control(motion: PlungerRecorder, token: str) -> str:
         )
 
 
-async def _pause_for_recovery(
+async def pause_for_recovery(
     api: OT3API,
     motion: PlungerRecorder,
     exc: Exception,
@@ -272,6 +334,10 @@ async def _pause_for_recovery(
     save: Callable[[], None],
     fault_recorded: bool = False,
 ) -> bool:
+    """Keep the process alive until the operator stops or confirms recovery."""
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError() from exc
     result = motion.result
     while True:
         if not fault_recorded:
@@ -332,17 +398,18 @@ async def _handle_cycle_fault(
     attempts: int,
 ) -> tuple[bool, int]:
     result = motion.result
-    eligible = args.fault_policy == "auto-home" and is_plunger_position_fault(
-        exc, motion
-    )
+    eligible = args.fault_policy in (
+        "auto-home",
+        "continue",
+    ) and is_plunger_position_fault(exc, motion)
     if not eligible or auto_recover is None or attempts >= args.max_auto_recoveries:
         if eligible and attempts >= args.max_auto_recoveries:
             record_event(motion, "auto_recovery_limit", attempts=attempts)
-        return await _pause_for_recovery(api, motion, exc, recover, save), 0
+        return await pause_for_recovery(api, motion, exc, recover, save), 0
     halted = await _save_motion_fault(api, motion, exc)
     if not halted:
         return (
-            await _pause_for_recovery(
+            await pause_for_recovery(
                 api, motion, exc, recover, save, fault_recorded=True
             ),
             0,
@@ -375,7 +442,7 @@ async def _handle_cycle_fault(
         record_event(
             motion, "auto_recovery_failed", error=error_details(recovery_error)
         )
-        return await _pause_for_recovery(api, motion, recovery_error, recover, save), 0
+        return await pause_for_recovery(api, motion, recovery_error, recover, save), 0
     result["auto_recovery_count"] = result.get("auto_recovery_count", 0) + 1
     result["recovery_count"] = result.get("recovery_count", 0) + 1
     result.update(status="running", error="")
@@ -413,7 +480,7 @@ async def _periodic_home_after_cycle(
         record_event(motion, "periodic_home_failed", error=error_details(exc))
         if args.fault_policy == "stop":
             raise
-        return await _pause_for_recovery(api, motion, exc, recover, save)
+        return await pause_for_recovery(api, motion, exc, recover, save)
     result["periodic_home_count"] = result.get("periodic_home_count", 0) + 1
     result["last_periodic_home_cycle"] = result["completed_cycles"]
     record_event(
