@@ -403,3 +403,18 @@ You would get a similar error trying to aspirate from or dispense into a well pl
     When using column 12 nozzles for partial tip pickup and pipetting, generally organize your deck with the shortest labware on the left side of the deck, and the tallest labware on the right side.
     
     Similarly, when using the frontmost row of nozzles for partial tip pickup and pipetting, organize your deck with the shortest labware towards the back of the deck, and the tallest labware towards the front of the deck.
+
+## Vacuum module conflicts
+
+A tall or short collar seated on the vacuum base in slot A3 or staged on A4 can block a multi-channel pipette configured for partial tip pickup in an adjacent working slot. Depending on the pipette, unused nozzles overhang deck slots differently, and the limits to partial tip pickup around the Vacuum Module can vary.
+
+* **8-channel pipette:** Can conflict with a collar in A3 when working in slot B3.
+* **96-channel pipette:** Can conflict with a collar in A3 or A4 when working in slots A2, A3, or B3.
+
+These combinations raise a `LocationNotAccessibleByPipetteError` during protocol analysis. To avoid this error, move your tip rack or well plate to a non-adjacent or diagonal slot (such as B2), or use one of the valid layouts from the following table:
+
+| Collar slot | Pipetting slot | Valid 8-channel layouts | Valid 96-channel layouts |
+|-----------------|---------------|-------------------|--------------------|
+| **A3** | **B3** | `start="A1"` (`SINGLE`) | Layouts starting in row A (`start="A1"` or `"A12"`), including `COLUMN` layouts. |
+| **A3** | **A2** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts. |
+| **A4** | **A3** | All partial layouts | Layouts starting in column 12 (`start="A12"` or `"H12"`), or `ROW` layouts. |
