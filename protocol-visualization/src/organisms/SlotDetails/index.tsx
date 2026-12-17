@@ -3,42 +3,41 @@ import {
   getAddressableAreaNamesFromLoadedModule,
   getDeckDefFromRobotType,
   getIsTiprack,
-} from '@opentrons/shared-data'
+} from "@opentrons/shared-data";
 import {
   FAKE_HOPPER_LOCATION_MAP,
   HOPPER_FAKE_LOCATIONS,
-} from '@opentrons/step-generation'
+} from "@opentrons/step-generation";
 
-import { SlotDetailsEmptyState } from '../../molecules/SlotDetailsEmptyState'
-import { ModuleContainer } from '../ModuleContainer'
-import { LabwareSlot } from '../SlotSpotlight/LabwareSlot'
-import { TipDisposalSlot } from '../SlotSpotlight/TipDisposalSlot'
-import { TipPickupSlot } from '../SlotSpotlight/TipPickupSlot'
-import { getLabwareStackForSlot } from '../utils/getLabwareStackForSlot'
-import { getLabwareStackForSlot } from '../utils/getLabwareStackForSlot'
-import styles from './slotdetails.module.css'
+import { SlotDetailsEmptyState } from "../../molecules/SlotDetailsEmptyState";
+import { ModuleContainer } from "../ModuleContainer";
+import { LabwareSlot } from "../SlotSpotlight/LabwareSlot";
+import { TipDisposalSlot } from "../SlotSpotlight/TipDisposalSlot";
+import { TipPickupSlot } from "../SlotSpotlight/TipPickupSlot";
+import { getLabwareStackForSlot } from "../utils/getLabwareStackForSlot";
+import styles from "./slotdetails.module.css";
 
-import type { ReactNode } from 'react'
+import type { ReactNode } from "react";
 import type {
   AddressableAreaName,
   Liquid,
   LoadLabwareRunTimeCommand,
   ProtocolAnalysisOutput,
-} from '@opentrons/shared-data'
+} from "@opentrons/shared-data";
 import type {
   HopperLocationMapKey,
   InvariantContext,
   RobotState,
-} from '@opentrons/step-generation'
-import type { LabwareEntityExtended } from '../DeckView'
+} from "@opentrons/step-generation";
+import type { LabwareEntityExtended } from "../DeckView";
 
 interface SlotDetailsProps {
-  slotId: string
-  offDeckLabwareId?: string | null
-  robotState: RobotState
-  invariantContext: InvariantContext
-  analysis: ProtocolAnalysisOutput
-  liquids: Liquid[]
+  slotId: string;
+  offDeckLabwareId?: string | null;
+  robotState: RobotState;
+  invariantContext: InvariantContext;
+  analysis: ProtocolAnalysisOutput;
+  liquids: Liquid[];
 }
 export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const {
@@ -48,105 +47,109 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
     invariantContext,
     analysis,
     liquids,
-  } = props
-  const { labware, modules } = robotState
+  } = props;
+  const { labware, modules } = robotState;
   const {
     labwareEntities,
     trashBinEntities,
     wasteChuteEntities,
     moduleEntities,
-  } = invariantContext
-  const { commands } = analysis
+  } = invariantContext;
+  const { commands } = analysis;
   const loadLabwareCommands = commands.filter(
-    command => command.commandType === 'loadLabware'
-  )
+    (command) => command.commandType === "loadLabware",
+  );
   const stackOfLabwareOnSlot = getLabwareStackForSlot(
     labware,
     slotId,
-    slotId === 'offDeck' ? offDeckLabwareId : undefined
-  )
-  const isHopperSlot = HOPPER_FAKE_LOCATIONS.includes(slotId)
+    slotId === "offDeck" ? offDeckLabwareId : undefined,
+  );
+  const isHopperSlot = HOPPER_FAKE_LOCATIONS.includes(slotId);
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
-    : slotId
-  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
+    : slotId;
+  const deckDef = getDeckDefFromRobotType(
+    analysis.robotType ?? FLEX_ROBOT_TYPE,
+  );
   const moduleOnSlot =
     Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
     Object.entries(modules).find(([id, module]) => {
-      const model = moduleEntities[id]?.model
+      const model = moduleEntities[id]?.model;
       if (model == null) {
-        return false
+        return false;
       }
       return getAddressableAreaNamesFromLoadedModule(
         model,
         module.slot,
-        deckDef
-      ).includes(slotId as AddressableAreaName)
-    })
+        deckDef,
+      ).includes(slotId as AddressableAreaName);
+    });
   const labwareEntitiesExtended = Object.entries(labwareEntities).reduce(
     (acc: Record<string, LabwareEntityExtended>, [key, entity]) => {
       const matchingCommand =
         loadLabwareCommands.find(
           (command): command is LoadLabwareRunTimeCommand =>
-            command.result?.labwareId === entity.id
-        ) ?? null
+            command.result?.labwareId === entity.id,
+        ) ?? null;
       acc[key] = {
         ...entity,
         nickName: matchingCommand?.params?.displayName ?? null,
-      }
-      return acc
+      };
+      return acc;
     },
-    {}
-  )
+    {},
+  );
 
   const topMostLabwareOnSlot =
-    stackOfLabwareOnSlot?.length > 1 ? stackOfLabwareOnSlot[0] : null
+    stackOfLabwareOnSlot?.length > 1 ? stackOfLabwareOnSlot[0] : null;
   const isTopmostLabwareATiprack =
     topMostLabwareOnSlot != null &&
-    getIsTiprack(labwareEntities[topMostLabwareOnSlot].def)
+    getIsTiprack(labwareEntities[topMostLabwareOnSlot].def);
   const isTrashOnSlot =
     Object.values(trashBinEntities).some(
-      trash => trash.location.split('cutout')[1] === slotId
-    ) || slotId === 'fixedTrash'
+      (trash) => trash.location.split("cutout")[1] === slotId,
+    ) || slotId === "fixedTrash";
   const isWasteChuteOnSlot = Object.values(wasteChuteEntities).some(
-    wasteChute => wasteChute.location.split('cutout')[1] === slotId
-  )
+    (wasteChute) => wasteChute.location.split("cutout")[1] === slotId,
+  );
 
-  let disposalType: 'wasteChute' | 'trash' | null = null
+  let disposalType: "wasteChute" | "trash" | null = null;
 
   if (isWasteChuteOnSlot) {
-    disposalType = 'wasteChute'
+    disposalType = "wasteChute";
   } else if (isTrashOnSlot) {
-    disposalType = 'trash'
+    disposalType = "trash";
   }
 
   const isSlotEmpty =
-    moduleOnSlot == null && topMostLabwareOnSlot == null && disposalType == null
+    moduleOnSlot == null &&
+    topMostLabwareOnSlot == null &&
+    disposalType == null;
 
-  const getLabwareType = (): 'tiprack' | 'labware' | null => {
+  const getLabwareType = (): "tiprack" | "labware" | null => {
     if (topMostLabwareOnSlot == null) {
-      return null
+      return null;
     }
     if (isTopmostLabwareATiprack) {
-      return 'tiprack'
+      return "tiprack";
     }
-    return 'labware'
-  }
+    return "labware";
+  };
 
   const renderLabwareContent = (): ReactNode | null => {
-    const labwareType = getLabwareType()
+    const labwareType = getLabwareType();
     if (topMostLabwareOnSlot == null) {
-      return null
+      return null;
     }
     switch (labwareType) {
-      case 'tiprack':
+      case "tiprack":
         return (
           <TipPickupSlot
             tiprackEntity={labwareEntitiesExtended[topMostLabwareOnSlot]}
             robotState={robotState}
           />
-        )
-      case 'labware':
+        );
+      case "labware":
         return (
           <LabwareSlot
             topLabwareOnSlotId={topMostLabwareOnSlot}
@@ -156,18 +159,18 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
             robotState={robotState}
             moduleEntities={moduleEntities}
           />
-        )
+        );
       default:
-        return null
+        return null;
     }
-  }
+  };
 
   if (isSlotEmpty) {
     return (
       <div className={styles.slot_detail_container}>
         <SlotDetailsEmptyState />
       </div>
-    )
+    );
   }
 
   return (
@@ -185,5 +188,5 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
         ) : null}
       </div>
     </div>
-  )
+  );
 }
