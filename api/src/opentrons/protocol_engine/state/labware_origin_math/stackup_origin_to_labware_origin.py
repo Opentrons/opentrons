@@ -1015,7 +1015,8 @@ def _nominal_gripper_offsets_for_location(
     """Provide the default gripper offset data for the given location type."""
     if isinstance(labware_location, (DeckSlotLocation, AddressableAreaLocation)):
         offsets = _get_deck_default_gripper_offsets(deck_definition)
-    elif isinstance(labware_location, ModuleLocation):
+    elif isinstance(labware_location, ModuleLocation) and isinstance(labware_definition, LabwareDefinition2):
+        # We only utilize the module gripper offsets for schema 2 labware, schema 3 labware depends upon locating features
         offsets = _get_module_default_gripper_offsets(underlying_ancestor_definition)  # type: ignore[arg-type]
     else:
         offsets = _labware_gripper_offsets(
