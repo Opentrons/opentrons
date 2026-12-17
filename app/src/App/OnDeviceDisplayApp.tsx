@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import { useDispatch, useSelector } from 'react-redux'
@@ -14,7 +14,6 @@ import {
 } from '@opentrons/components'
 import {
   ApiHostContext,
-  useAccessControlEnabledQuery,
   useRobotSettingsQuery,
 } from '@opentrons/react-api-client'
 
@@ -23,13 +22,7 @@ import { SleepScreen } from '/app/components/adhoc/ODD/SleepScreen'
 import { SLEEP_NEVER_MS, useScreenIdle } from '/app/local-resources/dom-utils'
 import { EstopTakeover } from '/app/organisms/EmergencyStop'
 import { FirmwareUpdateTakeover } from '/app/organisms/FirmwareUpdateModal/FirmwareUpdateTakeover'
-import { IncompatibleModuleTakeover } from '/app/organisms/IncompatibleModule'
-import { ModuleWizardFlows } from '/app/organisms/ModuleWizardFlows'
-import { LoggedOutOverlayMount } from '/app/organisms/ODD/OnDeviceLogin/LoggedOutOverlayMount'
 import { QuickTransferFlow } from '/app/organisms/ODD/QuickTransferFlow'
-import { RobotEncryptionKeyTakeover } from '/app/organisms/ODD/RobotSettingsDashboard/RobotEncryptionKey/RobotEncryptionKeyTakeover'
-import { MaintenanceRunTakeover } from '/app/organisms/TakeoverModal'
-import { ToasterOven } from '/app/organisms/ToasterOven'
 import { ChooseLanguage } from '/app/pages/ODD/ChooseLanguage'
 import { ConnectViaEthernet } from '/app/pages/ODD/ConnectViaEthernet'
 import { ConnectViaUSB } from '/app/pages/ODD/ConnectViaUSB'
@@ -55,15 +48,12 @@ import {
 } from '/app/redux/config'
 import { getLocalRobot } from '/app/redux/discovery'
 import { getIsShellReady, updateBrightness } from '/app/redux/shell'
-import { useTrackRobotRestarts } from '/app/resources/devices/hooks/useTrackRobotRestarts'
-import { RobotUpdateProvider } from '/app/resources/robot-update/RobotUpdateProvider'
 
 import { DocumentationRequiredModalContext } from '../local-resources/access-control/DocumentationRequiredModalContext'
 import { useHandleInsufficientPermissions } from '../local-resources/access-control/useHandleInsufficientPermissions'
 import { LocalizationProvider } from '../LocalizationProvider'
 import { requireDocumentation } from '../organisms/ODD/DocumentationRequired/requireDocumentation'
 import { showDownloadLogsModal } from '../organisms/ODD/DownloadAuditLogsModal'
-import { DragToLogOutOverlay } from '../organisms/ODD/OnDeviceLogin/DragToLogOutOverlay'
 import { showLoginModal } from '../organisms/ODD/OnDeviceLogin/LoginModal'
 import { AdminHub } from '../pages/ODD/AdminHub'
 import { RunScreen } from '../pages/ODD/Holiday/RunScreen'
@@ -73,13 +63,8 @@ import { RunLoading } from '../pages/ODD/RunLoading/RunLoading'
 import { showSignRunModal } from '../pages/ODD/RunSummary/SignRun'
 import { getLocalRobotAccessToken } from '../redux/robot-auth'
 import { hackWindowNavigatorOnLine } from './hacks'
-import {
-  useModuleAttachedToast,
-  useScrollRef,
-} from './hooks/useModuleAttachedToast'
+import { useScrollRef } from './hooks/useModuleAttachedToast'
 import { useProtocolReceiptToast } from './hooks/useProtocolReceiptToast'
-import { useRefreshAccessTokenOnActivity } from './hooks/useRefreshAccessTokenOnActivity'
-import { useSoftwareUpdatePoll } from './hooks/useSoftwareUpdatePoll'
 import { SharedScrollRefProvider } from './ODDProviders/ScrollRefProvider'
 import { ODDTopLevelRedirects } from './ODDTopLevelRedirects'
 import { OnDeviceDisplayAppFallback } from './OnDeviceDisplayAppFallback'
@@ -87,8 +72,6 @@ import { ModalPortalRoot } from './portal'
 
 import type { ReactNode } from 'react'
 import type { HostConfig } from '@opentrons/api-client'
-import type { Dispatch } from '/app/redux/types'
-
 // forces electron to think we're online which means axios won't elide
 // network calls to localhost. see ./hacks.ts for more.
 hackWindowNavigatorOnLine()
@@ -176,19 +159,7 @@ function getPathComponent(
   }
 }
 
-const TURN_OFF_BACKLIGHT = '7'
-
-const RETRY_DELAY_MS = 1000
-
 export const OnDeviceDisplayApp = (): ReactNode => {
-  const { t } = useTranslation('app_settings')
-  const dispatch = useDispatch<Dispatch>()
-
-  const [showModuleSetupModal, setShowModuleSetupModal] = useState(false)
-
-  useSoftwareUpdatePoll()
-  useTrackRobotRestarts()
-
   // Normally, our hooks get the HostConfig from the nearest ApiHostProvider context.
   // But here at the app root, that doesn't exist. So we need to make sure we pass this
   // override into all the hooks in this component that will try to use the robot API.
@@ -203,48 +174,10 @@ export const OnDeviceDisplayApp = (): ReactNode => {
     [accessToken, localRobot?.port]
   )
 
-  const { brightness: userSetBrightness, sleepMs } = useSelector(
-    getOnDeviceDisplaySettings
-  )
-  const sleepTime = sleepMs ?? SLEEP_NEVER_MS
-  const isIdle = useScreenIdle(sleepTime, { initialState: false })
-  useEffect(() => {
-    if (isIdle) {
-      dispatch(updateBrightness(TURN_OFF_BACKLIGHT))
-    } else {
-      dispatch(
-        updateConfigValue(
-          'onDeviceDisplaySettings.brightness',
-          userSetBrightness
-        )
-      )
-    }
-  }, [dispatch, isIdle, userSetBrightness])
-
-  useRefreshAccessTokenOnActivity()
-
   const isShellReady = useSelector(getIsShellReady)
 
-  const robotSettingsQuery = useRobotSettingsQuery(
-    {
-      retry: true,
-      retryDelay: RETRY_DELAY_MS,
-    },
-    hostConfig
-  )
-
-  const accessControlEnabledQuery = useAccessControlEnabledQuery(
-    {
-      retry: true,
-      retryDelay: RETRY_DELAY_MS,
-    },
-    hostConfig
-  )
-
-  const isCRSEnabled =
-    accessControlEnabledQuery.data?.data.accessControlEnabled ?? false
-  const queriesSucceeded =
-    robotSettingsQuery.isSuccess && accessControlEnabledQuery.isSuccess
+  const isCRSEnabled = false
+  const queriesSucceeded = true
   // After the first successful load, never return to the initial init spinner.
   const hasCompletedInitialReadyRef = useRef(false)
   if (isShellReady && queriesSucceeded) {
@@ -257,67 +190,30 @@ export const OnDeviceDisplayApp = (): ReactNode => {
     // to make sure that the host config stays stable and in step with the initial queries,
     // we use an ApiHostContext.Provider here instead of an ApiHostProvider.
     <ApiHostContext.Provider value={hostConfig}>
-      <ReactQueryDevtools />
       {isReady ? (
         <LocalizationProvider>
           <ErrorBoundary FallbackComponent={OnDeviceDisplayAppFallback}>
             <Box width="100%" css="user-select: none;">
-              {isIdle ? (
-                <SleepScreen aria-label={t('exit_sleep_mode')} />
-              ) : (
-                <>
-                  <IncompatibleModuleTakeover isOnDevice={true} />
-                  <DocumentationRequiredModalContext.Provider
-                    value={{
-                      showDocumentationRequiredModal: requireDocumentation,
-                      // the ODD only ever logs in to its own robot, so robotName is unused
-                      showLoginModal,
-                      showSignRunModal,
-                      showDownloadLogsModal,
-                    }}
-                  >
-                    <RobotUpdateProvider>
-                      <MaintenanceRunTakeover>
-                        <EstopTakeover />
-                        <ToasterOven>
-                          <NiceModal.Provider>
-                            <FirmwareUpdateTakeover />
-                            {showModuleSetupModal &&
-                            localRobot?.name != null ? (
-                              <ModuleWizardFlows
-                                showSetupLauncher={true}
-                                closeFlow={() => {
-                                  setShowModuleSetupModal(false)
-                                }}
-                                robotName={localRobot.name}
-                              />
-                            ) : null}
-                            <RobotEncryptionKeyTakeover>
-                              <ProtocolReceiptToasts />
-                              <InsufficientPermissionsToasts />
-                              {!showModuleSetupModal ? (
-                                <ModuleAttachedToasts
-                                  openFlow={(open: boolean) => {
-                                    setShowModuleSetupModal(open)
-                                  }}
-                                />
-                              ) : null}
-
-                              <SharedScrollRefProvider>
-                                <OnDeviceDisplayAppRoutes
-                                  isCRSEnabled={isCRSEnabled}
-                                />
-                              </SharedScrollRefProvider>
-                              <LoggedOutOverlayMount />
-                              <DragToLogOutOverlay />
-                            </RobotEncryptionKeyTakeover>
-                          </NiceModal.Provider>
-                        </ToasterOven>
-                      </MaintenanceRunTakeover>
-                    </RobotUpdateProvider>
-                  </DocumentationRequiredModalContext.Provider>
-                </>
-              )}
+              (
+              <>
+                <DocumentationRequiredModalContext.Provider
+                  value={{
+                    showDocumentationRequiredModal: requireDocumentation,
+                    // the ODD only ever logs in to its own robot, so robotName is unused
+                    showLoginModal,
+                    showSignRunModal,
+                    showDownloadLogsModal,
+                  }}
+                >
+                  <EstopTakeover />
+                  <NiceModal.Provider>
+                    <SharedScrollRefProvider>
+                      <OnDeviceDisplayAppRoutes isCRSEnabled={isCRSEnabled} />
+                    </SharedScrollRefProvider>
+                  </NiceModal.Provider>
+                </DocumentationRequiredModalContext.Provider>
+              </>
+              )
             </Box>
             <ODDTopLevelRedirects />
           </ErrorBoundary>
@@ -415,14 +311,5 @@ function ProtocolReceiptToasts(): null {
 function InsufficientPermissionsToasts(): null {
   useHandleInsufficientPermissions()
 
-  return null
-}
-
-function ModuleAttachedToasts({
-  openFlow,
-}: {
-  openFlow: (open: boolean) => void
-}): null {
-  useModuleAttachedToast(openFlow)
   return null
 }

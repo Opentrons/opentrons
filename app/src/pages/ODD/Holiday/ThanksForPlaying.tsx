@@ -24,8 +24,8 @@ export function ThanksForPlaying(): ReactNode {
 
   return (
     <div className={styles.background}>
-      <p className={styles.instructions}>Thanks for playing!</p>
-      <Snowflakes count={100} />
+      <p className={styles.startscreen_title}>Thanks for playing!</p>
+      <Snowflakes />
     </div>
   )
 }

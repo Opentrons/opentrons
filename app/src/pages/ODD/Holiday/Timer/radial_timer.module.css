@@ -21,10 +21,11 @@
 }
 
 .radial_timer_value {
-  font-size: 100px;
+  font-size: 75px;
   font-weight: 600;
   color: white;
   font-family: 'Press Start 2P', sans-serif;
+  text-align: center;
 }
 
 .radial_timer_progress {

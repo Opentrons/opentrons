@@ -1,31 +1,112 @@
-.snowflake {
+.snowflakes {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  animation: snowflake 10s linear infinite calc(random(-10, 0) * 1s);
-  background-color: white;
-  opacity: random(0.5, 1);
-
-  --random-x0: random(0vw, 100vw);
-  --random-x-offset: random(-50px, 50px);
+  overflow: hidden;
+  inset: 0;
+  pointer-events: none;
 }
 
-@keyframes snowflake {
-  0% {
-    transform: translateY(0) translateX(var(--random-x0));
+.snow_sway {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.snow_sway_near {
+  animation: snow-sway-near 4s ease-in-out infinite alternate;
+}
+
+.snow_sway_far {
+  animation: snow-sway-far 6s ease-in-out infinite alternate;
+}
+
+/* Each layer is one tile taller than the screen and falls exactly one tile
+   height per loop, so the jump back to the start is invisible. */
+.snow_layer {
+  position: absolute;
+  right: -30px;
+  bottom: 0;
+  left: -30px;
+  will-change: transform;
+}
+
+.snow_layer_near {
+  top: -300px;
+  animation: snow-fall-near 5s linear infinite;
+  background-image:
+    radial-gradient(circle at 20px 40px, white 4px, transparent 5px),
+    radial-gradient(
+      circle at 130px 15px,
+      rgb(255 255 255 / 80%) 5px,
+      transparent 6px
+    ),
+    radial-gradient(
+      circle at 250px 90px,
+      rgb(255 255 255 / 90%) 4px,
+      transparent 5px
+    ),
+    radial-gradient(
+      circle at 70px 170px,
+      rgb(255 255 255 / 70%) 5px,
+      transparent 6px
+    ),
+    radial-gradient(circle at 200px 220px, white 4px, transparent 5px),
+    radial-gradient(
+      circle at 280px 280px,
+      rgb(255 255 255 / 80%) 3px,
+      transparent 4px
+    );
+  background-size: 300px 300px;
+}
+
+.snow_layer_far {
+  top: -180px;
+  animation: snow-fall-far 6s linear infinite;
+  background-image:
+    radial-gradient(circle at 30px 25px, white 2px, transparent 3px),
+    radial-gradient(circle at 120px 60px, white 3px, transparent 4px),
+    radial-gradient(circle at 60px 130px, white 2px, transparent 3px),
+    radial-gradient(circle at 160px 160px, white 2px, transparent 3px);
+  background-size: 180px 180px;
+  opacity: 0.6;
+}
+
+@keyframes snow-fall-near {
+  from {
+    transform: translateY(0);
   }
 
-  50% {
-    transform: translateY(50vh)
-      translateX(calc(var(--random-x0) + var(--random-x-offset)));
+  to {
+    transform: translateY(300px);
+  }
+}
+
+@keyframes snow-fall-far {
+  from {
+    transform: translateY(0);
   }
 
-  100% {
-    transform: translateY(100vh)
-      translateX(calc(var(--random-x0) - calc(var(--random-x-offset))));
+  to {
+    transform: translateY(180px);
+  }
+}
+
+@keyframes snow-sway-near {
+  from {
+    transform: translateX(-20px);
+  }
+
+  to {
+    transform: translateX(20px);
+  }
+}
+
+@keyframes snow-sway-far {
+  from {
+    transform: translateX(-12px);
+  }
+
+  to {
+    transform: translateX(12px);
   }
 }
 
@@ -68,36 +149,44 @@
 
 .startscreen_subtitle {
   position: absolute;
-  top: 90%;
+  bottom: 30px;
   left: 50%;
   transform: translateX(-50%);
   font-family: 'Press Start 2P', sans-serif;
   text-shadow: 0 0 10px rgb(0 0 0);
   color: white;
+  font-size: 34px;
 }
 
-.instructions {
+.instructions_container {
   position: absolute;
+  display: flex;
+  flex-direction: column;
   top: 30%;
   left: 50%;
   transform: translateX(-50%);
+  width: 75%;
+  gap: 4px;
+}
+
+.instructions {
   font-family: 'Press Start 2P', sans-serif;
   text-shadow: 0 0 10px rgb(0 0 0);
   text-align: center;
   color: white;
-  font-size: 30px;
+  font-size: 35px;
 }
 
 .instructions_countdown {
   position: absolute;
-  top: 50%;
+  bottom: 30px;
   left: 50%;
   transform: translateX(-50%);
   font-family: 'Press Start 2P', sans-serif;
   text-shadow: 0 0 10px rgb(0 0 0);
   text-align: center;
   color: white;
-  font-size: 100px;
+  font-size: 70px;
 }
 
 @keyframes title-animation {
