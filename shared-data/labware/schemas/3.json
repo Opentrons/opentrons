@@ -769,6 +769,16 @@
             }
           }
         },
+        "flatSupport96WellThermalCouplingAsChild": {
+          "type": "object",
+          "required": ["wellExteriorBottomZ"],
+          "properties": {
+            "wellExteriorBottomZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's exterior wells to the flat bottom of the labware.",
+              "type": "number"
+            }
+          }
+        },
         "deepWell96ThermalCouplingAsParent": {
           "type": "object",
           "required": ["floorZ", "a1CenterX", "a1CenterY"],
@@ -944,7 +954,6 @@
       "description": "Height of the skirt wall in mm, from the top of the skirt to the bottom of the skirt. When the skirt starts at the top of the labware, wells may hang below this height; extents still reach the lowest point.",
       "$ref": "#/definitions/positiveNumber"
     },
-
     "stackLimit": {
       "type": "number",
       "description": "The limit representing the maximum stack size for a given labware. Defaults to 1 when unspecified indicating a single labware with no labware below it."

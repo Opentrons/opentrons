@@ -206,6 +206,9 @@ class FlatSupport96WellThermalCouplingAsParentFeature(TypedDict):
     a1CenterY: float
 
 
+class FlatSupport96WellThermalCouplingAsChildFeature(TypedDict):
+    wellExteriorBottomZ: float
+
 class DeepWell96ThermalCouplingAsParentFeature(TypedDict):
     floorZ: float
     a1CenterX: float
@@ -246,6 +249,9 @@ class LocatingFeatures(TypedDict):
     ]
     flatSupport96WellThermalCouplingAsParent: NotRequired[
         FlatSupport96WellThermalCouplingAsParentFeature
+    ]
+    flatSupport96WellThermalCouplingAsChild: NotRequired[
+        FlatSupport96WellThermalCouplingAsChildFeature
     ]
     deepWell96ThermalCouplingAsParent: NotRequired[
         DeepWell96ThermalCouplingAsParentFeature

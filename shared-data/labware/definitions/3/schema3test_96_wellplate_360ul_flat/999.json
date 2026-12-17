@@ -70,7 +70,10 @@
       "frontRight": { "x": 127.76, "y": -85.47 }
     },
     "flatSupportThermalCouplingAsChild": {
-      "wellExteriorBottomZ": 0
+      "wellExteriorBottomZ": 2.26
+    },
+    "flatSupport96WellThermalCouplingAsChild": {
+      "wellExteriorBottomZ": 2.26
     }
   },
   "gripForce": 15,

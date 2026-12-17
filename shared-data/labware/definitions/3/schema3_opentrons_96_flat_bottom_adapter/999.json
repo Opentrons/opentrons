@@ -34,8 +34,8 @@
     },
     "flatSupport96WellThermalCouplingAsParent": {
       "floorZ": 3.4,
-      "a1CenterX": 4.56,
-      "a1CenterY": 4.56
+      "a1CenterX": 6,
+      "a1CenterY": 6
     }
   },
   "wells": {},
@@ -50,10 +50,10 @@
     "quirks": [],
     "isTiprack": false,
     "isMagneticModuleCompatible": false,
-    "loadName": "opentrons_96_flat_bottom_adapter"
+    "loadName": "schema3_opentrons_96_flat_bottom_adapter"
   },
   "namespace": "opentrons",
-  "version": 2,
+  "version": 999,
   "schemaVersion": 3,
   "allowedRoles": ["adapter"],
   "$otSharedSchema": "#/labware/schemas/3"
