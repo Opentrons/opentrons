@@ -68,6 +68,44 @@
           "$ref": "#/definitions/vector3D"
         }
       }
+    },
+    "caddyOriginOffset": {
+      "type": "object",
+      "required": ["caddyOriginX", "caddyOriginY", "caddyOriginZ"],
+      "additionalProperties": false,
+      "properties": {
+        "caddyOriginX": {
+          "description": "+x relative to the module caddy origin.",
+          "type": "number"
+        },
+        "caddyOriginY": {
+          "description": "+y relative to the module caddy origin.",
+          "type": "number"
+        },
+        "caddyOriginZ": {
+          "description": "+z relative to the module caddy origin.",
+          "type": "number"
+        }
+      }
+    },
+    "moduleFootprintOffset": {
+      "type": "object",
+      "required": ["moduleFootprintX", "moduleFootprintY", "moduleFootprintZ"],
+      "additionalProperties": false,
+      "properties": {
+        "moduleFootprintX": {
+          "description": "+x to the module footprint origin relative to the caddy origin.",
+          "type": "number"
+        },
+        "moduleFootprintY": {
+          "description": "+y to the module footprint origin relative to the caddy origin.",
+          "type": "number"
+        },
+        "moduleFootprintZ": {
+          "description": "+z to the module footprint origin relative to the caddy origin.",
+          "type": "number"
+        }
+      }
     }
   },
   "description": "Module specification",
@@ -190,30 +228,38 @@
             }
           }
         },
-        "wellGrid96AsParent": {
-          "description": "The offset of the center of Well A1 of a parent from the parent origin.",
+        "moduleWellGrid96AsParent": {
+          "description": "The offset of the center of Well A1 of a parent module from the parent module's cumulative origin.",
           "type": "object",
           "required": ["topZ", "a1CenterX", "a1CenterY"],
           "properties": {
             "topZ": {
-              "description": "The height of the top of the metal wells.",
+              "description": "The height of the top of the metal wells, relative to the floorZ.",
               "type": "number"
             },
             "floorZ": {
-              "description": "The surface of the parent at the base of its wells.",
+              "description": "The surface of the parent at the base of its wells, relative to the Z of the module footprint origin.",
               "type": "number"
             },
             "a1CenterX": {
-              "description": "The X distance from the corner of the module to the center of the A1 well.",
+              "description": "The X distance from the module footprint origin to the center of Well A1 of the 96 well grid.",
               "type": "number"
             },
             "a1CenterY": {
-              "description": "The X distance from the corner of the module to the center of the A1 well.",
+              "description": "The Y distance from the module footprint origin to the center of Well A1 of the 96 well grid.",
               "type": "number"
             },
             "moduleCorrectiveOffset": {
               "description": "The +x,+y,+z coordinate offset from the module's origin by which well positions may be corrected. Inferred from historical extent positions of the module relative to coordinates of module's wells.",
               "$ref": "#/definitions/vector3D"
+            },
+            "caddyOrigin": {
+              "description": "The relative offset to the origin of the module caddy.",
+              "$ref": "#/definitions/caddyOriginOffset"
+            },
+            "moduleOrigin": {
+              "description": "The relative distance from the module's caddy origin to the module footprint origin.",
+              "$ref": "#/definitions/moduleFootprintOffset"
             }
           }
         }

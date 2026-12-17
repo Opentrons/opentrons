@@ -512,7 +512,7 @@ def _parent_deck_item_to_child_labware_feature_offset(
         return _parent_origin_to_well_grid_well_center_feature(
             parent_deck_item
         ) + _well_grid_well_center_to_child_origin(child_labware)
-    
+
     elif (
         parent_deck_item.features.get("slotFootprintAsParent") is not None
         and child_labware.features.get("slotFootprintAsChild") is not None
@@ -809,18 +809,18 @@ def _parent_origin_to_well_grid_well_center_feature(
     caddy_origin = Point(
         x=well_grid_as_parent["caddyOrigin"]["caddyOriginX"],
         y=well_grid_as_parent["caddyOrigin"]["caddyOriginY"],
-        z=well_grid_as_parent["caddyOrigin"]["caddyOriginZ"]
+        z=well_grid_as_parent["caddyOrigin"]["caddyOriginZ"],
     )
     module_footprint_offset = Point(
         x=well_grid_as_parent["moduleOrigin"]["moduleFootprintX"],
         y=well_grid_as_parent["moduleOrigin"]["moduleFootprintY"],
-        z=well_grid_as_parent["moduleOrigin"]["moduleFootprintZ"]
+        z=well_grid_as_parent["moduleOrigin"]["moduleFootprintZ"],
     )
 
     well_grid_a1_center = Point(
         x=well_grid_as_parent["a1CenterX"],
         y=well_grid_as_parent["a1CenterY"],
-        z=well_grid_as_parent["floorZ"] + well_grid_as_parent["topZ"]
+        z=well_grid_as_parent["floorZ"] + well_grid_as_parent["topZ"],
     )
 
     return caddy_origin + module_footprint_offset + well_grid_a1_center
@@ -844,9 +844,7 @@ def _well_grid_well_center_to_child_origin(
     )
 
     child_offset_to_lw_origin = Point(
-        x=child_labware.wells["A1"].x,
-        y=child_labware.wells["A1"].y,
-        z=0
+        x=child_labware.wells["A1"].x, y=child_labware.wells["A1"].y, z=0
     )
 
     return child_well_offset_from_parent - child_offset_to_lw_origin
@@ -1015,7 +1013,9 @@ def _nominal_gripper_offsets_for_location(
     """Provide the default gripper offset data for the given location type."""
     if isinstance(labware_location, (DeckSlotLocation, AddressableAreaLocation)):
         offsets = _get_deck_default_gripper_offsets(deck_definition)
-    elif isinstance(labware_location, ModuleLocation) and isinstance(labware_definition, LabwareDefinition2):
+    elif isinstance(labware_location, ModuleLocation) and isinstance(
+        labware_definition, LabwareDefinition2
+    ):
         # We only utilize the module gripper offsets for schema 2 labware, schema 3 labware depends upon locating features
         offsets = _get_module_default_gripper_offsets(underlying_ancestor_definition)  # type: ignore[arg-type]
     else:

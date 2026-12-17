@@ -14,7 +14,7 @@
         "caddyOriginY": -67.96,
         "caddyOriginZ": -10.96
       },
-      "moduleOrigin":{
+      "moduleOrigin": {
         "moduleFootprintX": -20.0,
         "moduleFootprintY": 220.18,
         "moduleFootprintZ": -98.0
@@ -22,7 +22,7 @@
       "topZ": 10.96,
       "floorZ": 98.0,
       "a1CenterX": 14.375,
-      "a1CenterY": -77.980,
+      "a1CenterY": -77.98,
       "$dev_comment": "Measurements are based on the offset from CutoutB1 to the caddy origin of the TC + the offset from the caddy origin to the center of Well Grid A1."
     }
   },

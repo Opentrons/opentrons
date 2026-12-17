@@ -220,10 +220,12 @@ class CaddyOriginOffset(TypedDict):
     caddyOriginY: float
     caddyOriginZ: float
 
+
 class ModuleOriginOffset(TypedDict):
     moduleFootprintX: float
     moduleFootprintY: float
     moduleFootprintZ: float
+
 
 class ModuleWellGrid96AsParentFeature(TypedDict):
     caddyOrigin: CaddyOriginOffset
