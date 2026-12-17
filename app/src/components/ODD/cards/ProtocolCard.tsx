@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
-import { css } from "styled-components";
+import { useEffect, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
+import { css } from 'styled-components'
 
-import { getProtocol } from "@opentrons/api-client";
+import { getProtocol } from '@opentrons/api-client'
 import {
   ALIGN_CENTER,
   ALIGN_END,
@@ -20,36 +20,34 @@ import {
   StyledText,
   TYPOGRAPHY,
   useLongPress,
-} from "@opentrons/components";
+} from '@opentrons/components'
 import {
   isDocumentedMutationError,
   useDeleteProtocolMutation,
   useDeleteRunMutation,
   useHost,
-} from "@opentrons/react-api-client";
+} from '@opentrons/react-api-client'
 
-import { SmallButton } from "/app/components/ODD/buttons";
-import { useLinkedDocumentationState } from "/app/local-resources/access-control/useLinkedDocumentationState";
-import { useUpdatedLastRunTime } from "/app/pages/ODD/ProtocolDashboard/hooks";
-import { formatTimeWithUtcLabel } from "/app/resources/runs";
+import { SmallButton } from '/app/components/ODD/buttons'
+import { useLinkedDocumentationState } from '/app/local-resources/access-control/useLinkedDocumentationState'
+import { useUpdatedLastRunTime } from '/app/pages/ODD/ProtocolDashboard/hooks'
+import { formatTimeWithUtcLabel } from '/app/resources/runs'
 
-import { LongPressModal } from "../../../pages/ODD/ProtocolDashboard/LongPressModal";
-import { OddModal } from "../modals/OddModal";
+import { LongPressModal } from '../../../pages/ODD/ProtocolDashboard/LongPressModal'
+import { OddModal } from '../modals/OddModal'
 
-import type { Dispatch, ReactNode, SetStateAction } from "react";
-import type { UseLongPressResult } from "@opentrons/components";
-import type { ProtocolResource } from "@opentrons/shared-data";
-import type { OddModalHeaderBaseProps } from "../modals/OddModal/types";
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { UseLongPressResult } from '@opentrons/components'
+import type { ProtocolResource } from '@opentrons/shared-data'
+import type { OddModalHeaderBaseProps } from '../modals/OddModal/types'
 
 interface ProtocolCardProps {
-  protocol: ProtocolResource;
-  longPress?: Dispatch<SetStateAction<boolean>>;
-  setShowDeleteConfirmationModal: (
-    showDeleteConfirmationModal: boolean,
-  ) => void;
-  setTargetProtocolId: (targetProtocolId: string) => void;
-  lastRun?: string;
-  setIsRequiredCSV: (isRequiredCSV: boolean) => void;
+  protocol: ProtocolResource
+  longPress?: Dispatch<SetStateAction<boolean>>
+  setShowDeleteConfirmationModal: (showDeleteConfirmationModal: boolean) => void
+  setTargetProtocolId: (targetProtocolId: string) => void
+  lastRun?: string
+  setIsRequiredCSV: (isRequiredCSV: boolean) => void
 }
 
 export function ProtocolCard(props: ProtocolCardProps): ReactNode {
@@ -60,64 +58,64 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
     setShowDeleteConfirmationModal,
     setTargetProtocolId,
     setIsRequiredCSV,
-  } = props;
-  const navigate = useNavigate();
-  const [showIcon, setShowIcon] = useState<boolean>(false);
+  } = props
+  const navigate = useNavigate()
+  const [showIcon, setShowIcon] = useState<boolean>(false)
   const [showFailedAnalysisModal, setShowFailedAnalysisModal] =
-    useState<boolean>(false);
-  const { t, i18n } = useTranslation(["protocol_info", "branded"]);
-  const protocolName = protocol.metadata.protocolName ?? protocol.files[0].name;
-  const longpress = useLongPress();
-  const host = useHost();
+    useState<boolean>(false)
+  const { t, i18n } = useTranslation(['protocol_info', 'branded'])
+  const protocolName = protocol.metadata.protocolName ?? protocol.files[0].name
+  const longpress = useLongPress()
+  const host = useHost()
   const { documentationState } = useLinkedDocumentationState(
-    ["delete_protocol", "delete_runs"],
-    protocol.id,
-  );
-  const { deleteProtocol } = useDeleteProtocolMutation(documentationState);
-  const { deleteRun } = useDeleteRunMutation(documentationState);
-  const updatedLastRun = useUpdatedLastRunTime(lastRun);
+    ['delete_protocol', 'delete_runs'],
+    protocol.id
+  )
+  const { deleteProtocol } = useDeleteProtocolMutation(documentationState)
+  const { deleteRun } = useDeleteRunMutation(documentationState)
+  const updatedLastRun = useUpdatedLastRunTime(lastRun)
 
-  const { analysisSummaries } = protocol;
+  const { analysisSummaries } = protocol
   const mostRecentSuccessfulAnalysis = analysisSummaries.findLast(
-    (summary) => summary.status === "completed" && summary.result === "ok",
-  );
+    summary => summary.status === 'completed' && summary.result === 'ok'
+  )
   const mostRecentAnalysis = analysisSummaries.find(
-    (summary) => summary.status === "completed",
-  );
+    summary => summary.status === 'completed'
+  )
 
   const analysisForProtocolCard =
     mostRecentSuccessfulAnalysis == null
       ? mostRecentAnalysis
-      : mostRecentSuccessfulAnalysis;
+      : mostRecentSuccessfulAnalysis
   const isFailedAnalysis =
     (analysisForProtocolCard != null &&
-      "result" in analysisForProtocolCard &&
-      (analysisForProtocolCard.result === "error" ||
-        analysisForProtocolCard.result === "not-ok")) ??
-    false;
+      'result' in analysisForProtocolCard &&
+      (analysisForProtocolCard.result === 'error' ||
+        analysisForProtocolCard.result === 'not-ok')) ??
+    false
 
   // ToDo (kk:06/25/2024) remove ff when we are ready for freezing the code
   const isRequiredCSV =
-    analysisForProtocolCard?.result === "parameter-value-required";
+    analysisForProtocolCard?.result === 'parameter-value-required'
 
-  const isPendingAnalysis = analysisForProtocolCard == null;
+  const isPendingAnalysis = analysisForProtocolCard == null
 
   const handleProtocolClick = (
     longpress: UseLongPressResult,
-    protocolId: string,
+    protocolId: string
   ): void => {
     if (isFailedAnalysis) {
-      setShowFailedAnalysisModal(true);
+      setShowFailedAnalysisModal(true)
     } else if (!longpress.isLongPressed) {
-      navigate(`/protocols/${protocolId}`);
+      navigate(`/protocols/${protocolId}`)
     }
-  };
+  }
 
   useEffect(() => {
     if (longpress.isLongPressed) {
-      longPress?.(true);
-      setTargetProtocolId(protocol.id);
-      setIsRequiredCSV(isRequiredCSV);
+      longPress?.(true)
+      setTargetProtocolId(protocol.id)
+      setIsRequiredCSV(isRequiredCSV)
     }
   }, [
     longpress.isLongPressed,
@@ -126,69 +124,69 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
     setTargetProtocolId,
     isRequiredCSV,
     setIsRequiredCSV,
-  ]);
+  ])
 
   const failedAnalysisHeader: OddModalHeaderBaseProps = {
-    title: i18n.format(t("protocol_analysis_failed"), "capitalize"),
+    title: i18n.format(t('protocol_analysis_failed'), 'capitalize'),
     hasExitIcon: true,
     onClick: () => {
-      setShowFailedAnalysisModal(false);
+      setShowFailedAnalysisModal(false)
     },
-  };
+  }
 
   const handleDeleteProtocol = (): void => {
     if (host != null && protocol.id != null) {
-      setShowIcon(true);
+      setShowIcon(true)
       getProtocol(host, protocol.id)
         .then(
-          (response) =>
-            response.data.links?.referencingRuns.map(({ id }) => id) ?? [],
+          response =>
+            response.data.links?.referencingRuns.map(({ id }) => id) ?? []
         )
-        .then((referencingRunIds) => {
+        .then(referencingRunIds => {
           return Promise.all(
-            referencingRunIds?.map((runId) => deleteRun({ runId })),
-          );
+            referencingRunIds?.map(runId => deleteRun({ runId }))
+          )
         })
         .then(() => {
-          return deleteProtocol(protocol.id);
+          return deleteProtocol(protocol.id)
         })
         .then(() => {
-          setShowIcon(false);
+          setShowIcon(false)
         })
         .catch((e: Error) => {
           if (isDocumentedMutationError(e)) {
-            setShowIcon(false);
-            return;
+            setShowIcon(false)
+            return
           }
-          console.error(`error deleting resources: ${e.message}`);
-        });
+          console.error(`error deleting resources: ${e.message}`)
+        })
     } else {
       console.error(
-        "could not delete resources because the robot host is unknown",
-      );
+        'could not delete resources because the robot host is unknown'
+      )
     }
-  };
+  }
 
-  let pushedBackgroundColor = "COLORS.grey50";
+  let pushedBackgroundColor = 'COLORS.grey50'
   if (isFailedAnalysis) {
-    pushedBackgroundColor = COLORS.red40;
+    pushedBackgroundColor = COLORS.red40
   } else if (isRequiredCSV) {
-    pushedBackgroundColor = COLORS.yellow40;
+    pushedBackgroundColor = COLORS.yellow40
   }
 
   const PUSHED_STATE_STYLE = css`
     &:active {
-      background-color: ${longpress.isLongPressed ? "" : pushedBackgroundColor};
+      background-color: ${longpress.isLongPressed ? '' : pushedBackgroundColor};
     }
-  `;
+  `
 
-  let protocolCardBackgroundColor = COLORS.grey35;
-  if (isFailedAnalysis) protocolCardBackgroundColor = COLORS.red35;
-  if (isRequiredCSV) protocolCardBackgroundColor = COLORS.yellow35;
+  let protocolCardBackgroundColor = COLORS.grey35
+  if (isFailedAnalysis) protocolCardBackgroundColor = COLORS.red35
+  if (isRequiredCSV) protocolCardBackgroundColor = COLORS.yellow35
 
   const textWrap = (updatedLastRun: string): string => {
-    return updatedLastRun === "less than a minute ago" ? "normal" : "nowrap";
-  };
+    return updatedLastRun === 'less than a minute ago' ? 'normal' : 'nowrap'
+  }
 
   return (
     <Flex
@@ -198,7 +196,7 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
       marginBottom={SPACING.spacing8}
       gridGap={SPACING.spacing48}
       onClick={() => {
-        handleProtocolClick(longpress, protocol.id);
+        handleProtocolClick(longpress, protocol.id)
       }}
       padding={SPACING.spacing24}
       ref={longpress.ref}
@@ -225,12 +223,12 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
         {isFailedAnalysis ? (
           <Chip
             type="error"
-            text={i18n.format(t("failed_analysis"), "capitalize")}
+            text={i18n.format(t('failed_analysis'), 'capitalize')}
             variant="ghost"
           />
         ) : null}
         {isRequiredCSV ? (
-          <Chip type="warning" text={t("requires_csv")} variant="ghost" />
+          <Chip type="warning" text={t('requires_csv')} variant="ghost" />
         ) : null}
         <StyledText
           forwardedAs="p"
@@ -266,7 +264,7 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
           <OddModal
             header={failedAnalysisHeader}
             onOutsideClick={() => {
-              setShowFailedAnalysisModal(false);
+              setShowFailedAnalysisModal(false)
             }}
           >
             <Flex
@@ -282,7 +280,7 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
               >
                 <Trans
                   t={t}
-                  i18nKey={t("error_analyzing", { protocolName })}
+                  i18nKey={t('error_analyzing', { protocolName })}
                   components={{
                     block: (
                       <StyledText
@@ -302,15 +300,15 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
                 />
 
                 <StyledText forwardedAs="p">
-                  {t("branded:delete_protocol_from_app")}
+                  {t('branded:delete_protocol_from_app')}
                 </StyledText>
               </Flex>
               <SmallButton
                 onClick={handleDeleteProtocol}
-                buttonText={t("delete_protocol")}
+                buttonText={t('delete_protocol')}
                 buttonType="alert"
-                iconPlacement={showIcon ? "startIcon" : undefined}
-                iconName={showIcon ? "ot-spinner" : undefined}
+                iconPlacement={showIcon ? 'startIcon' : undefined}
+                iconName={showIcon ? 'ot-spinner' : undefined}
                 disabled={showIcon}
               />
             </Flex>
@@ -318,5 +316,5 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
         )}
       </Flex>
     </Flex>
-  );
+  )
 }

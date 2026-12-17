@@ -1,5 +1,5 @@
-import { useTranslation } from "react-i18next";
-import { css } from "styled-components";
+import { useTranslation } from 'react-i18next'
+import { css } from 'styled-components'
 
 import {
   ALIGN_CENTER,
@@ -14,46 +14,45 @@ import {
   SPACING,
   StyledText,
   TYPOGRAPHY,
-} from "@opentrons/components";
+} from '@opentrons/components'
 
-import { ChildNavigation } from "/app/components/ODD/headers/ChildNavigation";
+import { ChildNavigation } from '/app/components/ODD/headers/ChildNavigation'
 
-import type { ComponentProps, ReactNode } from "react";
-import type { ChipType, IconName } from "@opentrons/components";
-import type { NetworkConnection } from "/app/resources/networking/hooks/useNetworkConnection";
-import type { SetSettingOption } from "../types";
+import type { ComponentProps, ReactNode } from 'react'
+import type { ChipType, IconName } from '@opentrons/components'
+import type { NetworkConnection } from '/app/resources/networking/hooks/useNetworkConnection'
+import type { SetSettingOption } from '../types'
 
-export type ConnectionType = "wifi" | "ethernet" | "usb";
+export type ConnectionType = 'wifi' | 'ethernet' | 'usb'
 
 interface NetworkSettingsProps {
-  networkConnection: NetworkConnection;
-  setCurrentOption: SetSettingOption;
+  networkConnection: NetworkConnection
+  setCurrentOption: SetSettingOption
 }
 
 export function NetworkSettings({
   networkConnection,
   setCurrentOption,
 }: NetworkSettingsProps): ReactNode {
-  const { t } = useTranslation("device_settings");
-  const { isWifiConnected, isEthernetConnected, activeSsid } =
-    networkConnection;
+  const { t } = useTranslation('device_settings')
+  const { isWifiConnected, isEthernetConnected, activeSsid } = networkConnection
 
   const handleChipType = (isConnected: boolean): ChipType => {
-    return isConnected ? "success" : "neutral";
-  };
+    return isConnected ? 'success' : 'neutral'
+  }
 
   const handleButtonBackgroundColor = (isConnected: boolean): string =>
-    isConnected ? COLORS.green35 : COLORS.grey35;
+    isConnected ? COLORS.green35 : COLORS.grey35
 
   const handleChipText = (isConnected: boolean): string =>
-    isConnected ? t("connected") : t("not_connected");
+    isConnected ? t('connected') : t('not_connected')
 
   return (
     <Flex flexDirection={DIRECTION_COLUMN}>
       <ChildNavigation
-        header={t("network_settings")}
+        header={t('network_settings')}
         onClickBack={() => {
-          setCurrentOption(null);
+          setCurrentOption(null)
         }}
       />
       <Flex
@@ -63,37 +62,37 @@ export function NetworkSettings({
         gridGap={SPACING.spacing8}
       >
         <NetworkSettingButton
-          buttonTitle={t("wifi")}
+          buttonTitle={t('wifi')}
           backgroundColor={handleButtonBackgroundColor(isWifiConnected)}
           iconName="wifi"
           chipType={handleChipType(isWifiConnected)}
           chipText={handleChipText(isWifiConnected)}
           networkName={activeSsid}
           onClick={() => {
-            setCurrentOption("RobotSettingsWifi");
+            setCurrentOption('RobotSettingsWifi')
           }}
         />
         <NetworkSettingButton
-          buttonTitle={t("ethernet")}
+          buttonTitle={t('ethernet')}
           backgroundColor={handleButtonBackgroundColor(isEthernetConnected)}
           iconName="ethernet"
           chipType={handleChipType(isEthernetConnected)}
           chipText={handleChipText(isEthernetConnected)}
           onClick={() => {
-            setCurrentOption("EthernetConnectionDetails");
+            setCurrentOption('EthernetConnectionDetails')
           }}
         />
       </Flex>
     </Flex>
-  );
+  )
 }
 
 interface NetworkSettingButtonProps extends ComponentProps<typeof Btn> {
-  buttonTitle: string;
-  iconName: IconName;
-  chipType: ChipType;
-  chipText: string;
-  networkName?: string;
+  buttonTitle: string
+  iconName: IconName
+  chipType: ChipType
+  chipText: string
+  networkName?: string
 }
 
 function NetworkSettingButton({
@@ -108,10 +107,10 @@ function NetworkSettingButton({
   const PUSHED_STATE_STYLE = css`
     &:active {
       background-color: ${
-        chipType === "success" ? COLORS.green40 : COLORS.grey50
+        chipType === 'success' ? COLORS.green40 : COLORS.grey50
       };
     }
-  `;
+  `
 
   return (
     <Btn
@@ -158,7 +157,7 @@ function NetworkSettingButton({
         <Flex justifyContent="flex-end" alignSelf="stretch">
           <Btn
             onClick={() => {
-              console.log("setup");
+              console.log('setup')
             }}
           >
             <Icon name="chevron-right" size="3rem" />
@@ -166,5 +165,5 @@ function NetworkSettingButton({
         </Flex>
       </Flex>
     </Btn>
-  );
+  )
 }

@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
-import { useSelector } from "react-redux";
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { useSelector } from 'react-redux'
 
 import {
   ALIGN_CENTER,
@@ -21,33 +21,33 @@ import {
   SPACING,
   StyledText,
   TYPOGRAPHY,
-} from "@opentrons/components";
+} from '@opentrons/components'
 import {
   isDocumentedMutationError,
   useAcknowledgeEstopDisengageMutation,
-} from "@opentrons/react-api-client";
+} from '@opentrons/react-api-client'
 
-import { getTopPortalEl } from "/app/App/portal";
-import { SmallButton } from "/app/components/ODD/buttons/SmallButton";
-import { OddModal } from "/app/components/ODD/modals/OddModal";
-import { useDocumentationState } from "/app/local-resources/access-control/useDocumentationState";
-import { getIsOnDevice } from "/app/redux/config";
-import { usePlacePlateReaderLid } from "/app/resources/modules";
+import { getTopPortalEl } from '/app/App/portal'
+import { SmallButton } from '/app/components/ODD/buttons/SmallButton'
+import { OddModal } from '/app/components/ODD/modals/OddModal'
+import { useDocumentationState } from '/app/local-resources/access-control/useDocumentationState'
+import { getIsOnDevice } from '/app/redux/config'
+import { usePlacePlateReaderLid } from '/app/resources/modules'
 
-import type { MouseEventHandler, ReactNode } from "react";
-import type { ModalProps } from "@opentrons/components";
+import type { MouseEventHandler, ReactNode } from 'react'
+import type { ModalProps } from '@opentrons/components'
 import type {
   ModalSize,
   OddModalHeaderBaseProps,
-} from "/app/components/ODD/modals/OddModal/types";
+} from '/app/components/ODD/modals/OddModal/types'
 
 // Note (07/13/2023) After the launch, we will unify the modal components into one component.
 // Then TouchScreenModal and DesktopModal will be TouchScreenContent and DesktopContent that only render each content.
 interface EstopPressedModalProps {
-  isEngaged: boolean;
-  closeModal: () => void;
-  isWaitingForResumeOperation: boolean;
-  setIsWaitingForResumeOperation: () => void;
+  isEngaged: boolean
+  closeModal: () => void
+  isWaitingForResumeOperation: boolean
+  setIsWaitingForResumeOperation: () => void
 }
 
 export function EstopPressedModal({
@@ -56,7 +56,7 @@ export function EstopPressedModal({
   isWaitingForResumeOperation,
   setIsWaitingForResumeOperation,
 }: EstopPressedModalProps): ReactNode {
-  const isOnDevice = useSelector(getIsOnDevice);
+  const isOnDevice = useSelector(getIsOnDevice)
   return createPortal(
     isOnDevice ? (
       <TouchscreenModal
@@ -75,8 +75,8 @@ export function EstopPressedModal({
         />
       </>
     ),
-    getTopPortalEl(),
-  );
+    getTopPortalEl()
+  )
 }
 
 function TouchscreenModal({
@@ -85,50 +85,50 @@ function TouchscreenModal({
   isWaitingForResumeOperation,
   setIsWaitingForResumeOperation,
 }: EstopPressedModalProps): ReactNode {
-  const { t } = useTranslation(["device_settings", "branded"]);
-  const [isResuming, setIsResuming] = useState<boolean>(false);
-  const documentationState = useDocumentationState();
+  const { t } = useTranslation(['device_settings', 'branded'])
+  const [isResuming, setIsResuming] = useState<boolean>(false)
+  const documentationState = useDocumentationState()
   const { acknowledgeEstopDisengage } =
-    useAcknowledgeEstopDisengageMutation(documentationState);
+    useAcknowledgeEstopDisengageMutation(documentationState)
 
   const { handlePlaceReaderLid, isValidPlateReaderMove } =
     usePlacePlateReaderLid({
       onSuccess: closeModal,
-    });
+    })
   const modalHeader: OddModalHeaderBaseProps = {
-    title: t("estop_pressed"),
-    iconName: "ot-alert",
+    title: t('estop_pressed'),
+    iconName: 'ot-alert',
     iconColor: COLORS.red50,
-  };
+  }
   const modalProps = {
     header: { ...modalHeader },
-    modalSize: "large" as ModalSize,
-  };
+    modalSize: 'large' as ModalSize,
+  }
   const handleClick = (): void => {
-    setIsResuming(true);
+    setIsResuming(true)
     acknowledgeEstopDisengage(undefined, {
       onSuccess: () => {
-        setIsWaitingForResumeOperation();
-        handlePlaceReaderLid();
+        setIsWaitingForResumeOperation()
+        handlePlaceReaderLid()
         if (!isValidPlateReaderMove) {
-          closeModal();
+          closeModal()
         }
       },
-      onError: (error) => {
+      onError: error => {
         if (isDocumentedMutationError(error)) {
-          setIsResuming(false);
+          setIsResuming(false)
         }
       },
-    });
-  };
+    })
+  }
   return (
     <OddModal {...modalProps}>
       <Flex flexDirection={DIRECTION_COLUMN} gridGap={SPACING.spacing40}>
         <StyledText forwardedAs="p" fontWeight={TYPOGRAPHY.fontWeightSemiBold}>
-          {t("branded:estop_pressed_description")}
+          {t('branded:estop_pressed_description')}
         </StyledText>
         <ListItem
-          type={isEngaged ? "error" : "success"}
+          type={isEngaged ? 'error' : 'success'}
           flexDirection={DIRECTION_ROW}
           justifyContent={JUSTIFY_SPACE_BETWEEN}
           alignItems={ALIGN_CENTER}
@@ -138,11 +138,11 @@ function TouchscreenModal({
             forwardedAs="p"
             fontWeight={TYPOGRAPHY.fontWeightSemiBold}
           >
-            {t("estop")}
+            {t('estop')}
           </StyledText>
           <Chip
-            type={isEngaged ? "error" : "success"}
-            text={isEngaged ? t("engaged") : t("disengaged")}
+            type={isEngaged ? 'error' : 'success'}
+            text={isEngaged ? t('engaged') : t('disengaged')}
             iconName="connection-status"
             variant="ghost"
           />
@@ -151,18 +151,18 @@ function TouchscreenModal({
           data-testid="Estop_pressed_button"
           width="100%"
           iconName={
-            isResuming || isWaitingForResumeOperation ? "ot-spinner" : undefined
+            isResuming || isWaitingForResumeOperation ? 'ot-spinner' : undefined
           }
           iconPlacement={
-            isResuming || isWaitingForResumeOperation ? "startIcon" : undefined
+            isResuming || isWaitingForResumeOperation ? 'startIcon' : undefined
           }
-          buttonText={t("resume_robot_operations")}
+          buttonText={t('resume_robot_operations')}
           disabled={isEngaged || isResuming || isWaitingForResumeOperation}
           onClick={handleClick}
         />
       </Flex>
     </OddModal>
-  );
+  )
 }
 
 function DesktopModal({
@@ -171,52 +171,52 @@ function DesktopModal({
   isWaitingForResumeOperation,
   setIsWaitingForResumeOperation,
 }: EstopPressedModalProps): ReactNode {
-  const { t } = useTranslation("device_settings");
-  const [isResuming, setIsResuming] = useState<boolean>(false);
-  const documentationState = useDocumentationState();
+  const { t } = useTranslation('device_settings')
+  const [isResuming, setIsResuming] = useState<boolean>(false)
+  const documentationState = useDocumentationState()
   const { acknowledgeEstopDisengage } =
-    useAcknowledgeEstopDisengageMutation(documentationState);
+    useAcknowledgeEstopDisengageMutation(documentationState)
   const { handlePlaceReaderLid, isValidPlateReaderMove } =
     usePlacePlateReaderLid({
       onSuccess: closeModal,
-    });
+    })
 
   const modalProps: ModalProps = {
-    type: "error",
-    title: t("estop_pressed"),
+    type: 'error',
+    title: t('estop_pressed'),
     onClose: closeModal,
     closeOnOutsideClick: false,
     childrenPadding: SPACING.spacing24,
-    width: "47rem",
-  };
+    width: '47rem',
+  }
 
   const handleClick: MouseEventHandler<HTMLButtonElement> = (e): void => {
-    e.preventDefault();
-    setIsResuming(true);
+    e.preventDefault()
+    setIsResuming(true)
     acknowledgeEstopDisengage(undefined, {
       onSuccess: () => {
-        setIsWaitingForResumeOperation();
-        handlePlaceReaderLid();
+        setIsWaitingForResumeOperation()
+        handlePlaceReaderLid()
         if (!isValidPlateReaderMove) {
-          closeModal();
+          closeModal()
         }
       },
-      onError: (error) => {
+      onError: error => {
         if (isDocumentedMutationError(error)) {
-          setIsResuming(false);
+          setIsResuming(false)
         }
       },
-    });
-  };
+    })
+  }
 
   return (
     <Modal {...modalProps}>
       <Flex flexDirection={DIRECTION_COLUMN} gridGap={SPACING.spacing24}>
-        <Banner type={isEngaged ? "error" : "success"}>
-          {isEngaged ? t("estop_engaged") : t("estop_disengaged")}
+        <Banner type={isEngaged ? 'error' : 'success'}>
+          {isEngaged ? t('estop_engaged') : t('estop_disengaged')}
         </Banner>
         <StyledText forwardedAs="p" color={COLORS.grey60}>
-          {t("branded:estop_pressed_description")}
+          {t('branded:estop_pressed_description')}
         </StyledText>
         <Flex justifyContent={JUSTIFY_FLEX_END}>
           <PrimaryButton
@@ -231,11 +231,11 @@ function DesktopModal({
               {isResuming || isWaitingForResumeOperation ? (
                 <Icon size="1rem" spin name="ot-spinner" />
               ) : null}
-              {t("resume_robot_operations")}
+              {t('resume_robot_operations')}
             </Flex>
           </PrimaryButton>
         </Flex>
       </Flex>
     </Modal>
-  );
+  )
 }

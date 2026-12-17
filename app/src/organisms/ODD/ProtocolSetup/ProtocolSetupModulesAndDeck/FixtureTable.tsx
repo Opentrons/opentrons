@@ -1,6 +1,6 @@
-import { Fragment, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { useSelector } from "react-redux";
+import { Fragment, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSelector } from 'react-redux'
 
 import {
   ALIGN_CENTER,
@@ -14,37 +14,37 @@ import {
   SPACING,
   StyledText,
   TYPOGRAPHY,
-} from "@opentrons/components";
+} from '@opentrons/components'
 import {
   getCutoutDisplayName,
   getDeckDefFromRobotType,
   getFixtureDisplayName,
   STAGING_AREA_RIGHT_SLOT_FIXTURE,
-} from "@opentrons/shared-data";
+} from '@opentrons/shared-data'
 
-import { SmallButton } from "/app/components/ODD/buttons";
-import { LocationConflictModal } from "/app/organisms/LocationConflictModal";
-import { NotConfiguredModal } from "/app/organisms/LocationConflictModal/NotConfiguredModal";
-import { getLocalRobot } from "/app/redux/discovery";
+import { SmallButton } from '/app/components/ODD/buttons'
+import { LocationConflictModal } from '/app/organisms/LocationConflictModal'
+import { NotConfiguredModal } from '/app/organisms/LocationConflictModal/NotConfiguredModal'
+import { getLocalRobot } from '/app/redux/discovery'
 import {
   getFilteredDeckConfigFixtureCompatibility,
   getRequiredDeckConfig,
   isConflictingFixtureConfigured,
   isFixtureCompatible,
-} from "/app/resources/deck_configuration/utils";
+} from '/app/resources/deck_configuration/utils'
 
-import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import type { TFunction } from 'i18next'
+import type { ReactNode } from 'react'
 import type {
   CutoutConfigAndCompatibility,
   CutoutFixtureId,
   DeckDefinition,
   RobotType,
-} from "@opentrons/shared-data";
+} from '@opentrons/shared-data'
 
 interface FixtureTableProps {
-  robotType: RobotType;
-  deckConfigCompatibility: CutoutConfigAndCompatibility[];
+  robotType: RobotType
+  deckConfigCompatibility: CutoutConfigAndCompatibility[]
 }
 
 /**
@@ -56,25 +56,25 @@ export function FixtureTable({
   robotType,
   deckConfigCompatibility,
 }: FixtureTableProps): JSX.Element | null {
-  const deckDef = getDeckDefFromRobotType(robotType);
-  const localRobot = useSelector(getLocalRobot);
-  const robotName = localRobot?.name != null ? localRobot.name : "";
+  const deckDef = getDeckDefFromRobotType(robotType)
+  const localRobot = useSelector(getLocalRobot)
+  const robotName = localRobot?.name != null ? localRobot.name : ''
 
   const requiredDeckConfigCompatibility = getRequiredDeckConfig(
-    deckConfigCompatibility,
-  );
+    deckConfigCompatibility
+  )
 
   const filteredDeckConfigCompatibility =
-    getFilteredDeckConfigFixtureCompatibility(requiredDeckConfigCompatibility);
+    getFilteredDeckConfigFixtureCompatibility(requiredDeckConfigCompatibility)
 
   // list not configured/conflicted fixtures first
   const sortedDeckConfigCompatibility = filteredDeckConfigCompatibility.sort(
-    (a) =>
+    a =>
       a.cutoutFixtureId != null &&
       a.compatibleCutoutFixtureIds.includes(a.cutoutFixtureId)
         ? 1
-        : -1,
-  );
+        : -1
+  )
 
   return sortedDeckConfigCompatibility.length > 0 ? (
     <>
@@ -87,17 +87,17 @@ export function FixtureTable({
             deckDef={deckDef}
             robotName={robotName}
           />
-        );
+        )
       })}
     </>
-  ) : null;
+  ) : null
 }
 
 interface FixtureTableItemProps extends CutoutConfigAndCompatibility {
-  lastItem: boolean;
-  deckDef: DeckDefinition;
-  robotName: string;
-  partialRequiredCutoutFixtureId?: CutoutFixtureId;
+  lastItem: boolean
+  deckDef: DeckDefinition
+  robotName: string
+  partialRequiredCutoutFixtureId?: CutoutFixtureId
 }
 
 function FixtureTableItem({
@@ -109,40 +109,40 @@ function FixtureTableItem({
   robotName,
   partialRequiredCutoutFixtureId,
 }: FixtureTableItemProps): ReactNode {
-  const { t, i18n } = useTranslation(["protocol_setup", "deck_configuration"]);
+  const { t, i18n } = useTranslation(['protocol_setup', 'deck_configuration'])
 
   const [showLocationConflictModal, setShowLocationConflictModal] =
-    useState<boolean>(false);
+    useState<boolean>(false)
   const [showNotConfiguredModal, setShowNotConfiguredModal] =
-    useState<boolean>(false);
+    useState<boolean>(false)
   const isCurrentFixtureCompatible = isFixtureCompatible(
     cutoutFixtureId,
     compatibleCutoutFixtureIds,
-    partialRequiredCutoutFixtureId,
-  );
+    partialRequiredCutoutFixtureId
+  )
   const isFourthColumnFixture =
     (partialRequiredCutoutFixtureId != null &&
       STAGING_AREA_RIGHT_SLOT_FIXTURE === partialRequiredCutoutFixtureId) ||
-    STAGING_AREA_RIGHT_SLOT_FIXTURE === compatibleCutoutFixtureIds[0];
+    STAGING_AREA_RIGHT_SLOT_FIXTURE === compatibleCutoutFixtureIds[0]
 
   const displayLocation = isFourthColumnFixture
     ? `${getCutoutDisplayName(cutoutId).charAt(0)}4`
-    : getCutoutDisplayName(cutoutId);
+    : getCutoutDisplayName(cutoutId)
 
-  let chipLabel: JSX.Element;
+  let chipLabel: JSX.Element
   if (!isCurrentFixtureCompatible) {
     const hasConflict = isConflictingFixtureConfigured(
       cutoutFixtureId,
-      partialRequiredCutoutFixtureId,
-    );
+      partialRequiredCutoutFixtureId
+    )
 
     chipLabel = (
       <>
         <Chip
           text={
             hasConflict
-              ? i18n.format(t("location_conflict"), "capitalize")
-              : i18n.format(t("not_configured"), "capitalize")
+              ? i18n.format(t('location_conflict'), 'capitalize')
+              : i18n.format(t('not_configured'), 'capitalize')
           }
           type="warning"
           variant="ghost"
@@ -150,35 +150,35 @@ function FixtureTableItem({
         />
         <SmallButton
           buttonCategory="rounded"
-          buttonText={hasConflict ? t("resolve") : t("configure")}
+          buttonText={hasConflict ? t('resolve') : t('configure')}
           onClick={
             hasConflict
               ? () => {
-                  setShowLocationConflictModal(true);
+                  setShowLocationConflictModal(true)
                 }
               : () => {
-                  setShowNotConfiguredModal(true);
+                  setShowNotConfiguredModal(true)
                 }
           }
         />
       </>
-    );
+    )
   } else {
     chipLabel = (
       <Chip
-        text={i18n.format(t("configured"), "capitalize")}
+        text={i18n.format(t('configured'), 'capitalize')}
         type="success"
         variant="ghost"
         iconName="connection-status"
       />
-    );
+    )
   }
   return (
     <Fragment key={cutoutId}>
       {showNotConfiguredModal ? (
         <NotConfiguredModal
           onCloseClick={() => {
-            setShowNotConfiguredModal(false);
+            setShowNotConfiguredModal(false)
           }}
           cutoutId={cutoutId}
           requiredFixtureId={
@@ -190,7 +190,7 @@ function FixtureTableItem({
       {showLocationConflictModal ? (
         <LocationConflictModal
           onCloseClick={() => {
-            setShowLocationConflictModal(false);
+            setShowLocationConflictModal(false)
           }}
           cutoutId={cutoutId}
           requiredFixtureId={
@@ -210,7 +210,7 @@ function FixtureTableItem({
         borderRadius={BORDERS.borderRadius8}
         gridGap={SPACING.spacing24}
         padding={`${SPACING.spacing16} ${SPACING.spacing24}`}
-        marginBottom={lastItem ? SPACING.spacing68 : "none"}
+        marginBottom={lastItem ? SPACING.spacing68 : 'none'}
       >
         <Flex flex="3.5 0 0" alignItems={ALIGN_CENTER}>
           <StyledText
@@ -220,12 +220,12 @@ function FixtureTableItem({
             {cutoutFixtureId != null && isCurrentFixtureCompatible
               ? getFixtureDisplayName(
                   t as TFunction,
-                  partialRequiredCutoutFixtureId ?? cutoutFixtureId,
+                  partialRequiredCutoutFixtureId ?? cutoutFixtureId
                 )
               : getFixtureDisplayName(
                   t as TFunction,
                   partialRequiredCutoutFixtureId ??
-                    compatibleCutoutFixtureIds?.[0],
+                    compatibleCutoutFixtureIds?.[0]
                 )}
           </StyledText>
         </Flex>
@@ -241,5 +241,5 @@ function FixtureTableItem({
         </Flex>
       </Flex>
     </Fragment>
-  );
+  )
 }
