@@ -1,7 +1,6 @@
 import uniq from 'lodash/uniq'
 
 import standardOt2DeckDef from '../../deck/definitions/5/ot2_standard.json'
-import standardFlexDeckDef from '../../deck/definitions/5/ot3_standard.json'
 import standardOt2RobotDef from '../../robot/definitions/1/ot2.json'
 import standardFlexRobotDef from '../../robot/definitions/1/ot3.json'
 import { FLEX_ROBOT_TYPE, OPENTRONS_LABWARE_NAMESPACE } from '../constants'
@@ -38,6 +37,7 @@ export * from './parseProtocolData'
 export * from './volume'
 export * from './wellSets'
 export * from './getAreFlexSlotsAdjacent'
+export * from './getDeckDefFromRobotType'
 export * from './getMmFromBottom'
 export * from './getModuleVizDims'
 export * from './vectorMath'
@@ -69,6 +69,7 @@ export * from './getLabwareDefURI'
 export * from './getLabwareInfoByLiquidId'
 export * from './getLiquidsByIdForLabware'
 export * from './getStackedItemsOnStartingDeck'
+export * from './startingDeckLocationNames'
 export * from './getStandardDeckViewLayerBlockList'
 export * from './getWellFillFromLabwareId'
 export * from './getModuleDeckLabel'
@@ -431,15 +432,6 @@ export const getCalibrationAdapterLoadName = (
       )
       return null
   }
-}
-
-export const getDeckDefFromRobotType = (
-  robotType: RobotType
-): DeckDefinition => {
-  // @ts-expect-error imported JSON not playing nice with TS. see https://github.com/microsoft/TypeScript/issues/32063
-  return robotType === 'OT-3 Standard'
-    ? standardFlexDeckDef
-    : standardOt2DeckDef
 }
 
 export const getCutoutIdFromAddressableArea = (

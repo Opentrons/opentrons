@@ -1,4 +1,3 @@
-import { getAddressableAreasInProtocol, getDeckDefFromRobotType } from '.'
 import {
   FLEX_ROBOT_TYPE,
   SINGLE_CENTER_SLOT_FIXTURE,
@@ -7,6 +6,8 @@ import {
 } from '../constants'
 import { getAddressableAreaFromSlotId } from '../fixtures'
 import { getMainFixtureIdForAA } from './deckConfiguration/getFixtureFrom'
+import { getAddressableAreasInProtocol } from './getAddressableAreasInProtocol'
+import { getDeckDefFromRobotType } from './getDeckDefFromRobotType'
 
 import type { AddressableAreaName, CutoutFixtureId, CutoutId } from '../../deck'
 import type { ProtocolAnalysisOutput } from '../../protocol'

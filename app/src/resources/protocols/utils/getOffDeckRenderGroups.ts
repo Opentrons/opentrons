@@ -45,7 +45,7 @@ export function getOffDeckRenderGroups(
   protocolAnalysis: CompletedProtocolAnalysis | ProtocolAnalysisOutput,
   labwareByLiquidId: LabwareByLiquidId
 ): OffDeckRenderGroup[] {
-  const offDeckItems = (stackedItems.offDeck?.[0] ?? []).filter(
+  const offDeckItems = (stackedItems.offDeck ?? []).filter(
     (item): item is LabwareInStack => 'labwareId' in item
   )
 

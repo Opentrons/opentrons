@@ -45,13 +45,11 @@ describe('SetupLabwareList', () => {
     )
     vi.mocked(getStackedItemsOnStartingDeck).mockReturnValue({
       '9': [
-        [
-          {
-            labwareId: '7',
-            displayName: 'mockNickName',
-            definitionUri: 'mockDefUri',
-          },
-        ],
+        {
+          labwareId: '7',
+          displayName: 'mockNickName',
+          definitionUri: 'mockDefUri',
+        },
       ],
     })
   })
