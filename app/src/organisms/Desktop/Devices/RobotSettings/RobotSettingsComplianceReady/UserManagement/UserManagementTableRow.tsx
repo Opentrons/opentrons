@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next'
+import { useTranslation } from "react-i18next";
 
 import {
   Chip,
@@ -7,21 +7,21 @@ import {
   OverflowBtn,
   StyledText,
   useMenuHandleClickOutside,
-} from '@opentrons/components'
+} from "@opentrons/components";
 
-import styles from './usermanagement.module.css'
+import styles from "./usermanagement.module.css";
 
-import type { JSX, MouseEventHandler } from 'react'
-import type { AuthUser } from '@opentrons/api-client'
+import type { JSX, MouseEventHandler } from "react";
+import type { AuthUser } from "@opentrons/api-client";
 
 export interface UserManagementTableRowProps {
-  user: AuthUser
-  onEdit: (user: AuthUser) => void
-  onDelete: (user: AuthUser) => void
-  onActivate: (user: AuthUser) => void
-  onResetPassword: (user: AuthUser) => void
-  onDeactivate: (user: AuthUser) => void
-  isLoggedInUser: boolean
+  user: AuthUser;
+  onEdit: (user: AuthUser) => void;
+  onDelete: (user: AuthUser) => void;
+  onActivate: (user: AuthUser) => void;
+  onResetPassword: (user: AuthUser) => void;
+  onDeactivate: (user: AuthUser) => void;
+  isLoggedInUser: boolean;
 }
 
 export function UserManagementTableRow({
@@ -33,27 +33,27 @@ export function UserManagementTableRow({
   onDeactivate,
   isLoggedInUser,
 }: UserManagementTableRowProps): JSX.Element {
-  const { t } = useTranslation('device_settings')
+  const { t } = useTranslation("device_settings");
   const {
     menuOverlay,
     handleOverflowClick,
     showOverflowMenu,
     setShowOverflowMenu,
-  } = useMenuHandleClickOutside()
+  } = useMenuHandleClickOutside();
 
   const handleMenuAction =
     (action: (selectedUser: AuthUser) => void): MouseEventHandler =>
     () => {
-      setShowOverflowMenu(false)
-      action(user)
-    }
+      setShowOverflowMenu(false);
+      action(user);
+    };
 
   const isServiceAccount =
-    user.accountType === 'service' || user.username === 'recovery'
-  const canEdit = !isServiceAccount
-  const canDelete = !isServiceAccount && !isLoggedInUser
-  const canLockOrUnlock = !isServiceAccount && !isLoggedInUser
-  const canResetPassword = !user.locked && !isLoggedInUser
+    user.accountType === "service" || user.username === "recovery";
+  const canEdit = !isServiceAccount;
+  const canDelete = !isServiceAccount && !isLoggedInUser;
+  const canLockOrUnlock = !isServiceAccount && !isLoggedInUser;
+  const canResetPassword = !user.locked && !isLoggedInUser;
 
   return (
     <ListItem type="default">
@@ -69,13 +69,13 @@ export function UserManagementTableRow({
         </StyledText>
         <div className={styles.cell}>
           <Chip
-            type={user.locked ? 'warning' : 'neutral'}
-            background={user.locked}
+            type={user.locked ? "warning" : "neutral"}
+            variant={user.locked ? "filled" : "ghost"}
             hasIcon={false}
             text={
               user.locked
-                ? t('desktop_user_status_locked')
-                : t('desktop_user_status_active')
+                ? t("desktop_user_status_locked")
+                : t("desktop_user_status_active")
             }
           />
         </div>
@@ -89,27 +89,27 @@ export function UserManagementTableRow({
               <div className={styles.overflow_menu}>
                 {canEdit ? (
                   <MenuItem onClick={handleMenuAction(onEdit)}>
-                    {t('desktop_edit_user')}
+                    {t("desktop_edit_user")}
                   </MenuItem>
                 ) : null}
                 {canDelete ? (
                   <MenuItem onClick={handleMenuAction(onDelete)}>
-                    {t('desktop_delete_user')}
+                    {t("desktop_delete_user")}
                   </MenuItem>
                 ) : null}
                 {canLockOrUnlock && user.locked ? (
                   <MenuItem onClick={handleMenuAction(onActivate)}>
-                    {t('desktop_unlock_user')}
+                    {t("desktop_unlock_user")}
                   </MenuItem>
                 ) : null}
                 {canResetPassword ? (
                   <MenuItem onClick={handleMenuAction(onResetPassword)}>
-                    {t('desktop_reset_password')}
+                    {t("desktop_reset_password")}
                   </MenuItem>
                 ) : null}
                 {canLockOrUnlock && !user.locked ? (
                   <MenuItem onClick={handleMenuAction(onDeactivate)}>
-                    {t('desktop_lock_user')}
+                    {t("desktop_lock_user")}
                   </MenuItem>
                 ) : null}
               </div>
@@ -119,5 +119,5 @@ export function UserManagementTableRow({
         </div>
       </div>
     </ListItem>
-  )
+  );
 }

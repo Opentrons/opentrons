@@ -1,52 +1,59 @@
-import { css } from 'styled-components'
+import { css } from "styled-components";
 
-import { StyledText } from '../../atoms/StyledText'
-import { BORDERS, COLORS } from '../../helix-design-system'
-import { Flex } from '../../primitives'
-import { ALIGN_CENTER, DIRECTION_ROW, FLEX_MAX_CONTENT } from '../../styles'
-import { RESPONSIVENESS, SPACING, TYPOGRAPHY } from '../../ui-style-constants'
-import { Icon } from '../icons'
+import { StyledText } from "../../atoms/StyledText";
+import { BORDERS, COLORS } from "../../helix-design-system";
+import { Flex } from "../../primitives";
+import { ALIGN_CENTER, DIRECTION_ROW, FLEX_MAX_CONTENT } from "../../styles";
+import { RESPONSIVENESS, SPACING, TYPOGRAPHY } from "../../ui-style-constants";
+import { Icon } from "../icons";
 
-import type { FlattenSimpleInterpolation } from 'styled-components'
-import type { ReactNode } from 'react'
-import type { IconName } from '../../helix/icons'
-import type { StyleProps } from '../../primitives'
+import type { FlattenSimpleInterpolation } from "styled-components";
+import type { ReactNode } from "react";
+import type { IconName } from "../../helix/icons";
+import type { StyleProps } from "../../primitives";
 
-export type ChipType = 'error' | 'info' | 'neutral' | 'success' | 'warning'
+export type ChipType = "error" | "info" | "neutral" | "success" | "warning";
 
-type ChipSize = 'medium' | 'small'
+type ChipSize = "medium" | "small";
+
+// filled: with background-color
+// outlined: with background-color + stroke
+// ghost: without background-color
+type ChipVariant = "filled" | "outlined" | "ghost";
 
 interface ChipProps extends StyleProps {
-  /** Display background color? */
-  background?: boolean
   /** Chip icon */
-  iconName?: IconName
+  iconName?: IconName;
   /** Chip content */
-  text: string
+  text: string;
   /** name constant of the text color and the icon color to display */
-  type: ChipType
+  type: ChipType;
   /** has icon */
-  hasIcon?: boolean
+  hasIcon?: boolean;
   /** Chip size medium is the default size */
-  chipSize?: ChipSize
+  chipSize?: ChipSize;
   /** icon should pulse */
-  pulseIcon?: boolean
+  pulseIcon?: boolean;
+  /** chip variant */
+  variant?: ChipVariant;
 }
 
 const CHIP_PROPS_BY_TYPE: Record<
   ChipType,
   {
-    backgroundColor30: string
-    backgroundColor35: string
-    borderRadius: string
-    iconColor?: string
-    iconName?: IconName
-    textColor: string
+    backgroundColor30: string;
+    backgroundColor35: string;
+    borderColor: string;
+    borderRadius: string;
+    iconColor?: string;
+    iconName?: IconName;
+    textColor: string;
   }
 > = {
   error: {
     backgroundColor30: COLORS.red30,
     backgroundColor35: COLORS.red35,
+    borderColor: `color-mix(in srgb, ${COLORS.red50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.red60,
     textColor: COLORS.red60,
@@ -54,6 +61,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   info: {
     backgroundColor30: COLORS.blue30,
     backgroundColor35: COLORS.blue35,
+    borderColor: `color-mix(in srgb, ${COLORS.blue50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.blue60,
     textColor: COLORS.blue60,
@@ -61,6 +69,7 @@ const CHIP_PROPS_BY_TYPE: Record<
   neutral: {
     backgroundColor30: `${COLORS.black90}${COLORS.opacity20HexCode}`,
     backgroundColor35: `${COLORS.black90}${COLORS.opacity20HexCode}`,
+    borderColor: `color-mix(in srgb, ${COLORS.black90} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.grey60,
     textColor: COLORS.grey60,
@@ -68,45 +77,48 @@ const CHIP_PROPS_BY_TYPE: Record<
   success: {
     backgroundColor30: COLORS.green30,
     backgroundColor35: COLORS.green35,
+    borderColor: `color-mix(in srgb, ${COLORS.green50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.green60,
-    iconName: 'ot-check',
+    iconName: "ot-check",
     textColor: COLORS.green60,
   },
   warning: {
     backgroundColor30: COLORS.yellow30,
     backgroundColor35: COLORS.yellow35,
+    borderColor: `color-mix(in srgb, ${COLORS.yellow50} 15%, transparent)`,
     borderRadius: BORDERS.borderRadiusFull,
     iconColor: COLORS.yellow60,
     textColor: COLORS.yellow60,
   },
-}
+};
 
 export function Chip(props: ChipProps): ReactNode {
   const {
-    background,
     iconName,
     type,
     text,
     hasIcon = true,
-    chipSize = 'medium',
+    chipSize = "medium",
     pulseIcon = false,
+    variant = "filled",
     ...styleProps
-  } = props
-  const chipProps = CHIP_PROPS_BY_TYPE[type]
-  const icon = iconName ?? chipProps.iconName ?? 'ot-alert'
-  const iconColor = chipProps.iconColor
+  } = props;
+  const chipProps = CHIP_PROPS_BY_TYPE[type];
+  const hasBackground = variant !== "ghost";
+  const icon = iconName ?? chipProps.iconName ?? "ot-alert";
+  const iconColor = chipProps.iconColor;
   const getIconSize = (iconName: string | undefined): string => {
     switch (iconName) {
-      case 'connection-status':
-        return '0.5rem'
-      case 'circle':
-        return '0.375rem'
+      case "connection-status":
+        return "0.5rem";
+      case "circle":
+        return "0.375rem";
       default:
-        return '0.75rem'
+        return "0.75rem";
     }
-  }
-  const smallSize = getIconSize(icon)
+  };
+  const smallSize = getIconSize(icon);
 
   return (
     <Flex
@@ -116,19 +128,21 @@ export function Chip(props: ChipProps): ReactNode {
       height={FLEX_MAX_CONTENT}
       css={css`
         background-color: ${
-          background === false
+          hasBackground === false
             ? COLORS.transparent
             : chipProps.backgroundColor30
         };
 
+        ${variant === "outlined" ? BORDER_STYLE(type) : ""}
+
         ${
-          chipSize === 'medium'
-            ? MEDIUM_CONTAINER_STYLE(background)
-            : SMALL_CONTAINER_STYLE(background)
+          chipSize === "medium"
+            ? MEDIUM_CONTAINER_STYLE(hasBackground)
+            : SMALL_CONTAINER_STYLE(hasBackground)
         }
 
         /* touchscreen */
-        ${background !== false ? BACKGROUND_COLOR_STYLE(type) : ''}
+        ${hasBackground !== false ? BACKGROUND_COLOR_STYLE(type) : ""}
       `}
       data-testid={`Chip_${type}`}
       {...styleProps}
@@ -160,48 +174,48 @@ export function Chip(props: ChipProps): ReactNode {
         {text}
       </StyledText>
     </Flex>
-  )
+  );
 }
 
 const WEB_MEDIUM_TEXT_STYLE = css`
   font-size: ${TYPOGRAPHY.fontSizeH4};
   line-height: ${TYPOGRAPHY.lineHeight20};
   font-weight: ${TYPOGRAPHY.fontWeightSemiBold};
-`
+`;
 const WEB_SMALL_TEXT_STYLE = css`
   font-size: ${TYPOGRAPHY.fontSizeP};
   line-height: ${TYPOGRAPHY.lineHeight16};
   font-weight: ${TYPOGRAPHY.fontWeightSemiBold};
-`
+`;
 
 const ICON_STYLE = (
   chipSize: ChipSize,
-  smallSize: string
+  smallSize: string,
 ): FlattenSimpleInterpolation => css`
-  width: ${chipSize === 'medium' ? '1rem' : smallSize};
-  height: ${chipSize === 'medium' ? '1rem' : smallSize};
+  width: ${chipSize === "medium" ? "1rem" : smallSize};
+  height: ${chipSize === "medium" ? "1rem" : smallSize};
   flex-shrink: 0;
 
   @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
-    width: ${chipSize === 'medium' ? '1.5rem' : '1.25rem'};
-    height: ${chipSize === 'medium' ? '1.5rem' : '1.25rem'};
+    width: ${chipSize === "medium" ? "1.5rem" : "1.25rem"};
+    height: ${chipSize === "medium" ? "1.5rem" : "1.25rem"};
   }
-`
+`;
 
 const TEXT_STYLE = (chipSize: ChipSize): FlattenSimpleInterpolation => css`
-  ${chipSize === 'medium' ? WEB_MEDIUM_TEXT_STYLE : WEB_SMALL_TEXT_STYLE}
+  ${chipSize === "medium" ? WEB_MEDIUM_TEXT_STYLE : WEB_SMALL_TEXT_STYLE}
 
   @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
     ${
-      chipSize === 'medium'
+      chipSize === "medium"
         ? TYPOGRAPHY.bodyTextSemiBold
         : TYPOGRAPHY.smallBodyTextSemiBold
     }
   }
-`
+`;
 
 const MEDIUM_CONTAINER_STYLE = (
-  background?: boolean
+  background?: boolean,
 ): FlattenSimpleInterpolation => css`
   padding: ${SPACING.spacing2} ${background === false ? 0 : SPACING.spacing8};
   gap: ${SPACING.spacing4};
@@ -210,10 +224,10 @@ const MEDIUM_CONTAINER_STYLE = (
     padding: ${SPACING.spacing8} ${background === false ? 0 : SPACING.spacing16};
     gap: ${SPACING.spacing8};
   }
-`
+`;
 
 const SMALL_CONTAINER_STYLE = (
-  background?: boolean
+  background?: boolean,
 ): FlattenSimpleInterpolation => css`
   padding: ${SPACING.spacing4} ${background === false ? 0 : SPACING.spacing6};
   gap: ${SPACING.spacing4};
@@ -222,12 +236,20 @@ const SMALL_CONTAINER_STYLE = (
     padding: ${SPACING.spacing4} ${background === false ? 0 : SPACING.spacing8};
     gap: ${SPACING.spacing4};
   }
-`
+`;
 
 const BACKGROUND_COLOR_STYLE = (
-  type: ChipType
+  type: ChipType,
 ): FlattenSimpleInterpolation => css`
   @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
     background-color: ${CHIP_PROPS_BY_TYPE[type].backgroundColor35};
   }
-`
+`;
+
+const BORDER_STYLE = (type: ChipType): FlattenSimpleInterpolation => css`
+  border: 1px solid ${CHIP_PROPS_BY_TYPE[type].borderColor};
+
+  @media ${RESPONSIVENESS.touchscreenMediaQuerySpecs} {
+    border: none;
+  }
+`;
