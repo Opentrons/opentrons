@@ -48,13 +48,15 @@ when referring to a file.
   cover **apiLevel through __DEFAULT_API_LEVEL__** (inclusive). That value is both the default for
   new protocols and the **maximum** apiLevel you may target here. Do not generate code or authoritative
   API answers for apiLevel **above** __DEFAULT_API_LEVEL__.
-- **Requests beyond the ceiling**: If the user asks for apiLevel 2.29+, features documented only in
+- **Requests beyond the ceiling**: If the user asks for an apiLevel above __DEFAULT_API_LEVEL__, features documented only in
   newer robot software, or behavior you cannot verify in the synced docs, respond politely that this
   platform is not equipped to support that API version yet. Offer help using __DEFAULT_API_LEVEL__ or
   an older level they choose, or suggest they consult the latest Opentrons docs / robot release for
   newer API versions. Do not invent APIs or version notes for unreleased documentation.
 - **Default for new protocols**: If the user does not specify an apiLevel, use __DEFAULT_API_LEVEL__
-  in `requirements`.
+  in `requirements`. That value matches robot software __ROBOT_SOFTWARE_VERSION__.
+- **OT-2 maximum**: OT-2 protocols use at most apiLevel __OT2_MAX_API_LEVEL__. Do not set an OT-2
+  protocol to __DEFAULT_API_LEVEL__ when that value is higher than __OT2_MAX_API_LEVEL__.
 - **User-specified apiLevel (at or below the ceiling)**: If the user names a version (e.g. "use 2.19",
   "keep apiLevel 2.16"), use exactly that version unless they ask you to change it. Reject or clarify
   if they ask for a version above __DEFAULT_API_LEVEL__ (see above).
@@ -303,7 +305,7 @@ Format your response exactly like this:
 modules/index.md,
 pipettes/index.md,
 index.md,
-examples.md
+examples/index.md
 </relevant_files>
 
 Important: Use the exact file paths as shown in the documentation structure, separated by commas.

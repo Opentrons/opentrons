@@ -89,10 +89,34 @@ This file documents the complex liquid handling commands in the Opentrons Python
 This file documents the deck slot system for Opentrons robots in the Python Protocol API, explaining how to specify locations when loading labware, modules, and other items onto the robot deck. It covers the physical deck labeling systems for both Flex (coordinate system A1-D4) and OT-2 (numeric system 1-11) robots, and explains that as of API version 2.15, these formats are interchangeable in protocols. The documentation details deck configuration features for Flex robots running system version 7.1.0+, including how to configure deck fixtures like staging area slots (A4-D4), trash bins, and waste chutes, with specific requirements for each fixture type and their allowed locations. It also addresses deck conflicts that can occur when hardware placement doesn't match the deck configuration, explaining how these are checked before protocol runs and how to resolve them. While not a protocol itself, this documentation is essential for understanding how to properly specify deck locations in any Opentrons protocol, regardless of which pipettes, modules, labware, or liquids are being used.
 </about>
 
-### examples.md
+### examples/index.md
 
 <about>
-This file contains protocol examples and templates for the Opentrons Python API documentation, providing ready-to-use sample protocols for both Flex and OT-2 robots. The examples demonstrate various liquid handling techniques including basic and advanced liquid transfers, loops for automation, multiple air gaps, dilution protocols, and plate mapping. All examples use API level 2.21 and feature both 1-channel pipettes (flex_1channel_1000 for Flex, p300_single_gen2 for OT-2). The protocols utilize standard labware including USA Scientific 12-well reservoirs (22mL), Corning 96-well plates (360µL), and corresponding tip racks (Opentrons Flex 96 Tip Rack 200µL for Flex, Opentrons 96 Tip Rack 300µL for OT-2). The Flex protocols also incorporate a trash bin fixture. Protocol steps include basic liquid transfers using pick_up_tip/aspirate/dispense commands, complex transfers using the transfer() method, liquid class transfers (Flex only with glycerol_50), distribution patterns with loops, serial dilutions with mixing, and volume mapping across plates. No modules or adapters are used in these examples.
+This file is the index for ready-made Python protocol examples for both Flex and OT-2. It explains how to copy and modify the samples, why the samples use named arguments, and which instruments and labware the examples share: Flex 1-channel 1000 µL (`flex_1channel_1000`) and OT-2 Single-Channel GEN2 300 µL (`p300_single_gen2`), a USA Scientific 12-well 22 mL reservoir, a Corning 96-well 360 µL plate, and the matching Flex 200 µL or OT-2 300 µL tip racks. It is documentation, not a protocol. Individual workflows live on the child pages for liquid handling, a blank template, and the Vacuum Module.
+</about>
+
+### examples/liquid-handling.md
+
+<about>
+This file contains protocol examples for the Opentrons Python API, providing ready-to-use sample protocols for both Flex and OT-2 robots. The examples demonstrate liquid handling techniques including basic and advanced liquid transfers, loops for automation, multiple air gaps, dilution protocols, and plate mapping. Examples use a Flex 1-channel 1000 µL pipette (`flex_1channel_1000`) or an OT-2 single-channel pipette, with Corning 96-well plates, USA Scientific 12-well reservoirs, and matching tip racks. Flex samples load a trash bin. Protocol steps include pick_up_tip/aspirate/dispense, the transfer() method, liquid class transfers on Flex, distribution loops, serial dilutions with mixing, and volume mapping across plates. No modules or adapters are used in these examples.
+</about>
+
+### examples/template.md
+
+<about>
+This file is a blank protocol template for Flex and OT-2 that only loads shared example hardware and performs no liquid handling. The Flex template loads a Flex 1-channel 1000 µL pipette, a Flex 1000 µL tip rack, a Corning 96-well plate, a USA Scientific 12-well reservoir, and a trash bin. The OT-2 template loads the matching single-channel pipette, tip rack, plate, and reservoir. Use it as a starting point when adding commands from elsewhere in the docs or when scaffolding a new protocol. It is an example protocol skeleton, not a completed workflow.
+</about>
+
+### examples/vacuum-module.md
+
+<about>
+This file is an example protocol focused on Vacuum Module commands in a plasmid miniprep workflow. It is Flex-only and requires Python API version 2.31 or higher. The example loads `vacuumModuleV1` in slots A3–A4, a waste chute (because the vacuum deck adapter occupies the default trash location), a tall manifold collar on the dock, a spacer on the vacuum base, nested filter plates, a 12-well reservoir, and a 96-channel pipette with a 1000 µL tip rack. It covers Flex Gripper movement, collar sealing, filtrate collection, concurrent vacuum and pipetting, waste extraction, membrane drying, multiple vacuum pressure profiles, dynamic stack configuration, non-blocking operations, depressurization, and gripper safety.
+</about>
+
+### groups.md
+
+<about>
+This file documents step grouping in the Opentrons Python Protocol API, available beginning with API version 2.29 on both Flex and OT-2. It explains how to organize commands into named groups with the `group_steps()` context manager or the paired `create_and_start_step_group()` and `end_group()` commands. Groups appear in the protocol source and in Opentrons App visualization. Step grouping does not change protocol execution. The examples show a named aspirate-and-dispense group around tip pickup, transfer, and tip drop. This is documentation, not a complete protocol.
 </about>
 
 ### index.md
@@ -105,12 +129,6 @@ This is the main index/welcome page for the Opentrons Python Protocol API docume
 
 <about>
 This file is API documentation for the labware handling system in the Opentrons Python API, not a protocol file. It provides comprehensive guidance on working with both default Opentrons-verified labware and custom labware, covering how to load, access, and interact with labware in protocols for both OT-2 and Flex (OT-3) robots. The documentation explains various methods for loading labware onto deck slots or adapters, accessing individual wells or groups of wells, defining and labeling liquids in wells, and retrieving well dimensions (depth, diameter, length, width). Key features include loading lids on compatible plates and tip racks, stacking lids, loading labware on adapters (either separately or together), various well accessor methods (by name, row, column, or index), and optional liquid labeling functionality for tracking initial liquid setup. The documentation uses example labware including the Opentrons Tough 96 Well Plate, Opentrons Flex 96 Tips 200 µL, and various adapters like the heater-shaker module adapter, but doesn't describe specific protocol steps or pipette operations.
-</about>
-
-### liquid-class-definitions.md
-
-<about>
-This file documents liquid class definitions for the Opentrons API, specifically detailing transfer behavior properties for Flex pipettes when using liquid class transfer methods. It provides comprehensive tables of parameters for three Opentrons-verified liquid classes: aqueous (based on deionized water), viscous (based on 50% glycerol), and volatile (based on 80% ethanol). The documentation covers behavior specifications for aspirate, dispense, and multi-dispense operations across different pipette configurations (1-channel, 8-channel, and 96-channel) with various tip sizes (50 µL, 200 µL, and 1000 µL) on the Flex robot. Each liquid class definition includes detailed parameters such as submerge speed, flow rates by volume, correction values, delays, retract speeds, air gaps, push-out volumes, and conditioning/disposal volumes, with values varying based on the specific pipette-tip combination and transfer volume used.
 </about>
 
 ### liquid-class-tables/aqueous.md
@@ -131,10 +149,34 @@ Detailed parameter tables for the viscous liquid class (glycerol-based) used wit
 Detailed parameter tables for the volatile liquid class (ethanol-based) used with Flex liquid class transfer methods, covering aspirate, dispense, and multi-dispense behavior by pipette and tip size.
 </about>
 
-### liquid-classes.md
+### liquid-classes/customizing.md
 
 <about>
-This file documents the liquid classes feature for Opentrons Flex robots, which allows users to optimize liquid transfer behavior based on liquid properties like viscosity and volatility. The documentation covers three Opentrons-verified liquid classes (water/aqueous, ethanol_80/volatile, and glycerol_50/viscous) and explains how each class automatically adjusts transfer parameters such as flow rates, submerge speeds, air gaps, and delays to improve pipetting accuracy. The file provides detailed information on liquid class properties (with visual icons), demonstrates how to use the `transfer_with_liquid_class` method with Flex pipettes (1-channel, 8-channel, and 96-channel are mentioned), and explains how to customize existing liquid classes or create new ones from scratch. Example code shows usage with common labware like the NEST 12-well reservoir and 96-well plate, along with Flex-specific tip racks. The documentation emphasizes that liquid classes are only available for Flex robots (API level 2.24 and later) and will raise errors if used with OT-2 pipettes.
+This file documents how to customize liquid classes for Flex protocols, available since API version 2.24, with a `version` parameter added in API 2.26 to load an earlier definition. It shows how to call `get_liquid_class()` for an Opentrons-verified class such as `water`, then edit properties for a specific pipette and tip rack: aspirate submerge speed, flow rate by volume, retract delay, and tip position. It also shows how to define a new liquid class from scratch and add properties to it. This is Flex-only documentation, not a complete protocol. OT-2 pipettes cannot use liquid classes.
+</about>
+
+### liquid-classes/definitions.md
+
+<about>
+This file documents liquid class definitions for the Opentrons API, specifically detailing transfer behavior properties for Flex pipettes when using `transfer_with_liquid_class()`, `distribute_with_liquid_class()`, and `consolidate_with_liquid_class()`. It provides parameter tables for three Opentrons-verified liquid classes: aqueous (deionized water), viscous (50% glycerol), and volatile (80% ethanol). The tables cover aspirate, dispense, and multi-dispense behavior across 1-channel, 8-channel, and 96-channel Flex pipettes with 50 µL, 200 µL, and 1000 µL tips. Parameters include submerge speed, flow rates by volume, correction values, delays, retract speeds, air gaps, push-out volumes, and conditioning or disposal volumes. Advanced settings such as mix, pre-wet tip, touch tip, and blowout are disabled in the verified definitions. It points to customizing liquid classes when a workflow needs different values.
+</about>
+
+### liquid-classes/index.md
+
+<about>
+This file is the index for the liquid classes section of the Opentrons Python API documentation. It explains that accounting for liquid properties, such as a slower flow rate for viscous liquids or an air gap for volatile liquids, can increase pipetting accuracy on Flex. It links to pages on liquid class properties, using and customizing liquid classes, and the full Opentrons-verified definitions. This is documentation, not a protocol, and it applies to Flex only.
+</about>
+
+### liquid-classes/properties.md
+
+<about>
+This file documents the properties of Opentrons-verified liquid classes for Flex pipettes. It lists the three verified classes and their load names: aqueous (`water`, based on deionized water), volatile (`ethanol_80`, based on 80% ethanol), and viscous (`glycerol_50`, based on 50% glycerol). It explains how choosing a class applies optimized behavior such as flow rate, submerge speed, touch tip, air gap, mix, and pre-wet tip to reduce dripping, splashing, or bubbles. This is documentation of liquid class properties, not a protocol.
+</about>
+
+### liquid-classes/using.md
+
+<about>
+This file documents how to use Opentrons-verified liquid classes in a Flex protocol. It shows loading tips, a trash bin, and a pipette, then calling `ProtocolContext.get_liquid_class()` so only the pipette and tip portion of the definition is loaded, and passing that class to `transfer_with_liquid_class()`. It points to complex commands for `distribute_with_liquid_class()` and `consolidate_with_liquid_class()`. The example uses a Flex 1-channel 50 µL pipette and a Flex 50 µL tip rack with the viscous liquid class. Liquid classes are Flex-only and are not available on OT-2.
 </about>
 
 ### modules/absorbance-plate-reader.md
@@ -164,7 +206,7 @@ This file is documentation for the Heater-Shaker Module in the Opentrons Python 
 ### modules/index.md
 
 <about>
-This file is the main index page for the Hardware Modules section of the Opentrons API documentation, providing an overview of both powered and unpowered deck-mounted peripherals available for the Flex and OT-2 robots. It introduces powered modules (Absorbance Plate Reader Module, Heater-Shaker Module, Magnetic Module, Temperature Module, Thermocycler Module, and the Flex Stacker Module) and unpowered modules (96-well Magnetic Block), explaining that robots detect powered modules via USB connection while unpowered modules are recognized only when used in uploaded protocols. The documentation structure includes sections on module setup with labware, individual module contexts for each module type, and guidance for working with multiple modules of the same type in a single protocol. The file notes that code examples primarily use Flex coordinate deck slot locations (like "D1", "D2") with a reminder that OT-2 users with API version 2.14 or earlier should use numeric equivalents. This is not a protocol file but rather documentation infrastructure that organizes detailed information about how to integrate and control various hardware modules within Python protocols for both robot types.
+This file is the main index page for the Hardware Modules section of the Opentrons API documentation, providing an overview of both powered and unpowered deck-mounted peripherals available for the Flex and OT-2 robots. It introduces powered modules (Absorbance Plate Reader Module, Heater-Shaker Module, Magnetic Module, Temperature Module, Thermocycler Module, Flex Stacker Module, and Vacuum Module) and unpowered modules (96-well Magnetic Block), explaining that robots detect powered modules via USB connection while unpowered modules are recognized only when used in uploaded protocols. The documentation structure includes sections on module setup with labware, individual module contexts for each module type, and guidance for working with multiple modules of the same type in a single protocol. The file notes that code examples primarily use Flex coordinate deck slot locations (like "D1", "D2") with a reminder that OT-2 users with API version 2.14 or earlier should use numeric equivalents. This is not a protocol file but rather documentation infrastructure that organizes detailed information about how to integrate and control various hardware modules within Python protocols for both robot types.
 </about>
 
 ### modules/magnetic-block.md
@@ -201,6 +243,12 @@ This file documents the Temperature Module for the Opentrons Python API, providi
 
 <about>
 This file is API documentation for the Thermocycler Module in the Opentrons Python API, not a protocol file. It provides comprehensive guidance on controlling the Thermocycler Module's lid, block temperature, and temperature profiles for automated thermocycling operations. The documentation covers both GEN1 and GEN2 Thermocycler modules, with the GEN2 featuring a plate lift mechanism for easier plate removal. The module can heat the block between 4-99°C and the lid up to 110°C, and supports automated temperature profiles for PCR and other heat-sensitive reactions. The documentation includes information about using the Opentrons Tough PCR Auto-sealing Lid with the Flex Gripper, the Opentrons Flex Deck Riser adapter for lid storage, and the opentrons_96_wellplate_200ul_pcr_full_skirt labware. Key protocol steps mentioned include opening/closing the lid, setting lid and block temperatures, executing temperature profiles with multiple repetitions, and managing auto-sealing lids with the gripper for automated workflows.
+</about>
+
+### modules/vacuum.md
+
+<about>
+This file documents the Vacuum Module for Opentrons Flex, new in Python API version 2.31. It is an automated filtration system for protein and peptide cleanup, solid-phase extraction, and nucleic acid extraction, represented by `VacuumModuleContext`. Load it with `protocol.load_module("vacuumModuleV1", "A3")`. The deck adapter occupies slots A3–A4: A3 holds the vacuum base, and A4 (the dock) stages collars. The page covers filter plate load names (ending in `_filter`), staging short and tall manifold collars with `load_adapter_to_dock()`, stacking spacers, moving labware with the gripper, closed-loop pressure control, open-loop power control, multi-step vacuum profiles, deactivation, depressurization, and closing the vent. This is Flex-only module documentation, not a complete protocol. OT-2 does not support the Vacuum Module.
 </about>
 
 ### moving-labware.md
@@ -315,6 +363,12 @@ Thermocycler Module API reference.
 
 <about>
 Useful types, locations, and helper classes used throughout the Opentrons Python API.
+</about>
+
+### reference/vacuum.md
+
+<about>
+Vacuum Module API reference for `opentrons.protocol_api.VacuumModuleContext`, including inherited members. Flex only, Python API version 2.31 or higher.
 </about>
 
 ### reference/wells-liquids.md

@@ -7,6 +7,7 @@ import structlog
 from openai.types.chat import ChatCompletionToolParam
 
 from api.settings import Settings, get_settings
+from api.utils.api_docs_metadata import fill_prompt_placeholders
 
 settings: Settings = get_settings()
 logger = structlog.stdlib.get_logger(settings.logger_name)
@@ -99,9 +100,10 @@ using only this information.
 
 INSTRUCTIONS:
 
-1) All types of protocols are based on apiLevel 2.28,
- thus prepend the following code block
-`metadata` and `requirements`:
+1) Flex protocols use apiLevel __DEFAULT_API_LEVEL__ (robot software __ROBOT_SOFTWARE_VERSION__).
+ OT-2 protocols use apiLevel __OT2_MAX_API_LEVEL__ at most.
+ Prepend the following code block
+`metadata` and `requirements`. Use one `requirements` line, matching the robot:
 ```python
 from opentrons import protocol_api
 
@@ -110,7 +112,10 @@ metadata = {
     'author': '[user name]',
     'description': "[what is the protocol about]"
 }
-requirements = {"robotType": "[Robot type]", "apiLevel": "2.28"}
+# Flex
+requirements = {"robotType": "Flex", "apiLevel": "__DEFAULT_API_LEVEL__"}
+# OT-2
+requirements = {"robotType": "OT-2", "apiLevel": "__OT2_MAX_API_LEVEL__"}
 ```
 
 2) See the transfer rules <<COMMON RULES for TRANSFER>> below.
@@ -136,6 +141,7 @@ trash = protocol.load_trash_bin("A3")
 Note that you load trash before commands.
 \n\n
 """
+system_notes = fill_prompt_placeholders(system_notes)
 
 standard_labware_api = """
 
@@ -321,7 +327,7 @@ metadata = {
     'author': 'chatGPT',
     'description': 'Transfer reagent',
 }
-requirements = {"robotType": "OT-2", "apiLevel": "2.28"}
+requirements = {"robotType": "OT-2", "apiLevel": "__OT2_MAX_API_LEVEL__"}
 
 def run(protocol):
     # labware
@@ -361,6 +367,7 @@ p1000s.transfer(150, source_wells_1, destination_wells_1, new_tip="once")
 
 Note that we are using a single transfer function for multiple wells.
 """
+example_pcr_1 = fill_prompt_placeholders(example_pcr_1)
 
 rules_for_transfer = """
 

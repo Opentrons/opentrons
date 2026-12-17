@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from api.domain.anthropic_predict import AnthropicPredict
-from api.utils.api_docs_metadata import get_default_api_level
+from api.utils.api_docs_metadata import DEFAULT_API_LEVEL, fill_prompt_placeholders, get_default_api_level
 from api.utils.api_docs_struct_curated import (
     CURATED_ABOUT_PATH,
     DOCS_V2_DIR,
@@ -17,6 +17,7 @@ from api.utils.api_docs_struct_curated import (
 )
 from api.utils.sync_api_docs import (
     DocSummary,
+    apply_release_substitutions,
     generate_api_docs_struct,
     parse_api_level_from_mkdocs_yml,
     summarize_markdown_file,
@@ -37,17 +38,33 @@ extra:
 
 
 @pytest.mark.unit
-def test_get_default_api_level_reads_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    api_docs_root = tmp_path / "api_docs"
-    api_docs_root.mkdir()
-    manifest = api_docs_root / ".api-level"
-    manifest.write_text("2.28\n", encoding="utf-8")
+def test_get_default_api_level_is_pinned() -> None:
+    assert get_default_api_level() == DEFAULT_API_LEVEL
+    assert DEFAULT_API_LEVEL == "2.31"
 
-    monkeypatch.setattr("api.utils.api_docs_metadata.API_DOCS_ROOT", api_docs_root)
-    monkeypatch.setattr("api.utils.api_docs_metadata.API_LEVEL_MANIFEST_PATH", manifest)
-    monkeypatch.setattr("api.utils.api_docs_metadata.API_DOCS_STRUCT_PATH", api_docs_root / "api_docs_struct.md")
 
-    assert get_default_api_level() == "2.28"
+@pytest.mark.unit
+def test_fill_prompt_placeholders_uses_pinned_release() -> None:
+    filled = fill_prompt_placeholders("flex __DEFAULT_API_LEVEL__ ot2 __OT2_MAX_API_LEVEL__ sw __ROBOT_SOFTWARE_VERSION__")
+    assert filled == "flex 2.31 ot2 2.28 sw 10.2.0"
+    assert fill_prompt_placeholders("flex __DEFAULT_API_LEVEL__", default_api_level="2.19") == "flex 2.19"
+
+
+@pytest.mark.unit
+def test_apply_release_substitutions_uses_pinned_release() -> None:
+    content = "\n".join(
+        [
+            'requirements = {"apiLevel": "{{ apiLevel }}", "robotType": "Flex"}',
+            'tight = {"apiLevel":"{{apiLevel}}"}',
+            "latest software ({{ robot_stack_version }})",
+            "tight software ({{robot_stack_version}})",
+        ]
+    )
+    rewritten = apply_release_substitutions(content)
+    assert rewritten.count('"2.31"') == 2
+    assert rewritten.count("10.2.0") == 2
+    assert "{{" not in rewritten
+    assert "}}" not in rewritten
 
 
 @pytest.mark.unit
@@ -128,7 +145,6 @@ def test_sync_api_docs_copies_docs_and_generates_struct(tmp_path: Path) -> None:
 
     with (
         patch("api.utils.sync_api_docs.fetch_docs_tree", return_value=(source_docs, None)),
-        patch("api.utils.sync_api_docs.fetch_default_api_level", return_value="2.28"),
         patch("api.utils.sync_api_docs.API_LEVEL_MANIFEST_PATH", api_level_manifest),
     ):
         synced_tag = sync_api_docs(
@@ -141,7 +157,8 @@ def test_sync_api_docs_copies_docs_and_generates_struct(tmp_path: Path) -> None:
     assert synced_tag == "mkdocs-2026-06-02"
     assert (dest_dir / "tutorial.md").exists()
     assert struct_path.exists()
-    assert api_level_manifest.read_text(encoding="utf-8") == "2.28\n"
+    assert api_level_manifest.read_text(encoding="utf-8") == "2.31\n"
+    assert "Default apiLevel: 2.31" in struct_path.read_text(encoding="utf-8")
 
 
 @pytest.mark.unit

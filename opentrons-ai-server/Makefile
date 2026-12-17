@@ -1,7 +1,9 @@
 include ../scripts/python-uv.mk
 
 # Pin the Python API docs release synced into LLM context. Bump when publishing new mkdocs tags.
-DOCS_TAG ?= mkdocs-2026-06-02
+DOCS_TAG ?= mkdocs-2026-12-14
+# Product apiLevel is DEFAULT_API_LEVEL in api/utils/api_docs_metadata.py (2.31, robot software 10.2.0).
+# extra.apiLevel on the mkdocs tag can lag that release and is not the runtime default.
 
 .PHONY: ensure-synced-api-docs
 ensure-synced-api-docs:

@@ -27,7 +27,7 @@ from weave.trace.context.call_context import set_tracing_enabled
 from api.domain.config_anthropic import DOCUMENTS, PROMPT, PROMPT_FIND_RELEVANT_DOCS, SYSTEM_PROMPT
 from api.domain.config_pd import DOCUMENTS_PD, PROMPT_PD, SYSTEM_PROMPT_PD
 from api.settings import Settings, get_settings
-from api.utils.api_docs_metadata import get_default_api_level
+from api.utils.api_docs_metadata import fill_prompt_placeholders, get_default_api_level
 from api.utils.docs_links import synced_doc_path_to_production_url
 
 MessageType = Literal["create", "update"]
@@ -125,11 +125,11 @@ class AnthropicPredict:
         self.system_prompt: List[TextBlockParam] = [
             TextBlockParam(
                 type="text",
-                text=SYSTEM_PROMPT.replace("__DEFAULT_API_LEVEL__", default_api_level),
+                text=fill_prompt_placeholders(SYSTEM_PROMPT, default_api_level=default_api_level),
                 cache_control={"type": "ephemeral"},
             )
         ]
-        self.prompt: str = PROMPT.replace("__DEFAULT_API_LEVEL__", default_api_level)
+        self.prompt: str = fill_prompt_placeholders(PROMPT, default_api_level=default_api_level)
         self.PROMPT_PD = PROMPT_PD
         self.path_docs: Path = ROOT_PATH / "api" / "storage" / "docs"
         self.path_docs_pd: Path = ROOT_PATH / "api" / "storage" / "docs" / "pd"
