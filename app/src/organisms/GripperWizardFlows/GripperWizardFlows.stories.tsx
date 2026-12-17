@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from 'react-query'
 import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router-dom'
 import { legacy_createStore } from 'redux'
 
 import { configReducer } from '/app/redux/config/reducer'
@@ -58,7 +59,9 @@ const Template: Story<
 > = args => (
   <QueryClientProvider client={queryClient}>
     <Provider store={store}>
-      <GripperWizardFlows {...args} />
+      <MemoryRouter>
+        <GripperWizardFlows {...args} />
+      </MemoryRouter>
     </Provider>
   </QueryClientProvider>
 )

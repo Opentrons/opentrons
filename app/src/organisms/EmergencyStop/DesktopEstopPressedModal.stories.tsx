@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from 'react-query'
 import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router-dom'
 import { legacy_createStore } from 'redux'
 
 import { EstopPressedModal } from '.'
@@ -18,6 +19,9 @@ const dummyConfig = {
   config: {
     isOnDevice: false,
   },
+  discovery: {
+    robotsByName: {},
+  },
 } as any
 
 const store: Store<any> = legacy_createStore(
@@ -31,7 +35,9 @@ const Template: Story<
 > = args => (
   <QueryClientProvider client={queryClient}>
     <Provider store={store}>
-      <EstopPressedModal {...args} />
+      <MemoryRouter>
+        <EstopPressedModal {...args} />
+      </MemoryRouter>
     </Provider>
   </QueryClientProvider>
 )

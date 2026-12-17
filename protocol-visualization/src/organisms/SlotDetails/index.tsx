@@ -1,4 +1,9 @@
-import { getIsTiprack } from '@opentrons/shared-data'
+import {
+  FLEX_ROBOT_TYPE,
+  getAddressableAreaNamesFromLoadedModule,
+  getDeckDefFromRobotType,
+  getIsTiprack,
+} from '@opentrons/shared-data'
 import {
   FAKE_HOPPER_LOCATION_MAP,
   HOPPER_FAKE_LOCATIONS,
@@ -10,10 +15,12 @@ import { LabwareSlot } from '../SlotSpotlight/LabwareSlot'
 import { TipDisposalSlot } from '../SlotSpotlight/TipDisposalSlot'
 import { TipPickupSlot } from '../SlotSpotlight/TipPickupSlot'
 import { getLabwareStackForSlot } from '../utils/getLabwareStackForSlot'
+import { getLabwareStackForSlot } from '../utils/getLabwareStackForSlot'
 import styles from './slotdetails.module.css'
 
 import type { ReactNode } from 'react'
 import type {
+  AddressableAreaName,
   Liquid,
   LoadLabwareRunTimeCommand,
   ProtocolAnalysisOutput,
@@ -62,9 +69,20 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
     : slotId
-  const moduleOnSlot = Object.entries(modules).find(
-    ([id, module]) => module.slot === mappedSlot
-  )
+  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
+  const moduleOnSlot =
+    Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
+    Object.entries(modules).find(([id, module]) => {
+      const model = moduleEntities[id]?.model
+      if (model == null) {
+        return false
+      }
+      return getAddressableAreaNamesFromLoadedModule(
+        model,
+        module.slot,
+        deckDef
+      ).includes(slotId as AddressableAreaName)
+    })
   const labwareEntitiesExtended = Object.entries(labwareEntities).reduce(
     (acc: Record<string, LabwareEntityExtended>, [key, entity]) => {
       const matchingCommand =
@@ -136,6 +154,7 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
             commands={commands}
             liquids={liquids}
             robotState={robotState}
+            moduleEntities={moduleEntities}
           />
         )
       default:
@@ -161,6 +180,7 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
             moduleId={moduleOnSlot[0]}
             moduleEntities={moduleEntities}
             moduleRobotState={modules}
+            slotId={slotId}
           />
         ) : null}
       </div>

@@ -1,4 +1,12 @@
-import { getIsTiprack } from '@opentrons/shared-data'
+import { MODULE_ICON_NAME_BY_TYPE, RobotInfoLabel } from '@opentrons/components'
+import {
+  FLEX_ROBOT_TYPE,
+  getAddressableAreaNamesFromLoadedModule,
+  getDeckDefFromRobotType,
+  getIsTiprack,
+  getSlotDisplayNameFromAAWithFakes,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+} from '@opentrons/shared-data'
 import {
   FAKE_HOPPER_LOCATION_MAP,
   HOPPER_FAKE_LOCATIONS,
@@ -8,11 +16,13 @@ import { ModuleContainer } from '../ModuleContainer'
 import { LabwareSlot } from '../SecondWindow/LabwareSlot'
 import { TipDisposalSlot } from '../SecondWindow/TipDisposalSlot'
 import { TipPickupSlot } from '../SecondWindow/TipPickupSlot'
+import { getLabwareStackForSlot } from '../utils/getLabwareStackForSlot'
 import styles from './slotdetails.module.css'
 import { SlotDetailsEmptyState } from './SlotDetailsEmptyState'
 
 import type { ReactNode } from 'react'
 import type {
+  AddressableAreaName,
   Liquid,
   LoadLabwareRunTimeCommand,
   ProtocolAnalysisOutput,
@@ -61,9 +71,26 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
   const mappedSlot = isHopperSlot
     ? FAKE_HOPPER_LOCATION_MAP[slotId as HopperLocationMapKey]
     : slotId
-  const moduleOnSlot = Object.entries(modules).find(
-    ([id, module]) => module.slot === mappedSlot
-  )
+  const deckDef = getDeckDefFromRobotType(analysis.robotType ?? FLEX_ROBOT_TYPE)
+  const moduleOnSlot =
+    Object.entries(modules).find(([, module]) => module.slot === mappedSlot) ??
+    Object.entries(modules).find(([id, module]) => {
+      const model = moduleEntities[id]?.model
+      if (model == null) {
+        return false
+      }
+      return getAddressableAreaNamesFromLoadedModule(
+        model,
+        module.slot,
+        deckDef
+      ).includes(slotId as AddressableAreaName)
+    })
+  const moduleDisplaySlot =
+    slotId === VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+      ? getSlotDisplayNameFromAAWithFakes(
+          VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA
+        )
+      : mappedSlot
   const labwareEntitiesExtended = Object.entries(labwareEntities).reduce(
     (acc: Record<string, LabwareEntityExtended>, [key, entity]) => {
       const matchingCommand =
@@ -162,12 +189,26 @@ export function SlotDetails(props: SlotDetailsProps): ReactNode {
           />
         ) : null}
         {moduleOnSlot != null ? (
-          <ModuleContainer
-            moduleId={moduleOnSlot[0]}
-            moduleEntities={moduleEntities}
-            moduleRobotState={modules}
-            slotId={mappedSlot}
-          />
+          <>
+            {topMostLabwareOnSlot == null ? (
+              <div className={styles.slot_info_container}>
+                <RobotInfoLabel deckLabel={moduleDisplaySlot} />
+                <RobotInfoLabel
+                  iconName={
+                    MODULE_ICON_NAME_BY_TYPE[
+                      moduleEntities[moduleOnSlot[0]].type
+                    ]
+                  }
+                />
+              </div>
+            ) : null}
+            <ModuleContainer
+              moduleId={moduleOnSlot[0]}
+              moduleEntities={moduleEntities}
+              moduleRobotState={modules}
+              slotId={moduleDisplaySlot}
+            />
+          </>
         ) : null}
       </div>
     </div>

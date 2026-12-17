@@ -12,12 +12,12 @@ classifiers = [
   "Private :: Do Not Upload", # Prevent uploading to PyPI.
 ]
 dependencies = [
-  "opentrons==0.0.0",
-  "opentrons-shared-data==0.0.0",
-  "opentrons-hardware[FLEX]==0.0.0",
-  "hardware-testing",
-  "pyserial==3.5",
-  "anyio==4.9.0",
+    "opentrons==0.0.0",
+    "opentrons-shared-data==0.0.0",
+    "opentrons-hardware[FLEX]==0.0.0",
+    "hardware-testing",
+    "pyserial==3.5",
+    "anyio==4.16.0",
 ]
 dynamic = ["version"]
 

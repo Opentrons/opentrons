@@ -37,6 +37,17 @@ const mockVacuumModuleWithLivePressure = {
   },
 }
 
+const vacuumModuleAtPressure = (
+  currentPressure: number
+): typeof mockVacuumModuleWithLivePressure => ({
+  ...mockVacuumModule,
+  data: {
+    ...mockVacuumModule.data,
+    currentPressure,
+    targetPressure: -500,
+  },
+})
+
 describe('VerifyVacuumInstall', () => {
   let props: ComponentProps<typeof VerifyVacuumInstall>
   let chainRunCommands: Mock
@@ -136,12 +147,25 @@ describe('VerifyVacuumInstall', () => {
   })
 
   it('runs the vacuum pressure command and shows success until continue', async () => {
-    render(props)
+    let resolveVerify: (value: unknown) => void = () => {}
+    chainRunCommands.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveVerify = resolve
+        })
+    )
+    props.attachedModules = [vacuumModuleAtPressure(-60)]
+    const { rerender } = render(props)
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
     screen.getByText('Stand back, reaching target vacuum pressure')
+    props.attachedModules = [vacuumModuleAtPressure(-510)]
+    rerender(<VerifyVacuumInstall {...props} />)
+    props.attachedModules = [vacuumModuleAtPressure(-20)]
+    rerender(<VerifyVacuumInstall {...props} />)
+    resolveVerify([{ data: { status: 'succeeded' } }])
 
     await waitFor(() => {
       expect(chainRunCommands).toHaveBeenCalledWith(
@@ -175,6 +199,43 @@ describe('VerifyVacuumInstall', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(props.proceed).toHaveBeenCalled()
+  })
+
+  it('does not pass when commands succeed without reaching target pressure', async () => {
+    props.attachedModules = [vacuumModuleAtPressure(-60.4)]
+
+    render(props)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await screen.findByText('Target vacuum pressure unmet: -60.4 / -500 mbar')
+    expect(
+      screen.queryByText('Target vacuum pressure reached')
+    ).not.toBeInTheDocument()
+    expect(props.proceed).not.toHaveBeenCalled()
+  })
+
+  it('does not pass a retry that succeeds without a new pull', async () => {
+    chainRunCommands.mockRejectedValueOnce(new Error('pressure not reached'))
+    chainRunCommands.mockResolvedValueOnce([])
+    props.attachedModules = [vacuumModuleAtPressure(-60.4)]
+
+    render(props)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await screen.findByText('Target vacuum pressure unmet: -60.4 / -500 mbar')
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await screen.findByText('Target vacuum pressure unmet: -60.4 / -500 mbar')
+    expect(
+      screen.queryByText('Target vacuum pressure reached')
+    ).not.toBeInTheDocument()
+    expect(props.proceed).not.toHaveBeenCalled()
   })
 
   it('shows retry and continue anyway after a failed verification', async () => {
