@@ -1,0 +1,60 @@
+{
+  "ordering": [],
+  "brand": {
+    "brand": "Opentrons",
+    "brandId": []
+  },
+  "metadata": {
+    "displayName": "Opentrons 96 Flat Bottom Heater-Shaker Adapter",
+    "displayCategory": "adapter",
+    "displayVolumeUnits": "µL",
+    "tags": []
+  },
+  "extents": {
+    "total": {
+      "backLeftBottom": {
+        "x": 8.5,
+        "y": -5.5,
+        "z": 0
+      },
+      "frontRightTop": {
+        "x": 119.5,
+        "y": -80.5,
+        "z": 7.9
+      }
+    }
+  },
+  "features": {
+    "screwAnchoredAsChild": {
+      "screwCenter": {
+        "x": 55.5,
+        "y": 37.5,
+        "z": 0
+      }
+    },
+    "flatSupport96WellThermalCouplingAsParent": {
+      "floorZ": 3.4,
+      "a1CenterX": 6,
+      "a1CenterY": 6
+    }
+  },
+  "wells": {},
+  "groups": [
+    {
+      "metadata": {},
+      "wells": []
+    }
+  ],
+  "parameters": {
+    "format": "96Standard",
+    "quirks": [],
+    "isTiprack": false,
+    "isMagneticModuleCompatible": false,
+    "loadName": "schema3test_opentrons_96_flat_bottom_adapter"
+  },
+  "namespace": "opentrons",
+  "version": 999,
+  "schemaVersion": 3,
+  "allowedRoles": ["adapter"],
+  "$otSharedSchema": "#/labware/schemas/3"
+}

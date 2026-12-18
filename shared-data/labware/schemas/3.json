@@ -751,6 +751,62 @@
             }
           }
         },
+        "flatSupport96WellThermalCouplingAsParent": {
+          "type": "object",
+          "required": ["floorZ", "a1CenterX", "a1CenterY"],
+          "properties": {
+            "floorZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's base plate to it's top.",
+              "type": "number"
+            },
+            "a1CenterX": {
+              "description": "The +x-coordinate in mm from the top left corner to where the A1 well of a 96 labware would rest.",
+              "type": "number"
+            },
+            "a1CenterY": {
+              "description": "The -y-coordinate in mm from the top left corner to where the A1 well of a 96 labware would rest.",
+              "type": "number"
+            }
+          }
+        },
+        "flatSupport96WellThermalCouplingAsChild": {
+          "type": "object",
+          "required": ["wellExteriorBottomZ"],
+          "properties": {
+            "wellExteriorBottomZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's exterior wells to the flat bottom of the labware.",
+              "type": "number"
+            }
+          }
+        },
+        "deepWell96ThermalCouplingAsParent": {
+          "type": "object",
+          "required": ["floorZ", "a1CenterX", "a1CenterY"],
+          "properties": {
+            "floorZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's base plate to the top of it's 'wells' that form a no-contact surface with labware.",
+              "type": "number"
+            },
+            "a1CenterX": {
+              "description": "The +x-coordinate in mm from the top left corner to where the A1 well of a 96 labware would rest.",
+              "type": "number"
+            },
+            "a1CenterY": {
+              "description": "The -y-coordinate in mm from the top left corner to where the A1 well of a 96 labware would rest.",
+              "type": "number"
+            }
+          }
+        },
+        "deepWell96ThermalCouplingAsChild": {
+          "type": "object",
+          "required": ["wellExteriorBottomZ"],
+          "properties": {
+            "wellExteriorBottomZ": {
+              "description": "The +z-coordinate in mm from the bottom of the labware's exterior wells to the bottom of the labware.",
+              "type": "number"
+            }
+          }
+        },
         "screwAnchoredAsParent": {
           "description": "The labware provides a threaded hole into which a child deck item may be screwed securely.",
           "type": "object",
@@ -898,7 +954,6 @@
       "description": "Height of the skirt wall in mm, from the top of the skirt to the bottom of the skirt. When the skirt starts at the top of the labware, wells may hang below this height; extents still reach the lowest point.",
       "$ref": "#/definitions/positiveNumber"
     },
-
     "stackLimit": {
       "type": "number",
       "description": "The limit representing the maximum stack size for a given labware. Defaults to 1 when unspecified indicating a single labware with no labware below it."
