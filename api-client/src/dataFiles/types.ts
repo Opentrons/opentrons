@@ -7,7 +7,7 @@
 
 export type FileData = File | string
 
-export type MimeType = 'text/csv' | 'image/jpeg'
+export type MimeType = 'text/csv' | 'image/jpeg' | 'video/mp4'
 
 export interface CsvFileData {
   id: string

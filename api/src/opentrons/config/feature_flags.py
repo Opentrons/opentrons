@@ -105,3 +105,9 @@ def vacuum_module_waste_detection_disabled() -> bool:
     return advs.get_setting_with_env_overload(
         "disableVacuumModuleWasteDetection", RobotTypeEnum.FLEX
     )
+
+
+def error_recovery_video_enabled() -> bool:
+    return advs.get_setting_with_env_overload(
+        "enableErrorRecoveryVideoCapture", RobotTypeEnum.FLEX
+    )

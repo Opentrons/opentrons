@@ -25,6 +25,7 @@ class MimeType(StrEnum):
 
     TEXT_CSV = "text/csv"
     IMAGE_JPEG = "image/jpeg"
+    VIDEO_MP4 = "video/mp4"
 
 
 class DataFileSource(Enum):
@@ -32,6 +33,12 @@ class DataFileSource(Enum):
 
     UPLOADED = "uploaded"
     GENERATED = "generated"
+
+
+class VideoSourceType(Enum):
+    """An enum representing the source types for video."""
+
+    LIVESTREAM = "livestream"
 
 
 class DataFileInfo(BaseModel):

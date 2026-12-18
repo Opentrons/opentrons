@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Optional
 
+from opentrons_shared_data.data_files import VideoSourceType
 from opentrons_shared_data.errors.codes import ErrorCodes
 from opentrons_shared_data.errors.exceptions import CommunicationError
 from opentrons_shared_data.robot.types import RobotType, RobotTypeEnum
@@ -60,6 +61,9 @@ BRIGHTNESS_DEFAULT = 0
 SATURATION_MIN = 0.0
 SATURATION_MAX = 2.0
 SATURATION_DEFAULT = 1.0
+
+# Video Buffer Globals
+MAX_LENGTH_S = 30
 
 
 class StreamConfigurationKeys(StrEnum):
@@ -373,6 +377,40 @@ async def image_capture(  # noqa: C901
         # Restart the live stream service
         await restart_live_stream(robot_type)
     return result
+
+
+async def store_video(
+    source: VideoSourceType, destination: Path, length_s: int = 0
+) -> None:
+    """Save a video from a source to persistence memory at a given destination.
+
+    Args:
+        - `source` Video source to copy from, such as the live stream buffer.
+        - `destination` Filepath in persistence to store the video to.
+        - `length_s` Length in seconds to copy of video clip, 0 is interpreted as copying the whole buffer.
+    """
+    try:
+        video_source = None
+        if source is VideoSourceType.LIVESTREAM:
+            await stop_live_stream(robot_type="OT-3 Standard")
+            video_source = "http://localhost:31950/hls/stream.m3u8"
+            # Default stream sample length to 10~ seconds if a length was not provided
+            # If 10s is not available, ffmpeg will capture whatever buffer exists
+            length_s = 10 if length_s == 0 else length_s
+        else:
+            raise ValueError(f"Invalid video source for video storage: {source}")
+
+        if length_s > MAX_LENGTH_S:
+            raise ValueError(
+                f"Invalid video clip length: {length_s}, must be less than: {MAX_LENGTH_S}"
+            )
+
+        await ffmpeg.ffmpeg_store_video_from_source(
+            source=video_source, destination=destination, length_s=length_s
+        )
+    finally:
+        if source is VideoSourceType.LIVESTREAM:
+            await restart_live_stream(robot_type="OT-3 Standard")
 
 
 @lru_cache(maxsize=1)

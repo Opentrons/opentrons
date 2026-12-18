@@ -19,7 +19,9 @@ from opentrons.protocol_engine.resources.file_provider import (
     ImageCaptureCmdFileNameMetadata,
     ReadCmdFileNameMetadata,
     UserDefinedCSVCmdFileNameMetadata,
+    VideoFileData,
 )
+from opentrons.system import camera
 from opentrons_shared_data.data_files import (
     CmdDataFileInfo,
     DataFileInfo,
@@ -148,7 +150,72 @@ class FileProviderExecutor:
 
             return file_info
 
-    def _format_filename(self, file_data: FileData, file_id: str) -> str:
+    async def store_video_cb(self, video_file_data: VideoFileData) -> DataFileInfo:
+        """Store video file data to disk from a source. Returns the `DataFileInfo` of the created file.
+
+        Raises:
+            A StorageLimitReachedError on disk space limit violations.
+        """
+        if (
+            isinstance(
+                video_file_data.command_metadata, ImageCaptureCmdFileNameMetadata
+            )
+            and self._disk_monitor.is_images_directory_over_limit()
+        ):
+            raise StorageLimitReachedError(
+                message=f"Attempt to write file to disk exceeds file the "
+                f"image file storage limit of {self._images_directory_max_size_mb}MB"
+            )
+
+        if self._disk_monitor.is_disk_space_low():
+            raise StorageLimitReachedError(
+                message=f"Attempt to write file to disk exceeds file the "
+                f"system free disk space requirement of {self._system_low_space_threshold_mb}MB"
+            )
+
+        async with self._lock:
+            file_id = await get_unique_id()
+            final_filename = self._format_filename(video_file_data, file_id)
+            final_filepath = self._format_filepath(
+                filename=final_filename, file_id=file_id, file_data=video_file_data
+            )
+            command_id = video_file_data.command_metadata.command_id
+            prev_command_id = video_file_data.command_metadata.prev_command_id
+
+            os.makedirs(os.path.dirname(final_filepath), exist_ok=True)
+
+            await camera.store_video(
+                source=video_file_data.source, destination=final_filepath
+            )
+
+            md5sum = self._get_md5sum_of_file(final_filepath)
+
+            created_at = await get_current_time()
+            file_info = DataFileInfo(
+                id=file_id,
+                name=final_filename,
+                file_hash=md5sum,
+                path=str(final_filepath),
+                created_at=created_at,
+                mime_type=video_file_data.mime_type,
+                stored=True,
+                generated=True,
+            )
+            output_file_info = OutputDataFileInfo(
+                file_id=file_id,
+                run_id=video_file_data.run_metadata.run_id,
+                command_info=CmdDataFileInfo(
+                    command_id=command_id, prev_command_id=prev_command_id
+                ),
+            )
+            await self._data_files_store.insert(file_info)
+            await self._data_files_store.insert_output_file(output_file_info)
+
+            return file_info
+
+    def _format_filename(  # noqa: C901
+        self, file_data: FileData | VideoFileData, file_id: str
+    ) -> str:
         """Build the finalized filename."""
 
         def _string_cleanup(data: str) -> str:
@@ -181,7 +248,7 @@ class FileProviderExecutor:
                 else ""
             )
 
-            return (
+            filename = (
                 base_name
                 + robot_name
                 + "_"
@@ -192,8 +259,16 @@ class FileProviderExecutor:
                 + str(cmd_metadata.step_number)
                 + "_"
                 + str(cmd_metadata.command_timestamp.strftime("%Y%m%d-%H%M%S"))
-                + ".jpeg"
             )
+            if file_data.mime_type is MimeType.IMAGE_JPEG:
+                filename += ".jpeg"
+            elif file_data.mime_type is MimeType.VIDEO_MP4:
+                filename += ".mp4"
+            else:
+                raise FileNameInvalidError(
+                    message=f"Base file data mime-type provided invalid type for image storage: {file_data.mime_type}"
+                )
+            return filename
         elif isinstance(file_data.command_metadata, UserDefinedCSVCmdFileNameMetadata):
             filename = file_data.command_metadata.filename
             if not filename.endswith(".csv"):
@@ -203,7 +278,7 @@ class FileProviderExecutor:
             return f"{file_id}.dat"
 
     def _format_filepath(
-        self, filename: str, file_id: str, file_data: FileData
+        self, filename: str, file_id: str, file_data: FileData | VideoFileData
     ) -> Path:
         """Given a finalized filename, return the full filepath for the filename."""
         if isinstance(file_data.command_metadata, ReadCmdFileNameMetadata):
@@ -216,3 +291,8 @@ class FileProviderExecutor:
     def _get_md5sum(self, file_data: FileData) -> str:
         """Returns the md5 checksum of the provided file data."""
         return hashlib.md5(file_data.data).hexdigest()
+
+    def _get_md5sum_of_file(self, filepath: Path) -> str:
+        """Returns the md5 checksum of a file at the provided path."""
+        with open(filepath, "rb") as f:
+            return hashlib.file_digest(f, "md5").hexdigest()

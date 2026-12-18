@@ -213,6 +213,7 @@ async def _collect_run_download_entries(
                 archive_prefix=build_download_artifact_name(
                     run=run, protocol_store=protocol_store, suffix="_images"
                 ),
+                include_video=True,
             )
         )
     if protocol:
