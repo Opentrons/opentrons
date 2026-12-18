@@ -69,9 +69,9 @@ class IncubatorPocInfo:
 class IncubatorPocAxis(StrEnum):
     """Incubator POC Axis."""
 
-    R = "R"
+    X = "X"
     Z = "Z"
-    P = "P"
+    L = "L"
 
 
 class LEDColor(Enum):
@@ -135,13 +135,13 @@ class Direction(Enum):
 
 @dataclass
 class LimitSwitchStatus:
-    """Incubator POC Limit Switch Statuses."""
+    """Stacker Limit Switch Statuses."""
 
     XE: bool
     XR: bool
     ZE: bool
     ZR: bool
-    PR: bool
+    LR: bool
 
     @classmethod
     def get_fields(cls) -> List[str]:
@@ -150,15 +150,13 @@ class LimitSwitchStatus:
 
     def get(self, axis: IncubatorPocAxis, direction: Direction) -> bool:
         """Get limit switch status."""
-        if axis == IncubatorPocAxis.R:
+        if axis == IncubatorPocAxis.X:
             return self.XE if direction == Direction.EXTEND else self.XR
         if axis == IncubatorPocAxis.Z:
             return self.ZE if direction == Direction.EXTEND else self.ZR
-        if axis == IncubatorPocAxis.P:
-            return self.PR
         if direction == Direction.EXTEND:
             raise ValueError("Latch does not have extent limit switch")
-        return self.PR
+        return self.LR
 
 @dataclass
 class MoveParams:

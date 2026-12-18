@@ -76,7 +76,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         """Parse move params."""
         field_names = MoveParams.get_fields()
         pattern = r"\s".join(rf"{f}:(?P<{f}>(\d*\.)?\d+)" for f in field_names)
-        _RE = re.compile(rf"^{GCODE.GET_MOVE_PARAMS} M:([RZP]) {pattern}$")
+        _RE = re.compile(rf"^{GCODE.GET_MOVE_PARAMS} M:([XZL]) {pattern}$")
         m = _RE.match(response)
         if not m:
             raise ValueError(f"Incorrect Response for move params: {response}")
@@ -89,7 +89,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     @classmethod
     def parse_stallguard_params(cls, response: str) -> StallGuardParams:
         """Parse stallguard params."""
-        pattern = r"(?P<M>[RZP]):(?P<E>\d) T:(?P<T>\d+)"
+        pattern = r"(?P<M>[XZL]):(?P<E>\d) T:(?P<T>\d+)"
         _RE = re.compile(f"^{GCODE.GET_STALLGUARD_THRESHOLD} {pattern}$")
         m = _RE.match(response)
         if not m:
@@ -103,7 +103,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     @classmethod
     def parse_get_motor_register(cls, response: str) -> int:
         """Parse get motor register value."""
-        pattern = r"(?P<M>[RZP]):(?P<R>\d+) V:(?P<V>\d+)"
+        pattern = r"(?P<M>[XZL]):(?P<R>\d+) V:(?P<V>\d+)"
         _RE = re.compile(f"^{GCODE.GET_MOTOR_DRIVER_REGISTER} {pattern}$")
         m = _RE.match(response)
         if not m:
@@ -191,8 +191,10 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     async def enable_motors(self, axis: List[IncubatorPocAxis]) -> None:
         """Enables the axis motor if present, disables it otherwise."""
         command = GCODE.ENABLE_MOTORS.build_command()
+        print(f"Sending command: {command}")
         for a in axis:
             command.add_element(a.name)
+        print(f"Command: {command}")
         resp = await self._connection.send_command(command)
         if not re.match(rf"^{GCODE.ENABLE_MOTORS}$", resp):
             raise ValueError(f"Incorrect Response for enable motors: {resp}")
@@ -223,7 +225,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         self, axis: IncubatorPocAxis, enable: bool, threshold: int
     ) -> None:
         """Enables and sets the stallguard threshold for the given axis motor."""
-        assert axis != IncubatorPocAxis.P, "Stallguard not supported for P axis"
+        assert axis != IncubatorPocAxis.L, "Stallguard not supported for P axis"
         if not -64 < threshold < 63:
             raise ValueError(
                 f"Threshold value ({threshold}) should be between -64 and 63."
@@ -284,6 +286,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         response = await self._connection.send_command(
             GCODE.GET_LIMIT_SWITCH.build_command()
         )
+        print(f"Response: {response}")
         return self.parse_limit_switch_status(response)
 
     async def move_in_mm(
@@ -296,6 +299,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             ),
             params,
         )
+        print(f"Sending command: {command}")
         try:
             resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
             if not re.match(rf"^{GCODE.MOVE_TO}$", resp):
@@ -381,13 +385,3 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         """Reset the input and output serial buffers."""
         self._connection._serial.reset_input_buffer()
         self._connection._serial.reset_output_buffer()
-
-async def main():
-    driver = await IncubatorPocDriver.create(port="COM7", loop=asyncio.get_event_loop())
-    info = await driver.get_device_info()
-    print(f"Device info: {info}")
-    await driver.move_in_mm(IncubatorPocAxis.R, 50)
-    await driver.disconnect()
-
-if __name__ == "__main__":
-    asyncio.run(main())
