@@ -540,8 +540,8 @@ def v45_config(v44_config: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @pytest.fixture
-def v46_config(v44_config: Dict[str, Any]) -> Dict[str, Any]:
-    r = v44_config.copy()
+def v46_config(v45_config: Dict[str, Any]) -> Dict[str, Any]:
+    r = v45_config.copy()
     r.update(
         {
             "_version": 46,
