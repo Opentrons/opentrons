@@ -126,7 +126,7 @@ async def run(stacker: FlexStacker, report: CSVReport, section: str) -> None:
                 retract, dist = await test_cycle_per_direction(
                     stacker, Direction.RETRACT, speed, current
                 )
-                extend_data[trial] = dist
+                retract_data[trial] = dist
                 if not retract:
                     ui.print_error(
                         f"{TEST_AXIS.name} Axis retract failed at speed {speed} mm/s, "

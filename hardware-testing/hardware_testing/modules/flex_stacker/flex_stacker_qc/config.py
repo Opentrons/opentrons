@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import enum
 from typing import Dict, Callable
 
-from hardware_testing.data.csv_report import CSVReport, CSVSection
+from hardware_testing.data.csv_report import CSVLine, CSVReport, CSVResult, CSVSection
 
 from . import (
     test_connectivity,
@@ -116,11 +116,24 @@ TESTS = [
 ]
 
 
-def build_report(test_name: str) -> CSVReport:
+def build_report(test_name: str, run_id: str | None = None) -> CSVReport:
     """Build report."""
+    device_sections = []
+    if run_id is not None:
+        device_sections.append(
+            CSVSection(
+                title="STACKER",
+                lines=[
+                    CSVLine("port", [str]),
+                    CSVLine("status", [str, CSVResult]),
+                ],
+            )
+        )
     return CSVReport(
         test_name=test_name,
+        run_id=run_id,
         sections=[
+            *device_sections,
             CSVSection(
                 title=TestSection.CONNECTIVITY.value,
                 lines=test_connectivity.build_csv_lines(),

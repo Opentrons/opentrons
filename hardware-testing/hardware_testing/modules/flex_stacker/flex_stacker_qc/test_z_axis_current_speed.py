@@ -175,7 +175,17 @@ async def test_retract_cycle(
 
 async def run(stacker: FlexStacker, report: CSVReport, section: str) -> None:
     """Run."""
-    await stacker._driver.set_stallguard_threshold(TEST_AXIS, False, STALLTHRESHOLD)
+    try:
+        await stacker._driver.set_stallguard_threshold(TEST_AXIS, False, STALLTHRESHOLD)
+        passed = await _run_trials(stacker, report, section)
+    finally:
+        await stacker._driver.set_stallguard_threshold(TEST_AXIS, True, STALLTHRESHOLD)
+    if passed:
+        await stacker.home_axis(TEST_AXIS, Direction.RETRACT)
+
+
+async def _run_trials(stacker: FlexStacker, report: CSVReport, section: str) -> bool:
+    """Run the speed/current combinations until a required trial fails."""
     for speed in TEST_SPEEDS:
         for current in TEST_CURRENTS:
             tag = f"speed-{speed}-current-{current}"
@@ -228,7 +238,5 @@ async def run(stacker: FlexStacker, report: CSVReport, section: str) -> None:
                 ui.print_error(
                     f"Z Axis failed at speed {speed} mm/s, current {current} A"
                 )
-                return
-    # End test in home position
-    await stacker._driver.set_stallguard_threshold(TEST_AXIS, True, STALLTHRESHOLD)
-    await stacker.home_axis(TEST_AXIS, Direction.RETRACT)
+                return False
+    return True

@@ -8,98 +8,157 @@ if "OT_SYSTEM_VERSION" not in environ:
 
 import argparse
 import asyncio
+import re
 import subprocess
 from pathlib import Path
-from typing import Tuple
+from uuid import uuid4
 
-from hardware_testing.data import ui
-from hardware_testing.data.csv_report import CSVReport
+from hardware_testing.data import create_run_id, ui
+from hardware_testing.data.csv_report import (
+    CSVReport,
+    CSVResult,
+    META_DATA_TITLE,
+    META_DATA_TEST_DEVICE_ID,
+)
+from opentrons.config import IS_ROBOT
 
 from .config import TestSection, TestConfig, build_report, TESTS
-from .utils import find_stacker_port, get_estop
+from .utils import find_stacker_ports, get_estop
 from opentrons.hardware_control.execution_manager import ExecutionManager
 from opentrons.drivers.rpi_drivers.types import USBPort
 from opentrons.hardware_control.modules.flex_stacker import FlexStacker
 
 
-async def build_stacker_report(
-    is_simulating: bool,
-) -> Tuple[CSVReport, FlexStacker]:
-    """Report setup for FLEX Stacker qc script."""
-    test_name = Path(__file__).parent.name.replace("_", "-")
-    ui.print_title(test_name.upper())
-
-    port = "" if is_simulating else find_stacker_port()
-    stacker = await FlexStacker.build(
-        port=port,
-        usb_port=USBPort(port, 0),
-        hw_control_loop=asyncio.get_running_loop(),
-        simulating=is_simulating,
-        sim_serial_number="FLEX1234" if is_simulating else None,
-        execution_manager=ExecutionManager(),
-        disconnected_callback=lambda *args: None,
-        error_callback=lambda *args: None,
-    )
-    report = build_report(test_name)
-    report.set_operator(
-        "simulating" if is_simulating else input("enter OPERATOR name: ")
-    )
-    return report, stacker
+TEST_NAME = Path(__file__).parent.name.replace("_", "-")
+CURRENT_SECTIONS = {
+    TestSection.L_AXIS_CURRENT_SPEED,
+    TestSection.Z_AXIS_CURRENT_SPEED,
+    TestSection.X_AXIS_CURRENT_SPEED,
+}
 
 
-async def _main(cfg: TestConfig) -> None:
-    # BUILD REPORT
-    report, stacker = await build_stacker_report(cfg.simulate)
-
+async def _run_tests(cfg: TestConfig, stacker: FlexStacker, report: CSVReport) -> None:
     if not cfg.simulate:
-        print("Stopping the robot server")
-        subprocess.run(["systemctl stop opentrons-robot-server"], shell=True)
-        # Perform initial checks before starting tests
-        # 1. estop should not be pressed
-        # 2. platform should be removed
         if await get_estop(stacker):
             ui.print_error("ESTOP is pressed, please release it before starting")
             ui.get_user_ready("Release ESTOP")
             if await get_estop(stacker):
-                ui.print_error("ESTOP is still pressed, cannot start tests")
-                return
-
+                raise RuntimeError("ESTOP is still pressed, cannot start tests")
         await stacker.home_all()
         await stacker._reader.read()
 
-    device_info = await stacker._driver.get_device_info()
-    report.set_tag(device_info.sn if device_info.sn else "UNKNOWN")
+    for section, test_run in cfg.tests.items():
+        ui.print_title(section.value)
+        await test_run(stacker, report, section.value)
 
-    # RUN TESTS
+
+async def _run_device(
+    cfg: TestConfig, port: str, operator: str, run_id: str | None, index: int
+) -> str:
+    stacker = await FlexStacker.build(
+        port=port,
+        usb_port=USBPort(port, 0),
+        hw_control_loop=asyncio.get_running_loop(),
+        simulating=cfg.simulate,
+        sim_serial_number="FLEX1234" if cfg.simulate else None,
+        execution_manager=ExecutionManager(),
+        disconnected_callback=lambda *args: None,
+        error_callback=lambda *args: None,
+    )
     try:
-        for section, test_run in cfg.tests.items():
-            ui.print_title(section.value)
-            await test_run(stacker, report, section.value)
-    except Exception as e:
-        ui.print_error(f"An error occurred: {e}")
+        report = build_report(TEST_NAME, run_id)
+        report.set_operator(operator)
+        serial = (stacker.device_info.get("serial") or "").strip() or "UNKNOWN"
+        if run_id is not None:
+            # The index also distinguishes devices with duplicate or unset serials.
+            # Current tests read the device ID without scanning a barcode.
+            report(META_DATA_TITLE, META_DATA_TEST_DEVICE_ID, [serial, None, None])
+            report("STACKER", "port", [port or "simulated"])
+            report("STACKER", "status", ["RUNNING", None])
+            tag = f"{serial}-{index:02d}-{Path(port).name or 'simulated'}"
+        else:
+            tag = serial
+        report.set_tag(re.sub(r"[^a-zA-Z0-9_.-]", "_", tag))
+        print(f"{serial} -> {report.file_path}")
+        try:
+            await _run_tests(cfg, stacker, report)
+        except (Exception, asyncio.CancelledError, KeyboardInterrupt):
+            if run_id is not None:
+                report("STACKER", "status", ["INTERRUPTED", None])
+            raise
 
-    # SAVE REPORT
+        if run_id is None:
+            report.save_to_disk()
+            report.print_results()
+            return ""
+
+        results = [report[s.value].result_passed for s in cfg.tests]
+        status = (
+            "FAIL" if False in results else "INCOMPLETE" if None in results else "PASS"
+        )
+        report(
+            "STACKER",
+            "status",
+            [status, CSVResult(status) if status != "INCOMPLETE" else None],
+        )
+        return f"{serial}  {port}  {status}  {report.file_path}"
+    finally:
+        await stacker.cleanup()
+
+
+async def _main(cfg: TestConfig, all_stackers: bool = False) -> None:
+    ui.print_title(TEST_NAME.upper())
+    ports = [""] if cfg.simulate else find_stacker_ports()
+    ports = sorted(ports) if all_stackers else ports[:1]
+    run_id = f"{create_run_id()}-{uuid4().hex[:8]}" if all_stackers else None
+    if not cfg.simulate:
+        print("Stacker ports in test order:", ", ".join(ports))
+        if IS_ROBOT:
+            print("Stopping the robot server")
+            subprocess.run(["systemctl", "stop", "opentrons-robot-server"], check=True)
+    operator = "simulating" if cfg.simulate else input("enter OPERATOR name: ")
+    summary = []
+    for index, port in enumerate(ports, start=1):
+        ui.print_title(f"{index}/{len(ports)}  {port or 'simulated'}")
+        result = await _run_device(cfg, port, operator, run_id, index)
+        if result:
+            print(result)
+            summary.append(result)
     ui.print_title("DONE")
-    report.save_to_disk()
-    report.print_results()
+    if summary:
+        print("\n".join(summary))
 
 
-if __name__ == "__main__":
+def _parse_args(argv: list[str] | None = None) -> tuple[TestConfig, bool]:
     parser = argparse.ArgumentParser()
     parser.add_argument("--simulate", action="store_true")
-    # add each test-section as a skippable argument (eg: --skip-connectivity)
+    parser.add_argument(
+        "--current-only",
+        action="store_true",
+        help="Run L, Z and X current/speed tests only",
+    )
+    parser.add_argument(
+        "--all-stackers",
+        action="store_true",
+        help="Run current/speed tests sequentially on all detected stackers, saving one CSV per port",
+    )
     for s in TestSection:
         parser.add_argument(f"--skip-{s.value.lower()}", action="store_true")
         parser.add_argument(f"--only-{s.value.lower()}", action="store_true")
-    args = parser.parse_args()
-    _t_sections = {s: f for s, f in TESTS if getattr(args, f"only_{s.value.lower()}")}
-    if _t_sections:
-        assert (
-            len(list(_t_sections.keys())) < 2
-        ), 'use "--only" for just one test, not multiple tests'
-    else:
-        _t_sections = {
+    args = parser.parse_args(argv)
+    selected = {s: f for s, f in TESTS if getattr(args, f"only_{s.value.lower()}")}
+    if len(selected) > 1:
+        parser.error('use "--only" for just one test')
+    if not selected:
+        selected = {
             s: f for s, f in TESTS if not getattr(args, f"skip_{s.value.lower()}")
         }
-    _config = TestConfig(simulate=args.simulate, tests=_t_sections)
-    asyncio.run(_main(_config))
+    if args.current_only or args.all_stackers:
+        selected = {s: f for s, f in selected.items() if s in CURRENT_SECTIONS}
+        if not selected:
+            parser.error("select at least one current/speed test")
+    return TestConfig(simulate=args.simulate, tests=selected), args.all_stackers
+
+
+if __name__ == "__main__":
+    asyncio.run(_main(*_parse_args()))

@@ -19,13 +19,18 @@ STACKER_VID = 0x483
 STACKER_PID = 0xEF24
 
 
-def find_stacker_port() -> str:
-    """Build FLEX Stacker driver."""
-    for i in comports():
-        if i.vid == STACKER_VID and i.pid == STACKER_PID:
-            print(f"Found FLEX Stacker at port: {i.device}")
-            return i.device
-    raise RuntimeError("could not find connected FLEX Stacker")
+def find_stacker_ports() -> List[str]:
+    """Return each matching port once, in enumeration order."""
+    ports = list(
+        dict.fromkeys(
+            i.device
+            for i in comports()
+            if i.vid == STACKER_VID and i.pid == STACKER_PID
+        )
+    )
+    if not ports:
+        raise RuntimeError("could not find connected FLEX Stacker")
+    return ports
 
 
 async def get_estop(stacker: FlexStacker) -> bool:
