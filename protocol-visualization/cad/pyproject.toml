@@ -1,0 +1,13 @@
+[project]
+name = "protocol-visualization-cad"
+version = "0.0.0"
+description = "Converts internal Flex CAD STEP assemblies into GLB assets for the 3D protocol visualizer. Inputs are local-only and never committed."
+requires-python = ">=3.12"
+dependencies = [
+    "cadquery-ocp==7.7.2",
+    "numpy>=2.0,<3",
+    "trimesh==5.2.2",
+]
+
+[tool.uv]
+package = false

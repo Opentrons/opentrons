@@ -28,6 +28,7 @@
     "@opentrons/components": "workspace:*",
     "@opentrons/discovery-client": "workspace:*",
     "@opentrons/labware-library": "workspace:*",
+    "@opentrons/protocol-visualization": "workspace:*",
     "@opentrons/react-api-client": "workspace:*",
     "@opentrons/shared-data": "workspace:*",
     "@opentrons/step-generation": "workspace:*",

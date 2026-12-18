@@ -27,3 +27,37 @@
 .side_column {
   overflow: auto;
 }
+
+.view_toggle {
+  display: flex;
+  padding: 6px 8px 0;
+  gap: 4px;
+}
+
+.view_toggle_button {
+  padding: 2px 10px;
+  border: 1px solid var(--grey-40);
+  border-radius: 4px;
+  background: var(--white);
+  color: var(--grey-60);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.view_toggle_button[aria-pressed='true'] {
+  border-color: var(--grey-60);
+  background: var(--grey-60);
+  color: var(--white);
+}
+
+.view_toggle_button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.view_3d_body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 6px 8px 0;
+}

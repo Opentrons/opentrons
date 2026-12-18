@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "units": "mm",
+  "cadFrame": "STEP assemblies are Y-up (SolidWorks export, millimetres)",
+  "deckFrame": "x right, y back, z up; origin at the deck origin; deck top surface at z=0",
+  "assets": [
+    {
+      "id": "deck",
+      "source": "FLEX DECK ONLY ASSEMBLY.STEP",
+      "anchorCad": [-228, 9, 203.5],
+      "anchorNote": "x: middle slot rib (CAD x=0) sits on column 2 (deck x=228). y: deck top is the top of the 8.5 mm deck plate (CAD y=9). z: row pitch of the slot ribs (CAD z=+-160.5) maps to rows D (deck y=43) and A (deck y=364)."
+    },
+    {
+      "id": "pipette-single-channel",
+      "source": "FLEX SINGLE CHANNEL_RevA1.0.STEP",
+      "anchorCad": [0, -288, 0],
+      "anchorNote": "Origin is the nozzle end (tip seat). Nozzle axis is the pipette's vertical axis; body extends upward."
+    },
+    {
+      "id": "pipette-eight-channel",
+      "source": "FLEX EIGHT CHANNEL_RevA1.0.STEP",
+      "anchorCad": [0, -288, -31.5],
+      "anchorNote": "Origin is the centre of the 8-channel nozzle row (9 mm pitch along deck y) at the nozzle end."
+    },
+    {
+      "id": "gripper",
+      "source": "GRIPPER ASSEMBLY.STEP",
+      "anchorCad": [0, -214.5, -18.5],
+      "anchorNote": "Bottom centre between the two gripper paddles (paddles grip along deck Y, inner gap 76 mm)."
+    },
+    {
+      "id": "heater-shaker",
+      "source": "HEATER SHAKER.STEP",
+      "anchorCad": [-0.5, 0, 0],
+      "anchorNote": "Origin is the footprint centre at the base plane."
+    },
+    {
+      "id": "frame",
+      "source": "FLEX FRAME ONLY ASSEMBLY.STEP",
+      "anchorCad": [-223.9, 140.5, -84.6],
+      "anchorNote": "Calibrated against FLEX TOP LEVEL ASSEMBLY.STEP so the deck top sits at deck z=0, the frame baseplate sits at deck z=-140.5 (feet at -158), and deck X/Y match the frame mounting rails."
+    },
+    {
+      "id": "temp-deck",
+      "source": "TEMP DECK GEN2.STEP",
+      "anchorCad": [-33.75, 0, 0],
+      "anchorNote": "Module convention: origin is the footprint centre at the base plane. Placed at the module footprint centre, like the heater-shaker."
+    },
+    {
+      "id": "magnetic-block",
+      "source": "MAG BLOCK_RevA1.0.STEP",
+      "anchorCad": [0, -33, 0],
+      "anchorNote": "Module convention: footprint centre at the base plane (CAD y min is the base)."
+    },
+    {
+      "id": "thermocycler",
+      "source": "TC ASSEMBLY - CLOSED.STEP",
+      "anchorCad": [-24.1, -41.5, -93.6],
+      "anchorNote": "Module convention: footprint centre at the base plane. Closed lid included."
+    },
+    {
+      "id": "pipette-ninety-six-channel",
+      "source": "FLEX 96CH CHANNEL_RevA1.0.STEP",
+      "anchorCad": [0, -23.5, 0],
+      "anchorNote": "Origin is the nozzle end (CAD y min), body extends up. Same convention as the 1 and 8 channel heads."
+    },
+    {
+      "id": "flex-stacker",
+      "source": "STACKER TOP LEVEL REVA2.0.STEP",
+      "anchorCad": [749.225, -286.9, 213.825],
+      "anchorNote": "Calibrated against FLEX FRAME, TRASH CHUTE, STACKER.STEP relative to ModuleView's column-4 footprint centre at base plane (flb + (xDim/2, yDim/2) = (552.125, 365.075, 14.5) for A4). Hopper tower sits outside the Flex right wall; shuttle sits over column 4."
+    }
+  ]
+}

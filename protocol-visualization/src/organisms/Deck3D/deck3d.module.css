@@ -1,0 +1,112 @@
+.deck3d_container {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  border-radius: 8px;
+  background: #f2f4f7;
+}
+
+.canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.canvas_pointer {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar_button {
+  padding: 4px 10px;
+  border: 1px solid #c4cbd4;
+  border-radius: 4px;
+  background: #fff;
+  color: #2b333d;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.toolbar_button:hover {
+  background: #e9edf2;
+}
+
+.toolbar_button[aria-pressed='true'] {
+  border-color: #2d6cdf;
+  background: #e6efff;
+  color: #1d4fb0;
+}
+
+.toolbar_button:focus-visible {
+  outline: 2px solid #2d6cdf;
+  outline-offset: 2px;
+}
+
+.spotlight_label {
+  padding: 4px 10px;
+  border: 1px solid #2d6cdf;
+  border-radius: 4px;
+  margin-left: 6px;
+  background: #e6efff;
+  color: #1d4fb0;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.spotlight_label:focus-visible {
+  outline: 2px solid #2d6cdf;
+  outline-offset: 2px;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 10;
+  max-width: 260px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgb(43 51 61 / 94%);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.tooltip_title {
+  font-weight: 600;
+}
+
+.unsupported {
+  display: flex;
+  height: 100%;
+  min-height: 240px;
+  align-items: center;
+  justify-content: center;
+  color: #4a5361;
+  font-size: 14px;
+}
+
+.fps_badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 80%);
+  color: #4a5361;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}

@@ -1,4 +1,9 @@
-import { parseInitialPipetteNamesByMount } from '@opentrons/shared-data'
+import { Suspense, lazy } from 'react'
+
+import {
+  FLEX_ROBOT_TYPE,
+  parseInitialPipetteNamesByMount,
+} from '@opentrons/shared-data'
 import { getFullStackFromLabwares } from '@opentrons/step-generation'
 
 import { LabwareSlotContainer } from '../LabwareSlotContainer'
@@ -11,8 +16,14 @@ import { getIsPipetteActive } from '../utils/getIsPipetteActive'
 import styles from './stepdetailcontainer.module.css'
 
 import type { ReactNode } from 'react'
-import type { Liquid, RunTimeCommand } from '@opentrons/shared-data'
+import type { Liquid, RobotType, RunTimeCommand } from '@opentrons/shared-data'
 import type { InvariantContext, RobotState } from '@opentrons/step-generation'
+
+// The scene readout uses the protocol-visualization package. Load it on demand.
+const SceneInfoSection = lazy(async () => {
+  const module = await import('./SceneInfoSection')
+  return { default: module.SceneInfoSection }
+})
 
 interface StepDetailContainerProps {
   protocolKey: string
@@ -21,6 +32,8 @@ interface StepDetailContainerProps {
   invariantContext: InvariantContext
   liquids: Liquid[]
   currentCommand: RunTimeCommand
+  /** When Flex, the card shows scene-derived numbers such as the critical point. */
+  robotType?: RobotType
 }
 
 export function StepDetailContainer({
@@ -30,6 +43,7 @@ export function StepDetailContainer({
   invariantContext,
   currentCommand,
   liquids,
+  robotType,
 }: StepDetailContainerProps): ReactNode {
   const { labwareEntities, pipetteEntities, moduleEntities } = invariantContext
   const { labware, pipettes } = robotState
@@ -165,6 +179,16 @@ export function StepDetailContainer({
       {getComponentsToRender().map((type, index) =>
         renderComponent(type, index)
       )}
+      {robotType === FLEX_ROBOT_TYPE ? (
+        <Suspense fallback={null}>
+          <SceneInfoSection
+            commands={commands}
+            currentCommand={currentCommand}
+            invariantContext={invariantContext}
+            liquids={liquids}
+          />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ResizableContainer } from '@opentrons/components'
@@ -21,6 +21,15 @@ import styles from './visualizercontainer.module.css'
 import type { ReactNode } from 'react'
 import type { ProtocolAnalysisOutput } from '@opentrons/shared-data'
 import type { AppType, GroupedCommands } from '../../types'
+import type { Visualizer3DProps } from '../Deck3D/contract'
+
+// The 3D scene pulls in three.js. Load it only when the user opens 3D mode.
+const Deck3DView = lazy(async () => {
+  const module = await import('../Deck3D')
+  return { default: module.Deck3DView }
+})
+
+type ViewMode = '2d' | '3d'
 
 const INITIAL_MILLISECONDS_PER_FRAME = 1000
 const INITIAL_WIDTH_PX = 230
@@ -33,17 +42,25 @@ interface ProtocolVisualizationProps {
   groupedCommands: GroupedCommands | null
   protocolDisplayName?: string
   appType: AppType
+  /**
+   * Replaces the built-in 3D view. Receives the same props as `Deck3DView`
+   * (see `Visualizer3DProps`). Omit it to use the built-in view.
+   */
+  renderDeck3D?: (props: Visualizer3DProps) => ReactNode
 }
 
 export function ProtocolVisualization(
   props: ProtocolVisualizationProps
 ): ReactNode {
   const { t } = useTranslation('protocol_visualization')
-  const { groupedCommands, analysis, appType } = props
+  const { groupedCommands, analysis, appType, renderDeck3D } = props
   const createdDate = new Date(analysis.createdAt)
   const { commands, robotType, liquids } = analysis
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null)
+  const [viewMode, setViewMode] = useState<ViewMode>('2d')
+  const is3dAvailable = robotType === FLEX_ROBOT_TYPE
+  const is3dActive = viewMode === '3d' && is3dAvailable
   const [milliSecondsPerFrame, setMilliSecondsPerFrame] = useState<number>(
     INITIAL_MILLISECONDS_PER_FRAME
   )
@@ -91,29 +108,34 @@ export function ProtocolVisualization(
     setSelectedCommand(initialId)
   }, [selectedCommandId, filteredCommands, commands])
 
+  // The step after the current one, wrapping to the start. The 3D view calls this
+  // when a step's motion ends, so its timing follows the real motion.
+  const advanceToNextStep = (): void => {
+    setSelectedCommand(prevId => {
+      const currentIndex = filteredCommands.findIndex(cmd => cmd.id === prevId)
+      const nextIndex =
+        currentIndex >= 0 && currentIndex < filteredCommands.length - 1
+          ? currentIndex + 1
+          : 0
+      return filteredCommands[nextIndex]?.id ?? null
+    })
+  }
+
   useEffect(() => {
-    if (!isPlaying) return
+    // In 3D, the scene drives playback through onStepAdvance.
+    if (!isPlaying || is3dActive) return
     if (filteredCommands.length === 0) return
 
     const intervalId = setInterval(() => {
-      setSelectedCommand(prevId => {
-        const currentIndex = filteredCommands.findIndex(
-          cmd => cmd.id === prevId
-        )
-        const nextIndex =
-          currentIndex >= 0 && currentIndex < filteredCommands.length - 1
-            ? currentIndex + 1
-            : 0
-        const nextId = filteredCommands[nextIndex]?.id ?? null
-
-        return nextId
-      })
+      advanceToNextStep()
     }, milliSecondsPerFrame)
 
     return () => {
       clearInterval(intervalId)
     }
-  }, [isPlaying, filteredCommands, milliSecondsPerFrame])
+    // advanceToNextStep only reads filteredCommands, which is listed below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, filteredCommands, milliSecondsPerFrame, is3dActive])
 
   const isThermocyclerAttached = Object.keys(robotState.modules).some(
     id => invariantContext.moduleEntities[id].type === THERMOCYCLER_MODULE_TYPE
@@ -158,7 +180,7 @@ export function ProtocolVisualization(
 
   return (
     <>
-      {selectedSlot != null ? (
+      {selectedSlot != null && !is3dActive ? (
         <SlotSpotlightViewer
           appType={appType}
           slotId={selectedSlot}
@@ -194,18 +216,81 @@ export function ProtocolVisualization(
           />
         </ResizableContainer>
         <div className={styles.center_column}>
-          <DeckView
-            filteredCommands={filteredCommands}
-            commands={analysis.commands}
-            liquids={liquids}
-            invariantContext={invariantContext}
-            robotState={robotState}
-            robotType={robotType ?? FLEX_ROBOT_TYPE}
-            setSelectedSlot={slot => {
-              setSelectedSlot(slot)
-            }}
-            selectedRunTimeCommand={selectedRunTimeCommand}
-          />
+          <div
+            className={styles.view_toggle}
+            role="group"
+            aria-label={t('view_mode')}
+          >
+            <button
+              type="button"
+              className={styles.view_toggle_button}
+              aria-pressed={viewMode === '2d'}
+              onClick={() => {
+                setViewMode('2d')
+              }}
+            >
+              {t('view_2d')}
+            </button>
+            <button
+              type="button"
+              className={styles.view_toggle_button}
+              aria-pressed={is3dActive}
+              disabled={!is3dAvailable}
+              title={is3dAvailable ? undefined : t('view_3d_flex_only')}
+              onClick={() => {
+                setViewMode('3d')
+                setSelectedSlot(null)
+              }}
+            >
+              {t('view_3d')}
+            </button>
+          </div>
+          {is3dActive ? (
+            <div className={styles.view_3d_body}>
+              {renderDeck3D != null ? (
+                renderDeck3D({
+                  commands,
+                  currentCommandIndex: selectedCommandIndex,
+                  invariantContext,
+                  robotType: FLEX_ROBOT_TYPE,
+                  liquids,
+                  isPlaying,
+                  milliSecondsPerFrame,
+                  selectedSlot,
+                  onSelectSlot: setSelectedSlot,
+                  onStepAdvance: advanceToNextStep,
+                })
+              ) : (
+                <Suspense fallback={null}>
+                  <Deck3DView
+                    commands={commands}
+                    currentCommandIndex={selectedCommandIndex}
+                    invariantContext={invariantContext}
+                    robotType={FLEX_ROBOT_TYPE}
+                    liquids={liquids}
+                    isPlaying={isPlaying}
+                    milliSecondsPerFrame={milliSecondsPerFrame}
+                    selectedSlot={selectedSlot}
+                    onSelectSlot={setSelectedSlot}
+                    onStepAdvance={advanceToNextStep}
+                  />
+                </Suspense>
+              )}
+            </div>
+          ) : (
+            <DeckView
+              filteredCommands={filteredCommands}
+              commands={analysis.commands}
+              liquids={liquids}
+              invariantContext={invariantContext}
+              robotState={robotState}
+              robotType={robotType ?? FLEX_ROBOT_TYPE}
+              setSelectedSlot={slot => {
+                setSelectedSlot(slot)
+              }}
+              selectedRunTimeCommand={selectedRunTimeCommand}
+            />
+          )}
           <div className={styles.controls_container}>
             <PlayBackControls
               isPlaying={isPlaying}
@@ -237,6 +322,7 @@ export function ProtocolVisualization(
                 invariantContext={invariantContext}
                 currentCommand={selectedRunTimeCommand}
                 liquids={liquids}
+                robotType={robotType}
               />
             ) : null}
           </ResizableContainer>

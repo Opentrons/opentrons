@@ -6,3 +6,18 @@
   flex-direction: column;
   gap: var(--spacing-8);
 }
+
+.readout {
+  display: flex;
+  flex-direction: column;
+  padding: var(--spacing-8);
+  border: 1px solid var(--grey-40);
+  border-radius: 4px;
+  color: var(--grey-60);
+  font-size: 0.75rem;
+  gap: 2px;
+}
+
+.readout_title {
+  font-weight: 600;
+}

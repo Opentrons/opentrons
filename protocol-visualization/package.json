@@ -35,13 +35,18 @@
     "react-i18next": "catalog:"
   },
   "dependencies": {
-    "@popperjs/core": "2.1.1",
     "@opentrons/components": "workspace:*",
     "@opentrons/shared-data": "workspace:*",
     "@opentrons/step-generation": "workspace:*",
+    "@popperjs/core": "2.1.1",
+    "@react-three/fiber": "^8.18.0",
     "@types/lodash": "catalog:",
     "clsx": "2.1.1",
     "lodash": "catalog:",
-    "react-window": "2.2.4"
+    "react-window": "2.2.4",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
   }
 }

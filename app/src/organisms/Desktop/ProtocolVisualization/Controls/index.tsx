@@ -33,7 +33,15 @@ interface ControlsProps {
   groupedCommands: GroupedCommands | null
   milliSecondsPerFrame: number
   setMilliSecondsPerFrame: Dispatch<SetStateAction<number>>
+  /** Show playback speed as a multiplier (e.g. 2x) instead of seconds per step. */
+  useSpeedMultiplier?: boolean
 }
+
+function formatSpeedMultiplier(seconds: number): string {
+  const multiplier = seconds > 0 ? 1 / seconds : 1
+  return `${Number(multiplier.toFixed(2))}x`
+}
+
 export function Controls(props: ControlsProps): ReactNode {
   const {
     numErrors,
@@ -47,6 +55,7 @@ export function Controls(props: ControlsProps): ReactNode {
     // groupedCommands,
     milliSecondsPerFrame,
     setMilliSecondsPerFrame,
+    useSpeedMultiplier = false,
   } = props
   const { t } = useTranslation('protocol_visualization')
 
@@ -120,15 +129,18 @@ export function Controls(props: ControlsProps): ReactNode {
                 onClick={handlePerStepOverflowClick}
               >
                 <StyledText desktopStyle="captionSemiBold" whiteSpace={NO_WRAP}>
-                  {t('seconds_per_step', {
-                    seconds: milliSecondsPerFrame / 1000,
-                  })}
+                  {useSpeedMultiplier
+                    ? formatSpeedMultiplier(milliSecondsPerFrame / 1000)
+                    : t('seconds_per_step', {
+                        seconds: milliSecondsPerFrame / 1000,
+                      })}
                 </StyledText>
               </TertiaryButton>
               {showPerStepOverflowMenu ? (
                 <PerStepOverflowMenu
                   setShowPerStepOverflowMenu={setShowPerStepOverflowMenu}
                   setMilliSecondsPerFrame={setMilliSecondsPerFrame}
+                  useSpeedMultiplier={useSpeedMultiplier}
                 />
               ) : null}
             </div>

@@ -1,6 +1,12 @@
-import { parseInitialPipetteNamesByMount } from '@opentrons/shared-data'
+import { useMemo } from 'react'
+
+import {
+  FLEX_ROBOT_TYPE,
+  parseInitialPipetteNamesByMount,
+} from '@opentrons/shared-data'
 import { getFullStackFromLabwares } from '@opentrons/step-generation'
 
+import { computeStepSceneInfo } from '../Deck3D/geometry/sceneInfo'
 import { LabwareSlotContainer } from '../LabwareSlotContainer'
 import { PipetteContainer } from '../PipetteContainer'
 import { TipDisposalContainer } from '../TipDisposalContainer'
@@ -8,10 +14,11 @@ import { TipPickupContainer } from '../TipPickupContainer'
 import { getActiveSlotForLabwareDetails } from '../utils/getActiveSlotForLabwareDetails'
 import { getActiveSlotForTiprackDetails } from '../utils/getActiveSlotForTiprackDetails'
 import { getIsPipetteActive } from '../utils/getIsPipetteActive'
+import { SceneInfoReadout } from './SceneInfoReadout'
 import styles from './stepdetailcontainer.module.css'
 
 import type { ReactNode } from 'react'
-import type { Liquid, RunTimeCommand } from '@opentrons/shared-data'
+import type { Liquid, RobotType, RunTimeCommand } from '@opentrons/shared-data'
 import type { InvariantContext, RobotState } from '@opentrons/step-generation'
 
 interface StepDetailContainerProps {
@@ -20,6 +27,8 @@ interface StepDetailContainerProps {
   invariantContext: InvariantContext
   liquids: Liquid[]
   currentCommand: RunTimeCommand
+  /** When Flex, the card shows 3D-derived details such as pipette position. */
+  robotType?: RobotType
 }
 
 export function StepDetailContainer({
@@ -28,9 +37,20 @@ export function StepDetailContainer({
   invariantContext,
   currentCommand,
   liquids,
+  robotType,
 }: StepDetailContainerProps): ReactNode {
   const { labwareEntities, pipetteEntities, moduleEntities } = invariantContext
   const { labware, pipettes } = robotState
+
+  // Same numbers the 3D view plays for this step. Only Flex has a deck to measure.
+  const sceneInfo = useMemo(() => {
+    if (robotType !== FLEX_ROBOT_TYPE) return null
+    const index = commands.findIndex(
+      command => command.id === currentCommand.id
+    )
+    if (index < 0) return null
+    return computeStepSceneInfo({ commands, index, invariantContext, liquids })
+  }, [commands, currentCommand, invariantContext, liquids, robotType])
   const tiprackActiveSlot = getActiveSlotForTiprackDetails(
     Object.values(pipettes),
     robotState,
@@ -163,6 +183,7 @@ export function StepDetailContainer({
       {getComponentsToRender().map((type, index) =>
         renderComponent(type, index)
       )}
+      {sceneInfo != null ? <SceneInfoReadout info={sceneInfo} /> : null}
     </div>
   )
 }

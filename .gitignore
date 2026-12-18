@@ -165,3 +165,7 @@ all_analysis_results/
 
 auth-server/.env
 key-server/.key-server-storage
+
+# Local-only CAD/render assets for 3D protocol visualization (do not commit)
+.local-assets/
+

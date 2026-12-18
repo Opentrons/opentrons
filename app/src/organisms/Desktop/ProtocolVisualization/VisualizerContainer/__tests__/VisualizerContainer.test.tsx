@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react'
-import { beforeEach, describe, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { renderWithProviders } from '/app/__testing-utils__'
 import { i18n } from '/app/i18n'
@@ -108,5 +108,22 @@ describe('VisualizerContainer', () => {
     screen.getByText('mock StepDetailContainer')
     screen.getByText('mock CommandSteps')
     screen.getByText('mock DeckView')
+  })
+
+  it('offers a 2D and 3D view toggle, starting in 2D, for Flex protocols', () => {
+    render(props)
+    expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(screen.getByRole('button', { name: '3D' })).toBeEnabled()
+  })
+
+  it('disables the 3D view for non-Flex protocols', () => {
+    render({
+      ...props,
+      analysisOutput: { ...mockAnalysis, robotType: 'OT-2 Standard' },
+    })
+    expect(screen.getByRole('button', { name: '3D' })).toBeDisabled()
   })
 })

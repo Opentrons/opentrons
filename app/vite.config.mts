@@ -13,8 +13,26 @@ import {
   versionForProject,
 } from '../scripts/git-version.mjs'
 import { cssModuleSideEffect } from './cssModuleSideEffect'
+import { serveLocalCadAssets } from './localCadAssetsPlugin'
 
 import type { UserConfig } from 'vite'
+
+/** react-three-fiber intrinsic elements used by the protocol-visualization 3D scene. */
+const THREE_INTRINSIC_ELEMENTS = [
+  'ambientLight',
+  'boxGeometry',
+  'color',
+  'cylinderGeometry',
+  'directionalLight',
+  'group',
+  'hemisphereLight',
+  'instancedMesh',
+  'lineBasicMaterial',
+  'lineSegments',
+  'mesh',
+  'meshStandardMaterial',
+  'primitive',
+]
 
 export default defineConfig(async (): Promise<UserConfig> => {
   const project = process.env.OPENTRONS_PROJECT ?? 'robot-stack'
@@ -40,6 +58,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
         },
       }),
       cssModuleSideEffect(),
+      serveLocalCadAssets(),
       sentryVitePlugin({
         org: 'opentrons-sw',
         project: buildTarget === 'desktop' ? 'app' : 'odd',
@@ -47,7 +66,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
         telemetry: false,
         reactComponentAnnotation: {
           enabled: true,
-          ignoredComponents: [], // (kk:08/15/2025) ToDo add later
+          // (kk:08/15/2025) ToDo add later
+          // react-three-fiber intrinsic elements apply every prop to a three.js object, so the
+          // data-sentry-* attributes Sentry adds break them. Skip annotating those elements.
+          ignoredComponents: THREE_INTRINSIC_ELEMENTS,
         },
         sourcemaps: {
           assets: ['./dist/**'],
@@ -114,6 +136,9 @@ export default defineConfig(async (): Promise<UserConfig> => {
           '../labware-library/src/labware-creator'
         ),
         '@opentrons/api-client': path.resolve('../api-client/src/index.ts'),
+        '@opentrons/protocol-visualization': path.resolve(
+          '../protocol-visualization/src/index.ts'
+        ),
         '@opentrons/react-api-client': path.resolve(
           '../react-api-client/src/index.ts'
         ),
