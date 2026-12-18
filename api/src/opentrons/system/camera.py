@@ -395,6 +395,7 @@ async def store_video(
             await stop_live_stream(robot_type="OT-3 Standard")
             video_source = "http://localhost:31950/hls/stream.m3u8"
             # Default stream sample length to 10~ seconds if a length was not provided
+            # If 10s is not available, ffmpeg will capture whatever buffer exists
             length_s = 10 if length_s == 0 else length_s
         else:
             raise ValueError(f"Invalid video source for video storage: {source}")

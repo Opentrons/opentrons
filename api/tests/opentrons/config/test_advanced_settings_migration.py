@@ -9,7 +9,7 @@ from opentrons.config.advanced_settings import _ensure, _migrate
 
 @pytest.fixture
 def migrated_file_version() -> int:
-    return 45
+    return 46
 
 
 # make sure to set a boolean value in default_file_settings only if
@@ -37,6 +37,7 @@ def default_file_settings() -> Dict[str, Any]:
         "alwaysRunProtocolAsUser": False,
         "internal96chAttach": False,
         "disableVacuumModuleWasteDetection": None,
+        "enableErrorRecoveryVideoCapture": False,
     }
 
 
@@ -538,6 +539,18 @@ def v45_config(v44_config: Dict[str, Any]) -> Dict[str, Any]:
     return r
 
 
+@pytest.fixture
+def v46_config(v44_config: Dict[str, Any]) -> Dict[str, Any]:
+    r = v44_config.copy()
+    r.update(
+        {
+            "_version": 46,
+            "enableErrorRecoveryVideoCapture": False,
+        }
+    )
+    return r
+
+
 @pytest.fixture(
     params=[
         lazy_fixture("empty_settings"),
@@ -587,6 +600,7 @@ def v45_config(v44_config: Dict[str, Any]) -> Dict[str, Any]:
         lazy_fixture("v43_config"),
         lazy_fixture("v44_config"),
         lazy_fixture("v45_config"),
+        lazy_fixture("v46_config"),
     ],
 )
 def old_settings(request: SubRequest) -> Dict[str, Any]:
@@ -683,4 +697,5 @@ def test_ensures_config() -> None:
         "alwaysRunProtocolAsUser": None,
         "internal96chAttach": None,
         "disableVacuumModuleWasteDetection": None,
+        "enableErrorRecoveryVideoCapture": None,
     }

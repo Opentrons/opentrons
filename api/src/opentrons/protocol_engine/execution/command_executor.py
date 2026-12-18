@@ -35,6 +35,7 @@ from .run_control import RunControlHandler
 from .status_bar import StatusBarHandler
 from .task_handler import TaskHandler
 from .tip_handler import TipHandler
+from opentrons.config import feature_flags as ff
 from opentrons.hardware_control import HardwareControlAPI
 from opentrons.protocol_engine.commands.command import SuccessData
 from opentrons.protocol_engine.error_recovery_policy import ErrorRecoveryType
@@ -48,9 +49,6 @@ from opentrons.protocol_engine.execution.error_recovery_hardware_state_synchroni
 from opentrons.protocol_engine.notes import make_error_recovery_debug_note
 
 log = getLogger(__name__)
-
-
-_CAPTURE_VIDEO_ERROR = False # TODO: TESTING ONLY - REMOVE AND REPLACE - ENABLE TO USE
 
 
 class CommandNoteTrackerProvider(Protocol):
@@ -291,7 +289,12 @@ class CommandExecutor:
                         f"Image captured of error event with file name: {write_result.name}"
                     )
 
-                if camera_enablement.liveStreamEnabled and _CAPTURE_VIDEO_ERROR:
+                # todo(chb, 12-18-2026): Replace the feature flag controlled experimental behavior with CameraSettings flag
+                # controlled setting when we are ready to implement a version of this for release
+                if (
+                    camera_enablement.liveStreamEnabled
+                    and ff.error_recovery_video_enabled()
+                ):
                     video_write_result = await self._file_provider.store_video_file(
                         source=VideoSourceType.LIVESTREAM,
                         mime_type=MimeType.VIDEO_MP4,
