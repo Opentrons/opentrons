@@ -411,8 +411,10 @@ def _shim_does_locating_feature_pair_exist(
         and child_labware.features.get("deepWell96ThermalCouplingAsChild") is not None
     )
     flat_96_adapter_exists = (
-        parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent") is not None
-        and child_labware.features.get("flatSupport96WellThermalCouplingAsChild") is not None
+        parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent")
+        is not None
+        and child_labware.features.get("flatSupport96WellThermalCouplingAsChild")
+        is not None
     )
 
     return (
@@ -489,8 +491,14 @@ def _parent_deck_item_to_child_labware_feature_offset(  # noqa: C901
                 required_feature="flatSupportThermalCouplingAsChild",
             )
     # The flat 96 well feature differs from other flat plates in that it ONLY allows 96 well plates
-    elif parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent") is not None:
-        if child_labware.features.get("flatSupport96WellThermalCouplingAsChild") is not None:
+    elif (
+        parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent")
+        is not None
+    ):
+        if (
+            child_labware.features.get("flatSupport96WellThermalCouplingAsChild")
+            is not None
+        ):
             return _parent_origin_to_flat_well_96_feature(
                 parent_deck_item
             ) + _flat_well_96_feature_to_child_origin(child_labware)
@@ -685,6 +693,7 @@ def _parent_origin_to_heater_shaker_universal_flat_adapter_feature(
             invalid_placement=ModuleOrientation.CENTER.value,
         )
 
+
 def _parent_origin_to_flat_well_96_feature(
     parent_deck_item: _Labware3SupportedParentDefinition,
 ) -> Point:
@@ -820,6 +829,7 @@ def _heater_shaker_universal_flat_adapter_feature_to_child_origin(
             feature_name="heaterShakerUniversalFlatAdapter",
             invalid_placement=ModuleOrientation.CENTER.value,
         )
+
 
 def _flat_well_96_feature_to_child_origin(child_labware: LabwareDefinition3) -> Point:
     feature = child_labware.features.get("flatSupport96WellThermalCouplingAsChild")
