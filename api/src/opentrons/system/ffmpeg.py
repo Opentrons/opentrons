@@ -118,14 +118,7 @@ async def ffmpeg_store_video_from_source(
     source: str, destination: Path, length_s: int
 ) -> None:
     """Execute an FFMPEG command to store the cached live stream video buffer to memory at a given destination."""
-    command = ["ffmpeg", "-i", source, "-c", "copy"]
-
-    # Optionally attach a video length, a length of 0 is interpreted as copying the full source
-    if length_s > 0:
-        command.append("-t")
-        command.append(str(length_s))
-
-    command.append(str(destination))
+    command = ["ffmpeg", "-live_start_index", f"-{length_s}",  "-i", source, "-c", "copy", str(destination)]
 
     subprocess = await asyncio.create_subprocess_exec(
         *command,
