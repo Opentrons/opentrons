@@ -142,7 +142,8 @@ dist-posix: clean lib
 
 .PHONY: dist-osx
 dist-osx: clean lib
-	$(builder) --mac --universal
+	$(builder) --mac --arm64
+	$(builder) --mac --x64
 	$(MAKE) _dist-collect-artifacts
 
 .PHONY: dist-linux
