@@ -9,6 +9,12 @@ export const fontWeightRegular = '400'
 export const fontWeightSemiBold = '600'
 export const fontWeightBold = '700'
 
+// For OAI Gen2
+const isWebPlatform =
+  typeof document !== 'undefined' &&
+  document.documentElement.dataset.platform === 'web'
+console.log('web platform', isWebPlatform)
+
 // Display styles
 const fontFamilyDisplay = fontFamily
 const fontSizeDisplay = '2.4375rem' // 39px
@@ -94,8 +100,8 @@ export const fontWeightBodyLargeRegular = fontWeightRegular
 export const fontStyleBodyLargeRegular = `${fontWeightBodyLargeRegular} ${fontSizeBodyLargeRegular}/${lineHeightBodyLargeRegular} ${fontFamilyBodyLargeRegular}`
 
 // Body-Default
-const fontSizeBodyDefault = '0.875rem' // 14px
-const lineHeightBodyDefault = '1.25rem' // 20px
+const fontSizeBodyDefault = isWebPlatform ? '0.8125rem' : '0.875rem' // 13px(oai) or 14px
+const lineHeightBodyDefault = isWebPlatform ? '1.125rem' : '1.25rem' // 18px(oai) or 20px
 const fontFamilyBodyDefault = fontFamily
 
 // Body-Default-Medium
@@ -113,7 +119,7 @@ export const fontWeightBodyDefaultRegular = fontWeightRegular
 export const fontStyleBodyDefaultRegular = `${fontWeightBodyDefaultRegular} ${fontSizeBodyDefaultRegular}/${lineHeightBodyDefaultRegular} ${fontFamilyBodyDefaultRegular}`
 
 // Caption
-const fontSizeCaption = '0.8125rem' // 13px
+const fontSizeCaption = isWebPlatform ? '0.6875rem' : '0.75rem' // 11px(oai) or 12px
 const lineHeightCaption = '1rem' // 16px
 const fontFamilyCaption = fontFamily
 
