@@ -136,8 +136,10 @@ async def test_download_run_files_with_images_protocol_run_log_and_offsets(
 
     image1_path = tmp_path / "image1.jpeg"
     image2_path = tmp_path / "image2.jpeg"
+    video1_path = tmp_path / "video1.mp4"
     image1_path.write_bytes(b"fake image data 1")
     image2_path.write_bytes(b"fake image data 2")
+    video1_path.write_bytes(b"fake video data 1")
 
     protocol_path = tmp_path / "my_protocol.py"
     protocol_path.write_text("metadata = {'protocolName': 'Test'}\n")
@@ -174,6 +176,20 @@ async def test_download_run_files_with_images_protocol_run_log_and_offsets(
             prev_command_id="prev-2",
         ),
     )
+    file_info_3 = DataFileInfoWithCommands.model_construct(
+        id="file-id-3",
+        name="video1.mp4",
+        file_hash="hash2",
+        created_at=datetime(year=2024, month=6, day=21),
+        mime_type=MimeType.VIDEO_MP4,
+        path=str(video1_path),
+        generated=True,
+        stored=True,
+        command_info=CmdDataFileInfo(
+            command_id="command-3",
+            prev_command_id="prev-3",
+        ),
+    )
 
     decoy.when(
         data_files_store.get_files_info_by_run_mime_type(
@@ -186,6 +202,16 @@ async def test_download_run_files_with_images_protocol_run_log_and_offsets(
         DataFileWithCommandsInfoSlice(
             file_info=[file_info_1, file_info_2], total_length=2
         )
+    )
+    decoy.when(
+        data_files_store.get_files_info_by_run_mime_type(
+            run_id="run-id",
+            mime_type=MimeType.VIDEO_MP4,
+            offset=0,
+            limit=None,
+        )
+    ).then_return(
+        DataFileWithCommandsInfoSlice(file_info=[file_info_3], total_length=0)
     )
     decoy.when(data_files_store.get_data_files_by_run_id("run-id")).then_return(
         DataFilesByRunInfo(
@@ -398,6 +424,15 @@ async def test_download_run_files_skips_missing_protocol_silently(
         )
     ).then_return(DataFileWithCommandsInfoSlice(file_info=[file_info], total_length=1))
 
+    decoy.when(
+        data_files_store.get_files_info_by_run_mime_type(
+            run_id="run-id",
+            mime_type=MimeType.VIDEO_MP4,
+            offset=0,
+            limit=None,
+        )
+    ).then_return(DataFileWithCommandsInfoSlice(file_info=[], total_length=0))
+
     mock_run = decoy.mock(name="run_data")
     decoy.when(mock_run.run_id).then_return("run-id")
     decoy.when(mock_run.protocol_id).then_return("protocol-id")
@@ -465,6 +500,15 @@ async def test_download_run_files_skips_missing_run_log_and_offsets_silently(
             limit=None,
         )
     ).then_return(DataFileWithCommandsInfoSlice(file_info=[file_info], total_length=1))
+
+    decoy.when(
+        data_files_store.get_files_info_by_run_mime_type(
+            run_id="run-id",
+            mime_type=MimeType.VIDEO_MP4,
+            offset=0,
+            limit=None,
+        )
+    ).then_return(DataFileWithCommandsInfoSlice(file_info=[], total_length=0))
 
     mock_run = decoy.mock(name="run_data")
     decoy.when(mock_run.run_id).then_return("run-id")
@@ -571,6 +615,14 @@ async def test_download_run_files_requested_but_missing_returns_204(
         data_files_store.get_files_info_by_run_mime_type(
             run_id="run-id",
             mime_type=MimeType.IMAGE_JPEG,
+            offset=0,
+            limit=None,
+        )
+    ).then_return(DataFileWithCommandsInfoSlice(file_info=[], total_length=0))
+    decoy.when(
+        data_files_store.get_files_info_by_run_mime_type(
+            run_id="run-id",
+            mime_type=MimeType.VIDEO_MP4,
             offset=0,
             limit=None,
         )
