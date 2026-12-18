@@ -129,6 +129,7 @@ export const ModuleCommandSummary = (
       width={width}
       height={height}
       showModuleIcon={showModuleIcon}
+      disablePointerEvents
     />
   )
 }

@@ -114,6 +114,31 @@ StartRunProfileStepParams = Union[
 ProfileType = List[Union[StartRunProfileStepParams, VacuumModuleProfileCycle]]
 
 
+def _pump_engaged_after_step(step: StartRunProfileStepParams) -> bool:
+    """Whether this step leaves the pump running once it has finished.
+
+    A hold time runs the pump for that long and then stops it. Omitting the
+    hold leaves an enabled pump running until a later command stops it.
+    """
+    if not step.enablePump:
+        return False
+    return step.holdTimeSeconds is None and step.holdTimeMinutes is None
+
+
+def _pump_engaged_after_profile(profile: ProfileType) -> bool:
+    """Whether a finished profile leaves the pump running."""
+    engaged = False
+    for element in profile:
+        if isinstance(element, VacuumModuleProfileCycle):
+            if element.repetitions <= 0:
+                continue
+            for step in element.steps:
+                engaged = _pump_engaged_after_step(step)
+        else:
+            engaged = _pump_engaged_after_step(element)
+    return engaged
+
+
 class StartRunProfileParams(BaseModel):
     """Input parameters to run a vacuum profile."""
 
@@ -177,13 +202,14 @@ class StartRunProfileImpl(AbstractCommandImpl[StartRunProfileParams, _ExecuteRet
 
         state_update = update_types.StateUpdate()
         profile: List[hc_profile_step] = []
-        pump_engaged = False
         for step in params.profile:
             profile.append(step.convert_element())
-            if not isinstance(step, VacuumModuleProfileCycle):
-                pump_engaged = step.enablePump
 
-        state_update.update_vacuum_module_pump_engaged(params.moduleId, pump_engaged)
+        # A hold stops the pump when the step ends. No hold leaves it running.
+        # A real module replaces this with pump_running when the task finishes.
+        state_update.update_vacuum_module_pump_engaged(
+            params.moduleId, _pump_engaged_after_profile(params.profile)
+        )
         # Profiles apply vacuum unless the whole profile equalizes at the end.
         state_update.update_vacuum_module_residual_vacuum(
             params.moduleId, not clears_residual
@@ -218,6 +244,9 @@ class StartRunProfileImpl(AbstractCommandImpl[StartRunProfileParams, _ExecuteRet
                     state_update.update_vacuum_module_pump_engaged(
                         params.moduleId, vm_hardware.pump_running
                     )
+                    # The command already returned state_update. Dispatch it again so
+                    # the live pump state replaces the prediction.
+                    task_handler.apply_state_update(state_update)
 
         task = await self._task_handler.create_task(
             task_function=start_run_profile, id=params.taskId

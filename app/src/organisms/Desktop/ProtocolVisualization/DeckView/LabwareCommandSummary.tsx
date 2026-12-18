@@ -74,6 +74,7 @@ export function LabwareCommandSummary(
             : maxY - minY
         }
         showModuleIcon={showModuleIcon}
+        disablePointerEvents
       />
     </CenterLabwareInSlot>
   )

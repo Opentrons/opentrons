@@ -63,7 +63,7 @@ export function DeckViewModuleCommandSummaries(
 
         return (
           <ModuleCommandSummary
-            key={`module_command_summary_${id}`}
+            key={`module_command_summary_${id}_${selectedRunTimeCommand.id}`}
             robotType={robotType}
             moduleModel={moduleDef.model}
             commandType={selectedRunTimeCommand.commandType}

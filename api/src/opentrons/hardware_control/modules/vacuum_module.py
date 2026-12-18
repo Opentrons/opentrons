@@ -92,6 +92,8 @@ _T = TypeVar("_T")
 POLL_PERIOD = 2.0
 SIMULATING_POLL_PERIOD = POLL_PERIOD / 20.0
 DEFAULT_EQUALIZE_TIMEOUT_S = 120.0
+LONG_DURATION_S = POLL_PERIOD * 2
+DURATION_START_POLLS = 3
 
 DFU_PID = "df11"
 
@@ -136,6 +138,22 @@ DEFAULT_WASTE_CONFIG = WasteConfigParameters(
 def desired_waste_detection_enabled() -> bool:
     """Whether waste-full detection should be enabled on the device."""
     return not ff.vacuum_module_waste_detection_disabled()
+
+
+def _profile_hold_seconds(step: VacuumModuleStep) -> Optional[int]:
+    """Total profile hold in seconds.
+
+    None when the step sets neither minutes nor seconds. That step runs
+    until the target is reached.
+    """
+    seconds = step["hold_time_seconds"]
+    minutes = step["hold_time_minutes"]
+    if seconds is None and minutes is None:
+        return None
+    total = seconds or 0
+    if minutes is not None:
+        total += minutes * 60
+    return total
 
 
 class VacuumModule(mod_abc.AbstractModule):
@@ -661,19 +679,10 @@ class VacuumModule(mod_abc.AbstractModule):
 
     async def _execute_cycle_step(self, step: VacuumModuleStep) -> None:
         enable_pump = step["enable_pump"]
-        hold_time_seconds = (
-            step["hold_time_seconds"] if step["hold_time_seconds"] else 0
-        )
-        hold_time_minutes = step["hold_time_minutes"]
+        hold_time_seconds = _profile_hold_seconds(step)
         ramp_rate = step["ramp_rate"]
         timeout_seconds = step["timeout_seconds"]
         vent_after = step["vent_after"]
-        # this gives users the ability to not specify a duration at all if
-        # they want the pump to run indefinitely
-        if hold_time_minutes is not None and hold_time_seconds is not None:
-            hold_time_seconds += hold_time_minutes * 60
-        elif hold_time_minutes is not None and hold_time_seconds is None:
-            hold_time_seconds = hold_time_minutes * 60
         if "percent_power" in step:
             percent_power = cast(VacuumModulePowerStep, step)["percent_power"]
             await self.set_pump_state(
@@ -702,11 +711,9 @@ class VacuumModule(mod_abc.AbstractModule):
 
         Returns True when the step was stopped externally via stopVacuum.
         """
-        if (
-            step["hold_time_minutes"] is not None
-            or step["hold_time_seconds"] is not None
-        ):
-            await self.wait_for_command_duration()
+        hold_time_seconds = _profile_hold_seconds(step)
+        if hold_time_seconds is not None:
+            await self.wait_for_command_duration(hold_time_seconds)
         else:
             await self.wait_for_target()
         return self._profile_stop_requested
@@ -767,14 +774,52 @@ class VacuumModule(mod_abc.AbstractModule):
         self.make_cancellable(task)
         await task
 
-    async def _wait_for_command_duration(self) -> None:
+    async def _wait_for_command_duration(
+        self, expected_duration_s: Optional[float] = None
+    ) -> None:
+        """Wait until a timed vacuum command's firmware timer finishes.
+
+        A long hold cannot already be over on the first read. If that read is
+        still idle, wait until the timer shows up. Returning immediately there
+        reports success for a command firmware never started.
+        """
+        must_observe_start = (
+            expected_duration_s is not None and expected_duration_s > LONG_DURATION_S
+        )
+        seen_timer = False
+        missed_start_polls = 0
+
         await self._reader.update_vacuum_state()
-        while self.vacuum_state.vacuum_duration > 0:
+        while True:
+            if self.vacuum_state.vacuum_duration > 0:
+                seen_timer = True
+            elif seen_timer or not must_observe_start:
+                return
+            else:
+                missed_start_polls += 1
+                if (
+                    missed_start_polls > DURATION_START_POLLS
+                    and expected_duration_s is not None
+                ):
+                    raise VacuumModulePressureNotReachedError(
+                        self.serial_number or "",
+                        self.operation_mode.value,
+                        self.vacuum_state.target_gauge_pressure,
+                        self.current_gauge_pressure_mbar,
+                        message=(
+                            "Vacuum timer did not start. "
+                            f"Expected a {expected_duration_s}s command."
+                        ),
+                    )
             await self._poller.wait_next_poll()
 
-    async def wait_for_command_duration(self) -> None:
+    async def wait_for_command_duration(
+        self, expected_duration_s: Optional[float] = None
+    ) -> None:
         await self.wait_for_is_running()
-        task = self._loop.create_task(self._wait_for_command_duration())
+        task = self._loop.create_task(
+            self._wait_for_command_duration(expected_duration_s)
+        )
         self.make_cancellable(task)
         await self._map_err(task)
 
