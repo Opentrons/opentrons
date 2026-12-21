@@ -1982,7 +1982,8 @@ def test_detect_liquid_presence(
         )
     ).then_return(
         cmd.TryLiquidProbeResult.model_construct(
-            z_position=returned_from_engine,
+            valid=returned_from_engine is not None,
+            z_position=returned_from_engine or 0,
             position=object(),  # type: ignore[arg-type]
         )
     )

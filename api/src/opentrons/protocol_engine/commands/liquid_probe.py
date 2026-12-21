@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, NamedTuple, Optional, Type, Union
 
 from pydantic import Field
-from pydantic.json_schema import SkipJsonSchema
 from typing_extensions import Literal
 
 from opentrons_shared_data.errors.exceptions import (
@@ -89,13 +88,11 @@ class LiquidProbeResult(DestinationPositionResult):
 class TryLiquidProbeResult(DestinationPositionResult):
     """Result data from the execution of a `tryLiquidProbe` command."""
 
-    z_position: Union[LiquidTrackingType, SkipJsonSchema[None]] = Field(
-        ...,
-        description=(
-            "The Z coordinate, in mm, of the found liquid in deck space."
-            " If no liquid was found, `null` or omitted."
-        ),
-        json_schema_extra=_remove_default,
+    valid: bool = Field(
+        ..., description="Returns true if liquid was found and false if it was not."
+    )
+    z_position: LiquidTrackingType = Field(
+        ..., description="The Z coordinate, in mm, of the found liquid in deck space."
     )
 
 
@@ -409,7 +406,8 @@ class TryLiquidProbeImplementation(
         )
         return SuccessData(
             public=TryLiquidProbeResult(
-                z_position=z_pos,
+                valid=z_pos is not None,
+                z_position=z_pos or 0,
                 position=deck_point,
             ),
             state_update=state_update,
