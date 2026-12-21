@@ -1,9 +1,4 @@
 .container {
-  position: absolute;
-  z-index: var(--z-index-details);
-  right: 0;
-  bottom: var(--spacing-32);
-  left: 0;
   display: flex;
   overflow: visible;
   width: min(50rem, calc(100% - 2 * var(--spacing-40))); /* 800px max */
