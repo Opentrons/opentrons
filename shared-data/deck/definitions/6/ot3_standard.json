@@ -1169,7 +1169,7 @@
         "cutoutA1": ["A1"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 0
     },
     {
@@ -1184,7 +1184,7 @@
         "cutoutA2": ["A2"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 0
     },
     {
@@ -1199,7 +1199,7 @@
         "cutoutA3": ["A3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 0
     },
     {
@@ -1214,7 +1214,7 @@
         "cutoutA3": ["A3", "A4"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 0
     },
     {
@@ -1242,7 +1242,7 @@
         "cutoutA3": ["movableTrashA3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 40
     },
     {
@@ -1254,7 +1254,7 @@
         "cutoutD3": ["1ChannelWasteChute", "8ChannelWasteChute"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 124.5
     },
     {
@@ -1271,7 +1271,7 @@
         ]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 124.5
     },
     {
@@ -1283,7 +1283,7 @@
         "cutoutD3": ["1ChannelWasteChute", "8ChannelWasteChute", "D4"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 124.5
     },
     {
@@ -1301,7 +1301,7 @@
         ]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 124.5
     },
     {
@@ -1317,7 +1317,7 @@
         ]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 124.5
     },
     {
@@ -1335,7 +1335,7 @@
         ]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 124.5
     },
     {
@@ -1350,7 +1350,7 @@
         "cutoutA3": ["flexStackerModuleV1A4", "magneticBlockV1A3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 38.0
     },
     {
@@ -1369,7 +1369,7 @@
           }
         ]
       },
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 72.35
     },
     {
@@ -1416,7 +1416,7 @@
         "cutoutA3": ["heaterShakerV1A3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 18.95
     },
     {
@@ -1444,7 +1444,7 @@
         "cutoutA3": ["temperatureModuleV2A3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 9.0
     },
     {
@@ -1480,7 +1480,7 @@
         "cutoutA3": ["magneticBlockV1A3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 38.0
     },
     {
@@ -1495,7 +1495,7 @@
         "cutoutA3": ["magneticBlockV1A3", "A4"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 38.0
     },
     {
@@ -1510,7 +1510,7 @@
         "cutoutA3": ["absorbanceReaderV1A3", "absorbanceReaderV1LidDockA4"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 10.65
     },
     {
@@ -1525,7 +1525,7 @@
         "cutoutA3": ["flexStackerModuleV1A4", "A3"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 10.65
     },
     {
@@ -1537,7 +1537,7 @@
         "cutoutA3": ["vacuumModuleV1A3", "vacuumModuleV1DockA4"]
       },
       "fixtureGroup": {},
-      "moduleCaddyOrigin": [],
+      "moduleCaddyOrigin": [0, 0, 0],
       "height": 10.65
     }
   ],

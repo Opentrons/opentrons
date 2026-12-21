@@ -361,7 +361,7 @@ def test_get_fixture_height(decoy: Decoy) -> None:
             "mayMountTo": [],
             "displayName": "",
             "providesAddressableAreas": {},
-            "moduleCaddyOrigin": [],
+            "moduleCaddyOrigin": [0, 0, 0],
         }
     )
 
@@ -379,7 +379,7 @@ def test_get_fixture_height(decoy: Decoy) -> None:
             "mayMountTo": [],
             "displayName": "",
             "providesAddressableAreas": {},
-            "moduleCaddyOrigin": [],
+            "moduleCaddyOrigin": [0, 0, 0],
         }
     )
 

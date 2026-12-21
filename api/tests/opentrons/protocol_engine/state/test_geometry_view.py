@@ -1932,6 +1932,10 @@ def test_get_labware_grip_point_v3_definition(
     ).then_return(Point(x=101, y=102, z=103))
 
     decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_1)
+    ).then_return(Point(x=0, y=0, z=0))
+
+    decoy.when(
         mock_addressable_area_view.get_addressable_area(DeckSlotName.SLOT_1.id)
     ).then_return(MOCK_ADDRESSABLE_AREA)
 
@@ -2324,7 +2328,7 @@ def test_get_slot_item(
         displayName="Waste Chute Adapter for 96 Channel Pipette or Gripper",
         fixtureGroup={},
         expectOpentronsModuleSerialNumber=False,
-        moduleCaddyOrigin=[],
+        moduleCaddyOrigin=[0, 0, 0],
         height=124.5,
     )
     chute_area = AddressableArea(

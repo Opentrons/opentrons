@@ -465,13 +465,11 @@ class AddressableAreaView:
         fixture = self.get_fixture_by_deck_slot_name(slot_name=slot_name)
         if fixture is not None:
             module_caddy_origin = fixture["moduleCaddyOrigin"]
-            if len(module_caddy_origin) > 0:
-                return Point(
-                    x=module_caddy_origin[0],
-                    y=module_caddy_origin[1],
-                    z=module_caddy_origin[2],
-                )
-        # If this fixture doesn't contain a module caddy origin, return no offset
+            return Point(
+                x=module_caddy_origin[0],
+                y=module_caddy_origin[1],
+                z=module_caddy_origin[2],
+            )
         return Point(x=0, y=0, z=0)
 
     def get_addressable_area_offsets_from_cutout(
