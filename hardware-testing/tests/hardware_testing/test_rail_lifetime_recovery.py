@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import csv
 import json
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,8 @@ from hardware_testing.scripts.rail_lifetime_recovery import (
 )
 from opentrons_shared_data.errors.exceptions import (
     PythonException,
+    CommandTimedOutError,
+    UnmatchedTipPresenceStates,
     PositionUnknownError,
     EStopActivatedError,
     StallOrCollisionDetectedError,
@@ -52,7 +55,7 @@ def test_periodic_home_runs_only_after_completed_ejection(
         homes: list[tuple[bool, float]] = []
 
         async def build(**kwargs: Any) -> Any:
-            api = await original_build(**kwargs)
+            api: Any = await original_build(**kwargs)
             original_home = api.home
 
             async def home(*args: Any, **options: Any) -> None:
@@ -258,8 +261,9 @@ def test_auto_home_limit_pauses_without_inflating_completed_cycles(
 
 @pytest.mark.parametrize("failure", ["position", "stall"])
 @pytest.mark.parametrize("capacity", [200, 1000])
+@pytest.mark.parametrize("policy", ["auto-home", "continue"])
 def test_auto_home_preserves_attached_tips_until_rack_ejection(
-    failure: str, capacity: int, tmp_path: Path
+    failure: str, capacity: int, policy: str, tmp_path: Path
 ) -> None:
     """Home after lost steps, release existing tips at the rack, then retry the failed cycle."""
 
@@ -272,7 +276,7 @@ def test_auto_home_preserves_attached_tips_until_rack_ejection(
         injected = False
 
         async def build(**options: Any) -> Any:
-            api = await original_build(**options)
+            api: Any = await original_build(**options)
             original_home = api.home
 
             async def home(*args: Any, **kwargs: Any) -> None:
@@ -316,7 +320,7 @@ def test_auto_home_preserves_attached_tips_until_rack_ejection(
                 "--pipette",
                 str(capacity),
                 "--fault-policy",
-                "auto-home",
+                policy,
                 "--recovery-delay",
                 "0",
                 "--cycles",
@@ -658,7 +662,7 @@ def test_ninety_six_recovers_with_homing_and_retries_only_the_failed_cycle(
         captured: dict[str, Any] = {}
 
         async def build(**options: Any) -> Any:
-            api = await original_build(**options)
+            api: Any = await original_build(**options)
             api.home = AsyncMock(wraps=api.home)
             captured["api"] = api
             return api
@@ -715,5 +719,137 @@ def test_ninety_six_recovers_with_homing_and_retries_only_the_failed_cycle(
                     task.cancel()
                     with pytest.raises(asyncio.CancelledError):
                         await task
+
+    asyncio.run(run())
+
+
+def test_continue_default_only_for_hardware() -> None:
+    """Leave simulations fail-fast unless they explicitly request recovery."""
+    for argv, expected in [([], "continue"), (["--simulate"], "stop")]:
+        args = script._parser().parse_args(argv)
+        script._validate(args)
+        assert args.fault_policy == expected
+
+
+def _continue_args(path: Path) -> argparse.Namespace:
+    return script._parser().parse_args(
+        [
+            "--simulate",
+            "--cycles",
+            "1",
+            "--check-tip",
+            "--fault-policy",
+            "continue",
+            "--read-retries",
+            "1",
+            "--output-dir",
+            str(path),
+        ]
+    )
+
+
+def test_continue_missing_tip_read_does_not_repeat_q(tmp_path: Path) -> None:
+    """Retry the raw sensor only and keep both unavailable readings in the report."""
+    original = helpers_ot3.build_async_ot3_hardware_api
+    sensor = AsyncMock(
+        side_effect=[
+            CommandTimedOutError(),
+            TimeoutError(),
+            UnmatchedTipPresenceStates({0: 1, 1: 0}),
+        ]
+    )
+    checks: list[AsyncMock] = []
+
+    async def build(**kwargs: Any) -> Any:
+        api: Any = await original(**kwargs)
+        api._backend.get_tip_status = sensor
+        api.get_tip_presence_status = AsyncMock(wraps=api.get_tip_presence_status)
+        checks.append(api.get_tip_presence_status)
+        return api
+
+    with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build):
+        args = _continue_args(tmp_path)
+        args.skip_current_test = True  # Count only the two aging sensor checks.
+        asyncio.run(asyncio.wait_for(script._main(args), 5))
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    assert result["status"] == "completed" and result["completed_cycles"] == 1
+    assert result["fault_count"] == 0 and result["cycle_attempts"] == 1
+    assert result["tip_read_retries"] == 1
+    assert result["tip_checks"]["read_errors"] == result["read_warning_count"] == 2
+    assert sensor.await_count == 3 and checks[0].await_count == 2
+    with (run / "samples.csv").open() as output:
+        warnings = [row for row in csv.DictReader(output) if row["status"] == "WARN"]
+    assert [row["phase"] for row in warnings] == ["PickUp", "Eject"]
+    assert all(row["tip_check_result"] == "READ_ERROR" for row in warnings)
+    assert all(not row["tip_actual"] for row in warnings)
+    assert (
+        json.loads(warnings[0]["error_details_json"])["cause"]["type"] == "TimeoutError"
+    )
+
+
+def test_continue_missing_phase_sample(tmp_path: Path) -> None:
+    """A missing extra sample cannot trigger another aspiration or reuse stale data."""
+    original = script._plunger_position
+
+    async def read(api: Any, motion: PlungerRecorder) -> tuple[float, float]:
+        if motion.result["phase"] == "Aspirate":
+            raise CommandTimedOutError()
+        return await original(api, motion)
+
+    with patch.object(script, "_plunger_position", read):
+        asyncio.run(asyncio.wait_for(script._main(_continue_args(tmp_path)), 5))
+    run = next(tmp_path.iterdir())
+    result = json.loads((run / "summary.json").read_text())
+    assert result["completed_cycles"] == result["cycle_attempts"] == 1
+    assert result["read_warning_count"] == 1 and result["fault_count"] == 0
+    with (run / "samples.csv").open() as output:
+        rows = list(csv.DictReader(output))
+    assert len(rows) == 6
+    sample = rows[2]
+    assert sample["phase"] == "Aspirate" and sample["status"] == "WARN"
+    assert sample["plunger_sample_source"] == "unavailable"
+    assert not sample["plunger_motor_mm"] and not sample["plunger_sample_elapsed_s"]
+    assert json.loads(sample["error_details_json"])["type"] == "CommandTimedOutError"
+
+
+@pytest.mark.parametrize("phase", ["Home", "PickUp", "Aspirate"])
+def test_continue_motion_timeouts_require_confirmation(
+    phase: str, tmp_path: Path
+) -> None:
+    """Initial home, Q movement and liquid movement timeouts cannot become warnings."""
+    original = helpers_ot3.build_async_ot3_hardware_api
+
+    async def build(**kwargs: Any) -> Any:
+        api: Any = await original(**kwargs)
+        if phase == "Home":
+            api.home = AsyncMock(side_effect=TimeoutError("home"))
+        if phase == "PickUp":
+            api.get_tip_presence_status = AsyncMock(side_effect=TimeoutError("Q"))
+        return api
+
+    async def run() -> None:
+        with patch.object(
+            helpers_ot3, "build_async_ot3_hardware_api", build
+        ), patch.object(
+            script, "_liquid", AsyncMock(side_effect=TimeoutError("plunger"))
+        ):
+            task = asyncio.create_task(script._main(_continue_args(tmp_path)))
+            await asyncio.sleep(0)
+            directory = next(tmp_path.iterdir())
+            paused = await _paused(directory / "summary.json")
+            assert paused["completed_cycles"] == paused["read_warning_count"] == 0
+            assert paused["attempted_cycles"] == (0 if phase == "Home" else 1)
+            assert paused["phase"] == phase and paused["fault_count"] == 1
+            assert paused["auto_recovery_attempts"] == 0
+            save_json(
+                directory / "control.json",
+                {"action": "stop", "fault_id": paused["recovery_fault_id"]},
+            )
+            await asyncio.wait_for(task, 3)
+            assert (
+                json.loads((directory / "summary.json").read_text())["status"]
+                == "stopped"
+            )
 
     asyncio.run(run())

@@ -103,8 +103,9 @@ def test_protocol_preparation_and_system_dispense(
 
 @pytest.mark.parametrize("capacity", [200, 1000])
 @pytest.mark.parametrize("return_scale", [0.69, 0.71])
+@pytest.mark.parametrize("connect_speed", [None, 10.0, 45.0])
 def test_ninety_six_system_geometry_z_and_q_sequence(
-    capacity: int, return_scale: float, tmp_path: Path
+    capacity: int, return_scale: float, connect_speed: float | None, tmp_path: Path
 ) -> None:
     """Use saved motion settings and native Q pickup/drop plans between Z moves."""
     from hardware_testing.scripts import ninety_six_rail_lifetime_test as module
@@ -164,7 +165,9 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
         patch.object(helpers_ot3, "load_ot3_config", return_value=config) as loader,
         patch.object(helpers_ot3, "build_async_ot3_hardware_api", build),
     ):
-        asyncio.run(module._main(_args(module, "ninety_six", capacity, tmp_path)))
+        args = _args(module, "ninety_six", capacity, tmp_path)
+        args.connect_speed = connect_speed
+        asyncio.run(module._main(args))
         loader.assert_called_once_with()
     run = next(tmp_path.iterdir())
     result = json.loads((run / "summary.json").read_text())
@@ -190,7 +193,7 @@ def test_ninety_six_system_geometry_z_and_q_sequence(
     # Native return-tip height is also the working height on the fixed fixture.
     per_cycle = [
         ("Z", height, 37.0),
-        ("Z", connection, 37.0),
+        ("Z", connection, min(connect_speed or 37.0, 37.0)),
         ("Q", captured["pickup"].tip_action_moves),
         ("Z", liquid, 37.0),
     ]
@@ -698,6 +701,9 @@ def test_tip_checks_warn_without_failing_motion(
         return api
 
     args = _args(module, stem, 1000, tmp_path)
+    # This test isolates optional aging reads. QC has a separate mandatory precheck.
+    if stem == "ninety_six":
+        args.skip_current_test = True
     args.check_tip = sensor != "DISABLED"
     with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build):
         if sensor == "READ_ERROR":

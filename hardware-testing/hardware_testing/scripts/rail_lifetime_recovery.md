@@ -4,28 +4,45 @@
 
 ## 默认行为
 
+实机默认使用 `--fault-policy continue`。旧命令中如果写了 `--fault-policy auto-home`，请改成 `--fault-policy continue` 或删掉该选项。
+
 - `--check-tip` 状态不匹配仍只告警，不中止循环。
 - 位置查询抛出超时异常时，默认额外重试两次，间隔 0.25 秒；只重试查询，不重复运动。
-- 实机默认 `--fault-policy auto-home`：明确识别为柱塞 P_L 丢步、位置丢失或位置偏差时，停止运动、归档故障，自动 home 左侧 Z/P 和系统 Q，再返回系统退头高度，正常退掉当前吸头，重新执行未完成的那一轮。
+- 只有在运动已经完成后，额外的阶段末采样超时才记为 `WARN` 并继续。缺失的读数留空。运动前后必需的位置检查仍须通过。
+- 吸头传感器底层查询超时按 `--read-retries` 重试。重试耗尽、双传感器读数冲突或检测器缺失时，若 Q 已正常返回，记录 `READ_ERROR` 并继续。不会因补读重做 Q 动作。该轮只代表完成了动作，不能确认吸头状态或移液成功。
+- 启动回零或首次停车失败时，进程暂停在第 0 轮，人工确认后恢复并开始第 1 轮。参数、型号、序列号和工装范围检查失败时仍退出。
+- 明确识别为柱塞 P_L 丢步、位置丢失或位置偏差时，停止运动、归档故障，自动 home 左侧 Z/P 和系统 Q，再返回系统退头高度，正常退掉当前吸头，重新执行未完成的那一轮。
 - 自动恢复保留吸头装载状态直到正常退头完成，避免未退头就再次取头，也避免在 Z 高位退头散头。
 - 同一轮默认最多自动恢复 3 次，每次停止后等待 1 秒再 home；成功完成一轮后该轮重试次数清零。home/恢复过程失败、停止请求失败、超过次数，或其他未识别的故障会暂停，进程继续运行。
 - Z 碰撞、无法区分的 Q 卡滞、急停、编码器无效及通信/取消异常不冒充柱塞丢步自动继续；使用后面的人工恢复方式。失败轮不会计为完成。
 - Ctrl+C 和 SIGTERM（例如普通 `kill PID`）按主动中断处理，保存 `interruption.json`，正常清理退出，不把取消操作记成移液器故障。
 - 同一台机器上的第二个新版 96CH 脚本不能接管正在运行或暂停的进程。
 
-直接沿用原命令即可启用：
+后台运行示例
 
 ```bash
 nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
   --pipette 1000 --cycles 10000 --progress 1_4 --check-tip \
-  --fault-policy auto-home --max-auto-recoveries 3 --home-interval 50 \
+  --fault-policy continue --max-auto-recoveries 3 --home-interval 50 \
   > /data/logs/ninety_six_rail_lifetime_test.log 2>&1 < /dev/null &
 ```
 
-`--fault-policy pause` 可关闭自动 home，全部故障转人工恢复；`--fault-policy stop` 保留故障后退出的行为。
-仿真默认使用 stop；测试自动恢复时显式传入 `--fault-policy auto-home`。
+`--fault-policy auto-home` 保留原有的柱塞自动恢复逻辑，额外采样异常仍暂停。
+`--fault-policy pause` 关闭自动 home，循环故障转人工恢复。`--fault-policy stop` 在故障后退出。
+仿真默认使用 stop；测试新策略时显式传入 `--fault-policy continue`。
 `--max-auto-recoveries` 设置每个未完成轮次的自动恢复上限，`--recovery-delay` 设置停止后等待秒数。
 `--read-retries 0` 可关闭查询重试。初始化配置错误仍退出并说明原因。
+
+## 取头接合速度
+
+`--connect-speed` 单独限制从吸头架顶部到 Q 装头前的 Z 下降速度，单位为 mm/s。
+省略时沿用 Z 速度，指定时取该值和 Z 速度的较小值。接近、回撤和其他 Z 动作仍按原速度执行。
+该参数保留原取头深度、Q 装卸头动作、柱塞行程和吸排液设置，可能改变每轮耗时。
+例如在 Z 速度为 35 mm/s、接合行程为 7 mm 的工装上，`--connect-speed 10` 只将这 7 mm 降至 10 mm/s。
+
+`summary.json` 中的 `resolved_connect_speed_mm_s` 是实际使用的接合速度设置。
+取头阶段的故障记录包含 `pickup_substep`、`last_z_move` 和 `last_z_position`。
+最后一次有效反馈可能来自动作之前，不能据此推断故障发生的精确位置。
 
 ## 暂停后恢复
 
@@ -51,6 +68,10 @@ nohup python3 -u -m hardware_testing.scripts.ninety_six_rail_lifetime_test \
 应以落盘的最后完成轮数为准；不会开机自动恢复运动。
 
 ## 记录
+
+`summary.json.read_warning_count` 统计跳过的额外采样和吸头检测次数。
+`tip_read_retries` 和 `tip_checks.read_errors` 分别在发生时记录吸头传感器重试次数和缺失读数次数。
+在 `recovery_events.jsonl` 中查找 `read_warning` 可定位轮次、阶段、来源和异常详情。
 
 `summary.json` 记录 `fault_count`、`recovery_count`、`cycle_attempts`、`position_read_retries`，
 以及 `auto_recovery_attempts`、`auto_recovery_count`（分别为自动恢复尝试次数及成功次数）。
