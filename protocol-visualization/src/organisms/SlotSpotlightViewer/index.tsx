@@ -28,7 +28,8 @@ import type {
 } from '@opentrons/step-generation'
 import type { AppType } from '../../types'
 
-// Note: use the desktop app's sizes
+// Note: use the desktop app's sizes.
+// TODO: size this web modal to content as part of the OAI work.
 const DEFAULT_WIDTH_PX = 500
 const DEFAULT_HEIGHT_PX = 464
 

@@ -17,6 +17,8 @@ import type {
 import type { InvariantContext, RobotState } from '@opentrons/step-generation'
 import type { SecondaryWindowDetails } from '../types'
 
+const WINDOW_WIDTH_PX = 500
+
 interface StepDetailViewerDetails extends SecondaryWindowDetails {
   type: 'step-detail-viewer'
 }
@@ -101,10 +103,10 @@ export function createStepDetailViewerUi({
 
   const stepDetailViewerWindow = new BrowserWindow({
     ...SECONDARY_WINDOW_OPTS,
-    width: 500,
-    height: 464,
-    minWidth: 500,
-    minHeight: 464,
+    width: WINDOW_WIDTH_PX,
+    minWidth: WINDOW_WIDTH_PX,
+    // Allow fit-to-content
+    minHeight: 0,
   })
 
   stepDetailViewerWindow.once('ready-to-show', () => {
