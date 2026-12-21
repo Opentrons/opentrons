@@ -802,15 +802,10 @@ def _parent_origin_to_well_grid_well_center_feature(
     well_grid_as_parent = parent_deck_item.features.get("moduleWellGrid96AsParent")
     assert well_grid_as_parent is not None
 
-    # This sums the distance from the parent origin to caddy origin with the offset from
-    # caddy origin to the module's footprint (where it comes to rest int he caddy) and the
-    # offset from the module's footprint origin to the top-center of the module's Well Grid A1.
+    # This sums the distance from the parent origin to the module's footprint (where it
+    # comes to rest in the caddy) and the offset from the module's footprint origin to
+    # the top-center of the module's Well Grid A1.
 
-    caddy_origin = Point(
-        x=well_grid_as_parent["caddyOrigin"]["caddyOriginX"],
-        y=well_grid_as_parent["caddyOrigin"]["caddyOriginY"],
-        z=well_grid_as_parent["caddyOrigin"]["caddyOriginZ"],
-    )
     module_footprint_offset = Point(
         x=well_grid_as_parent["moduleOrigin"]["moduleFootprintX"],
         y=well_grid_as_parent["moduleOrigin"]["moduleFootprintY"],
@@ -823,7 +818,7 @@ def _parent_origin_to_well_grid_well_center_feature(
         z=well_grid_as_parent["floorZ"] + well_grid_as_parent["topZ"],
     )
 
-    return caddy_origin + module_footprint_offset + well_grid_a1_center
+    return module_footprint_offset + well_grid_a1_center
 
 
 def _well_grid_well_center_to_child_origin(

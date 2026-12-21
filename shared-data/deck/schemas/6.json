@@ -364,6 +364,11 @@
               }
             }
           },
+          "moduleCaddyOrigin": {
+            "description": "The relative offset to the origin of the module caddy in which a module ficture lies.",
+            "ref": "#/definitions/xyzArray"
+          },
+
           "height": {
             "description": "The vertical distance (mm) from the cutout fixture's origin to its tallest physical feature that an instrument could collide with.",
             "type": "number"

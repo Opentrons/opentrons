@@ -2324,6 +2324,7 @@ def test_get_slot_item(
         displayName="Waste Chute Adapter for 96 Channel Pipette or Gripper",
         fixtureGroup={},
         expectOpentronsModuleSerialNumber=False,
+        moduleCaddyOrigin=[],
         height=124.5,
     )
     chute_area = AddressableArea(

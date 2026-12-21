@@ -69,25 +69,6 @@
         }
       }
     },
-    "caddyOriginOffset": {
-      "type": "object",
-      "required": ["caddyOriginX", "caddyOriginY", "caddyOriginZ"],
-      "additionalProperties": false,
-      "properties": {
-        "caddyOriginX": {
-          "description": "+x relative to the module caddy origin.",
-          "type": "number"
-        },
-        "caddyOriginY": {
-          "description": "+y relative to the module caddy origin.",
-          "type": "number"
-        },
-        "caddyOriginZ": {
-          "description": "+z relative to the module caddy origin.",
-          "type": "number"
-        }
-      }
-    },
     "moduleFootprintOffset": {
       "type": "object",
       "required": ["moduleFootprintX", "moduleFootprintY", "moduleFootprintZ"],
@@ -252,10 +233,6 @@
             "moduleCorrectiveOffset": {
               "description": "The +x,+y,+z coordinate offset from the module's origin by which well positions may be corrected. Inferred from historical extent positions of the module relative to coordinates of module's wells.",
               "$ref": "#/definitions/vector3D"
-            },
-            "caddyOrigin": {
-              "description": "The relative offset to the origin of the module caddy.",
-              "$ref": "#/definitions/caddyOriginOffset"
             },
             "moduleOrigin": {
               "description": "The relative distance from the module's caddy origin to the module footprint origin.",

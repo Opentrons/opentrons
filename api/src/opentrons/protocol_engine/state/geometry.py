@@ -953,6 +953,10 @@ class GeometryView:
             assert isinstance(labware_definition, LabwareDefinition3)
 
             aa_origin = self._addressable_areas.get_addressable_area_position(aa_name)
+            caddy_origin = self._addressable_areas.get_fixture_caddy_origin(
+                slot_name=addressable_area.base_slot
+            )
+
             lw_origin_to_lw_center = self._get_lw_origin_to_lw_center(
                 labware_definition
             )
@@ -962,7 +966,12 @@ class GeometryView:
                 z=grip_z_from_lw_origin,
             )
 
-            return aa_origin + aa_origin_to_lw_origin + lw_origin_to_lw_grip_center
+            return (
+                aa_origin
+                + caddy_origin
+                + aa_origin_to_lw_origin
+                + lw_origin_to_lw_grip_center
+            )
 
     def _get_lw_origin_to_lw_center(
         self, labware_definition: LabwareDefinition

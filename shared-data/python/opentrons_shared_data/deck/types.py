@@ -143,6 +143,7 @@ class CutoutFixture(TypedDict):
     displayName: str
     providesAddressableAreas: Dict[str, List[str]]
     fixtureGroup: Dict[str, List[Dict[str, str]]]
+    moduleCaddyOrigin: List[float]
     height: float
 
 

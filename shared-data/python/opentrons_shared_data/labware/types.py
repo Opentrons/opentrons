@@ -215,12 +215,6 @@ class MagneticBlockWellAsParentFeature(TypedDict):
     a1CenterY: float
 
 
-class CaddyOriginOffset(TypedDict):
-    caddyOriginX: float
-    caddyOriginY: float
-    caddyOriginZ: float
-
-
 class ModuleOriginOffset(TypedDict):
     moduleFootprintX: float
     moduleFootprintY: float
@@ -228,7 +222,6 @@ class ModuleOriginOffset(TypedDict):
 
 
 class ModuleWellGrid96AsParentFeature(TypedDict):
-    caddyOrigin: CaddyOriginOffset
     moduleOrigin: ModuleOriginOffset
     topZ: float
     floorZ: float
