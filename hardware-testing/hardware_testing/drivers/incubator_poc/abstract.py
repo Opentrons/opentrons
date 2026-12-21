@@ -93,6 +93,20 @@ class AbstractIncubatorPocDriver(Protocol):
         """Move axis by the given distance in mm."""
         ...
 
+    async def move_to_position(
+        self, axis: IncubatorPocAxis, position: float, params: MoveParams | None = None
+    ) -> MoveResult:
+        """Move axis to an absolute position in mm, relative to its home (0)."""
+        ...
+
+    def get_current_position(self, axis: IncubatorPocAxis) -> Optional[float]:
+        """Get the tracked absolute position of an axis, or None if unknown."""
+        ...
+
+    def set_current_position(self, axis: IncubatorPocAxis, position: float) -> None:
+        """Set the tracked absolute position of an axis without moving it."""
+        ...
+
     async def move_to_limit_switch(
         self, axis: IncubatorPocAxis, direction: Direction, params: MoveParams | None = None
     ) -> MoveResult:

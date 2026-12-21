@@ -29,6 +29,9 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
         self._motor_registers: Dict[IncubatorPocAxis, Dict[int, int]] = {
             a: {} for a in IncubatorPocAxis
         }
+        self._positions: Dict[IncubatorPocAxis, Optional[float]] = {
+            a: 0.0 for a in IncubatorPocAxis
+        }
 
     def set_limit_switch(self, status: LimitSwitchStatus) -> None:
         self._limit_switch_status = status
@@ -125,7 +128,26 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
         self, axis: IncubatorPocAxis, distance: float, params: MoveParams | None = None
     ) -> MoveResult:
         """Move axis by the given distance in mm."""
+        current = self._positions[axis]
+        if current is not None:
+            self._positions[axis] = current + distance
         return MoveResult.NO_ERROR
+
+    @ensure_yield
+    async def move_to_position(
+        self, axis: IncubatorPocAxis, position: float, params: MoveParams | None = None
+    ) -> MoveResult:
+        """Move axis to an absolute position in mm, relative to its home (0)."""
+        self._positions[axis] = position
+        return MoveResult.NO_ERROR
+
+    def get_current_position(self, axis: IncubatorPocAxis) -> Optional[float]:
+        """Get the tracked absolute position of an axis, or None if unknown."""
+        return self._positions[axis]
+
+    def set_current_position(self, axis: IncubatorPocAxis, position: float) -> None:
+        """Set the tracked absolute position of an axis without moving it."""
+        self._positions[axis] = position
 
     @ensure_yield
     async def move_to_limit_switch(
