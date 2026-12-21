@@ -2660,7 +2660,7 @@ class InstrumentCore(AbstractInstrument[WellCore, LabwareCore]):
 
         self._protocol_core.set_last_location(location=loc, mount=self.get_mount())
 
-        return result.z_position is not None
+        return result.valid
 
     def get_minimum_liquid_sense_height(self) -> float:
         attached_tip = self._engine_client.state.pipettes.get_attached_tip(

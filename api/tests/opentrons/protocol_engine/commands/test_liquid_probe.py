@@ -246,8 +246,18 @@ async def test_liquid_probe_implementation(
     result = await subject.execute(data)
 
     assert type(result.public) is result_type  # Pydantic v1 only compares the fields.
+    if isinstance(subject, TryLiquidProbeImplementation):
+        public_result: Union[TryLiquidProbeResult, LiquidProbeResult] = (
+            TryLiquidProbeResult(
+                valid=True, z_position=15.0, position=DeckPoint(x=1, y=2, z=3)
+            )
+        )
+    else:
+        public_result = LiquidProbeResult(
+            z_position=15.0, position=DeckPoint(x=1, y=2, z=3)
+        )
     assert result == SuccessData(
-        public=result_type(z_position=15.0, position=DeckPoint(x=1, y=2, z=3)),
+        public=public_result,
         state_update=update_types.StateUpdate(
             pipette_location=update_types.PipetteLocationUpdate(
                 pipette_id="abc",
@@ -395,7 +405,8 @@ async def test_liquid_not_found_error(
     else:
         assert result == SuccessData(
             public=TryLiquidProbeResult(
-                z_position=None,
+                valid=False,
+                z_position=0,
                 position=DeckPoint(x=position.x, y=position.y, z=position.z),
             ),
             state_update=expected_state_update,
