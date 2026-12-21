@@ -1,7 +1,9 @@
 ARG PLATFORM=linux/amd64
 
-# uv 0.11.17 multi-arch index. The binary is only used in the dependency stage.
-FROM --platform=$PLATFORM ghcr.io/astral-sh/uv:0.11.17@sha256:03bdc89bb9798628846e60c3a9ad19006c8c3c724ccd2985a33145c039a0577b AS uv
+# uv 0.12.1 multi-arch index. Keep in sync with repo-root uv.toml and [tool.uv] required-version.
+# linux/amd64 image within that index: sha256:f6edac8c6d516a01a5387a8655c97481e0db46dd0a62ab62f41e5b2294376f6e
+# The binary is only used in the dependency stage.
+FROM --platform=$PLATFORM ghcr.io/astral-sh/uv:0.12.1@sha256:cf4eedcaa81655197f625739489effcbe71b61ceb1506f332c3facae5deceded AS uv
 
 # python:3.12-slim multi-arch index, pinned 2026-09-29.
 # linux/amd64 image within that index: sha256:44ff437bba879d4941b710a369a8f19266aea34b29002807f0c487fabc9eec9b
