@@ -13,6 +13,7 @@ from opentrons.hardware_control.modules.flex_stacker import (
     STACKER_MOTION_CONFIG,
     STALLGUARD_CONFIG,
 )
+from opentrons.drivers.flex_stacker.errors import UnexpectedLimitSwitch
 from opentrons.drivers.flex_stacker.types import StackerAxis, Direction
 from opentrons_shared_data.errors.exceptions import FlexStackerStallError
 
@@ -95,7 +96,7 @@ async def test_extend_cycle(
                 0,
                 HOME_CURRENT,
             )
-        except Exception:
+        except (UnexpectedLimitSwitch, FlexStackerStallError):
             pass
         # If limit switch is triggered, we did not stall
         if await stacker._driver.get_limit_switch(TEST_AXIS, Direction.EXTEND):
@@ -154,7 +155,7 @@ async def test_retract_cycle(
                 0,
                 HOME_CURRENT,
             )
-        except Exception:
+        except (UnexpectedLimitSwitch, FlexStackerStallError):
             pass
         # If limit switch is triggered, we did not stall
         if await stacker._driver.get_limit_switch(TEST_AXIS, Direction.RETRACT):

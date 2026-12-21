@@ -13,6 +13,7 @@ from opentrons.hardware_control.modules.flex_stacker import (
     FlexStacker,
     STACKER_MOTION_CONFIG,
 )
+from opentrons.drivers.flex_stacker.errors import UnexpectedLimitSwitch
 from opentrons.drivers.flex_stacker.types import StackerAxis, Direction
 from opentrons_shared_data.errors.exceptions import FlexStackerStallError
 
@@ -84,7 +85,7 @@ async def test_cycle_per_direction(
                 0,
                 HOME_CURRENT,
             )
-        except Exception:
+        except (UnexpectedLimitSwitch, FlexStackerStallError):
             pass
 
         # Limit switch only has a retract limit switch

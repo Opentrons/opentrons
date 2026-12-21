@@ -50,6 +50,7 @@ class TestConfig:
 
     simulate: bool
     tests: Dict[TestSection, Callable]
+    parallel: int = 1
 
 
 TESTS = [
