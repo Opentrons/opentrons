@@ -20,8 +20,10 @@
 .controls_container {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
+  padding-bottom: var(--spacing-32)
 }
 
 .side_column {
