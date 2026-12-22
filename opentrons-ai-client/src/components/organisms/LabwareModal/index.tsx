@@ -37,6 +37,8 @@ const ORDERED_CATEGORIES: string[] = [
   'tipRack',
   'tubeRack',
   'wellPlate',
+  'lid',
+  'filterPlate',
   'reservoir',
   'aluminumBlock',
   'adapter',
@@ -171,7 +173,7 @@ export function LabwareModal({
                   gridGap={SPACING.spacing4}
                   paddingTop={SPACING.spacing8}
                   overflowY="auto"
-                  maxHeight="500px"
+                  maxHeight="450px"
                 >
                   {ORDERED_CATEGORIES.map(category => {
                     const isPopulated = populatedCategories[category]
