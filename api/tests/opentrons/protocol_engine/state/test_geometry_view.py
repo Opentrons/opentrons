@@ -604,6 +604,9 @@ def test_get_labware_origin_position_with_lw_definition3(
     decoy.when(
         mock_addressable_area_view.get_addressable_area_position(DeckSlotName.SLOT_3.id)
     ).then_return(Point(1, 2, 3))
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
 
     result = subject.get_labware_origin_position("labware-id")
 
@@ -641,6 +644,9 @@ def test_get_labware_highest_z(
     decoy.when(
         mock_addressable_area_view.get_addressable_area_position(DeckSlotName.SLOT_3.id)
     ).then_return(slot_pos)
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
     decoy.when(mock_labware_view.get_definition("labware-id")).then_return(
         _MOCK_LABWARE_DEFINITION3
     )
@@ -684,6 +690,9 @@ def test_get_module_labware_highest_z(
             "magneticModuleV2Slot3"
         )
     ).then_return(slot_pos)
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
     decoy.when(mock_module_view.get_location("module-id")).then_return(
         DeckSlotLocation(slotName=DeckSlotName.SLOT_3)
     )
@@ -1186,6 +1195,9 @@ def test_get_highest_z_in_slot_with_labware_stack_on_module(
             "magneticModuleV2Slot3"
         )
     ).then_return(Point(11, 22, 33))
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
     decoy.when(mock_module_view.is_column_4_module(module_on_slot.model)).then_return(
         False
     )

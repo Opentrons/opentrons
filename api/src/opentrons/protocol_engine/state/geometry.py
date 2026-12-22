@@ -396,7 +396,18 @@ class GeometryView:
         )
         module_cal_offset = self._get_calibrated_module_offset(location)
 
-        return slot_front_left + stackup_origin_to_lw_origin + module_cal_offset
+        caddy_origin = Point(x=0, y=0, z=0)
+        if isinstance(definition, LabwareDefinition3):
+            caddy_origin = self._addressable_areas.get_fixture_caddy_origin(
+                slot_name=addressable_area.base_slot
+            )
+
+        return (
+            slot_front_left
+            + stackup_origin_to_lw_origin
+            + module_cal_offset
+            + caddy_origin
+        )
 
     def _get_stackup_lw_info_top_to_bottom(
         self, labware_definition: LabwareDefinition, location: LabwareLocation
