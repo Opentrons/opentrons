@@ -13,7 +13,6 @@ export const fontWeightBold = '700'
 const isWebPlatform =
   typeof document !== 'undefined' &&
   document.documentElement.dataset.platform === 'web'
-console.log('web platform', isWebPlatform)
 
 // Display styles
 const fontFamilyDisplay = fontFamily
