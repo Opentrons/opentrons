@@ -319,6 +319,7 @@
           "displayName",
           "providesAddressableAreas",
           "fixtureGroup",
+          "moduleCaddyOrigin",
           "height"
         ],
         "properties": {

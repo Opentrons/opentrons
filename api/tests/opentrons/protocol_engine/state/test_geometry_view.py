@@ -2021,6 +2021,9 @@ def test_get_labware_grip_point_v3_on_labware(
             location=DeckSlotLocation(slotName=DeckSlotName.SLOT_4),
         )
     )
+    decoy.when(
+        mock_addressable_area_view.get_addressable_area(DeckSlotName.SLOT_4.id)
+    ).then_return(MOCK_ADDRESSABLE_AREA)
     decoy.when(mock_labware_view.get_definition("below-id")).then_return(
         sentinel.below_definition
     )
@@ -2032,6 +2035,12 @@ def test_get_labware_grip_point_v3_on_labware(
     decoy.when(
         mock_addressable_area_view.get_addressable_area_position(DeckSlotName.SLOT_4.id)
     ).then_return(Point(x=5, y=9, z=10))
+
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(
+            MOCK_ADDRESSABLE_AREA.base_slot
+        )
+    ).then_return(Point(x=0, y=0, z=0))
 
     decoy.when(
         mock_addressable_area_view.get_addressable_area(DeckSlotName.SLOT_4.id)

@@ -17,8 +17,7 @@
       "topZ": 10.96,
       "floorZ": 98.0,
       "a1CenterX": 14.375,
-      "a1CenterY": -77.98,
-      "$dev_comment": "Measurements are based on the offset from CutoutB1 to the caddy origin of the TC + the offset from the caddy origin to the center of Well Grid A1."
+      "a1CenterY": -77.98
     }
   },
   "dimensions": {
