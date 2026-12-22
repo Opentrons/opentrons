@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { useFormContext } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
-import reduce from 'lodash/reduce'
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useFormContext } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import reduce from "lodash/reduce";
 
 import {
   COLORS,
@@ -18,50 +18,52 @@ import {
   SecondaryButton,
   SPACING,
   StyledText,
-} from '@opentrons/components'
-import { getLabwareDefURI } from '@opentrons/shared-data'
+} from "@opentrons/components";
+import { getLabwareDefURI } from "@opentrons/shared-data";
 
-import { ListButtonCheckbox } from '/ai-client/components/atoms/ListButtonCheckbox/ListButtonCheckbox'
-import { getOnlyLatestDefs } from '/ai-client/resources/utils'
+import { ListButtonCheckbox } from "/ai-client/components/atoms/ListButtonCheckbox/ListButtonCheckbox";
+import { getOnlyLatestDefs } from "/ai-client/resources/utils";
 
-import { LABWARES_FIELD_NAME } from '../LabwareLiquidsSection'
+import { LABWARES_FIELD_NAME } from "../LabwareLiquidsSection";
 
-import type { ChangeEvent } from 'react'
+import type { ChangeEvent } from "react";
 import type {
   LabwareDefByDefURI,
   LabwareDefinition,
-} from '@opentrons/shared-data'
-import type { DisplayLabware } from '../LabwareLiquidsSection'
+} from "@opentrons/shared-data";
+import type { DisplayLabware } from "../LabwareLiquidsSection";
 
 const ORDERED_CATEGORIES: string[] = [
-  'tipRack',
-  'tubeRack',
-  'wellPlate',
-  'reservoir',
-  'aluminumBlock',
-  'adapter',
-]
+  "tipRack",
+  "tubeRack",
+  "wellPlate",
+  "lid",
+  "filterPlate",
+  "reservoir",
+  "aluminumBlock",
+  "adapter",
+];
 
 export function LabwareModal({
   displayLabwareModal,
   setDisplayLabwareModal,
 }: {
-  displayLabwareModal: boolean
-  setDisplayLabwareModal: (value: boolean) => void
+  displayLabwareModal: boolean;
+  setDisplayLabwareModal: (value: boolean) => void;
 }): JSX.Element | null {
-  const { t } = useTranslation('create_protocol')
-  const { watch, setValue } = useFormContext()
-  const [searchTerm, setSearchTerm] = useState<string>('')
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
-  const labwares: DisplayLabware[] = watch(LABWARES_FIELD_NAME) ?? []
+  const { t } = useTranslation("create_protocol");
+  const { watch, setValue } = useFormContext();
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const labwares: DisplayLabware[] = watch(LABWARES_FIELD_NAME) ?? [];
   const [selectedLabwares, setSelectedLabwares] = useState<string[]>(
-    labwares.map(lw => lw.labwareURI)
-  )
+    labwares.map((lw) => lw.labwareURI),
+  );
 
   const searchFilter = (termToCheck: string): boolean =>
-    termToCheck.toLowerCase().includes(searchTerm.toLowerCase())
+    termToCheck.toLowerCase().includes(searchTerm.toLowerCase());
 
-  const defs = getOnlyLatestDefs()
+  const defs = getOnlyLatestDefs();
 
   const labwareByCategory: Record<string, LabwareDefinition[]> = useMemo(
     () => {
@@ -71,67 +73,67 @@ export function LabwareModal({
       >(
         defs,
         (acc, def) => {
-          const category = def.metadata.displayCategory
+          const category = def.metadata.displayCategory;
           return {
             ...acc,
             [category]: [...(acc[category] ?? []), def],
-          }
+          };
         },
-        {}
-      )
+        {},
+      );
 
       // Sort each category's labware by display name in place
       for (const category in groupedLabware) {
         groupedLabware[category].sort((a, b) =>
-          a.metadata.displayName.localeCompare(b.metadata.displayName)
-        )
+          a.metadata.displayName.localeCompare(b.metadata.displayName),
+        );
       }
 
-      return groupedLabware
+      return groupedLabware;
     },
     // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  )
+    [],
+  );
 
   const populatedCategories: Record<string, boolean> = useMemo(
     () =>
       ORDERED_CATEGORIES.reduce((acc, category) => {
         return category in labwareByCategory &&
-          labwareByCategory[category].some(lw =>
-            searchFilter(lw.metadata.displayName as string)
+          labwareByCategory[category].some((lw) =>
+            searchFilter(lw.metadata.displayName as string),
           )
           ? {
               ...acc,
               [category]: labwareByCategory[category],
             }
-          : acc
+          : acc;
       }, {}),
     // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [labwareByCategory, searchTerm]
-  )
+    [labwareByCategory, searchTerm],
+  );
 
   useEffect(
     () => {
       if (displayLabwareModal) {
-        setSelectedLabwares(labwares.map(lw => lw.labwareURI))
+        setSelectedLabwares(labwares.map((lw) => lw.labwareURI));
       }
     },
     // FIXME(2026-03-03): Supply all missing dependencies, if it's safe. If it's unsafe, explain why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayLabwareModal]
-  )
+    [displayLabwareModal],
+  );
 
   const handleCategoryClick = (category: string): void => {
-    setSelectedCategory(selectedCategory === category ? null : category)
-  }
+    setSelectedCategory(selectedCategory === category ? null : category);
+  };
 
   return (
     <>
       {displayLabwareModal &&
         createPortal(
-          <Modal type="info" title={t('add_opentrons_labware')}>
+          <Modal type="info" title={t("add_opentrons_labware")}>
             <Flex flexDirection={DIRECTION_COLUMN}>
               <Flex flexDirection={DIRECTION_COLUMN} gridGap={SPACING.spacing8}>
                 <Flex
@@ -139,14 +141,14 @@ export function LabwareModal({
                   gridGap={SPACING.spacing8}
                 >
                   <StyledText desktopStyle="bodyDefaultSemiBold">
-                    {t('add_labware')}
+                    {t("add_labware")}
                   </StyledText>
                   <InputField
                     value={searchTerm}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                      setSearchTerm(e.target.value)
+                      setSearchTerm(e.target.value);
                     }}
-                    placeholder={t('search_for_labware_placeholder')}
+                    placeholder={t("search_for_labware_placeholder")}
                     size="medium"
                     leftElement={
                       <Icon
@@ -160,7 +162,7 @@ export function LabwareModal({
                         name="close"
                         size="1.75rem"
                         onClick={() => {
-                          setSearchTerm('')
+                          setSearchTerm("");
                         }}
                       />
                     }
@@ -171,10 +173,10 @@ export function LabwareModal({
                   gridGap={SPACING.spacing4}
                   paddingTop={SPACING.spacing8}
                   overflowY="auto"
-                  maxHeight="500px"
+                  maxHeight="450px"
                 >
-                  {ORDERED_CATEGORIES.map(category => {
-                    const isPopulated = populatedCategories[category]
+                  {ORDERED_CATEGORIES.map((category) => {
+                    const isPopulated = populatedCategories[category];
                     if (isPopulated) {
                       return (
                         <ListButton
@@ -182,7 +184,7 @@ export function LabwareModal({
                           type="noActive"
                           maxWidth="100% !important"
                           onClick={() => {
-                            handleCategoryClick(category)
+                            handleCategoryClick(category);
                           }}
                         >
                           <Flex id={`${category}`} width="100%">
@@ -193,12 +195,12 @@ export function LabwareModal({
                               {labwareByCategory[category]?.map(
                                 (labwareDef, index) => {
                                   const labwareURI: string =
-                                    getLabwareDefURI(labwareDef)
+                                    getLabwareDefURI(labwareDef);
                                   const loadName =
-                                    labwareDef.parameters.loadName
+                                    labwareDef.parameters.loadName;
                                   const isMatch = searchFilter(
-                                    labwareDef.metadata.displayName as string
-                                  )
+                                    labwareDef.metadata.displayName as string,
+                                  );
                                   if (isMatch) {
                                     return (
                                       <Fragment
@@ -210,35 +212,35 @@ export function LabwareModal({
                                             labwareDef.metadata.displayName
                                           }
                                           buttonValue={labwareURI}
-                                          onChange={e => {
-                                            e.stopPropagation()
+                                          onChange={(e) => {
+                                            e.stopPropagation();
 
                                             setSelectedLabwares(
                                               selectedLabwares.includes(
-                                                labwareURI
+                                                labwareURI,
                                               )
                                                 ? selectedLabwares.filter(
-                                                    lw => lw !== labwareURI
+                                                    (lw) => lw !== labwareURI,
                                                   )
                                                 : [
                                                     ...selectedLabwares,
                                                     labwareURI,
-                                                  ]
-                                            )
+                                                  ],
+                                            );
                                           }}
                                           isSelected={selectedLabwares.includes(
-                                            labwareURI
+                                            labwareURI,
                                           )}
                                         />
                                       </Fragment>
-                                    )
+                                    );
                                   }
-                                }
+                                },
                               )}
                             </ListButtonAccordion>
                           </Flex>
                         </ListButton>
-                      )
+                      );
                     }
                   })}
                 </Flex>
@@ -251,44 +253,44 @@ export function LabwareModal({
               >
                 <SecondaryButton
                   onClick={() => {
-                    setDisplayLabwareModal(false)
-                    setSelectedLabwares(labwares.map(lw => lw.labwareURI))
-                    setSelectedCategory(null)
+                    setDisplayLabwareModal(false);
+                    setSelectedLabwares(labwares.map((lw) => lw.labwareURI));
+                    setSelectedCategory(null);
                   }}
                 >
-                  {t('labwares_cancel_label')}
+                  {t("labwares_cancel_label")}
                 </SecondaryButton>
                 <PrimaryButton
                   onClick={() => {
-                    setDisplayLabwareModal(false)
+                    setDisplayLabwareModal(false);
                     setValue(
                       LABWARES_FIELD_NAME,
                       [
-                        ...selectedLabwares.map(labwareURI => {
+                        ...selectedLabwares.map((labwareURI) => {
                           const existingLabware = labwares.find(
-                            lw => lw.labwareURI === labwareURI
-                          )
+                            (lw) => lw.labwareURI === labwareURI,
+                          );
                           return {
                             labwareURI,
                             count:
                               existingLabware != null
                                 ? existingLabware.count
                                 : 1,
-                          }
+                          };
                         }),
                       ],
-                      { shouldValidate: true }
-                    )
-                    setSelectedCategory(null)
+                      { shouldValidate: true },
+                    );
+                    setSelectedCategory(null);
                   }}
                 >
-                  {t('labwares_save_label')}
+                  {t("labwares_save_label")}
                 </PrimaryButton>
               </Flex>
             </Flex>
           </Modal>,
-          global.document.body
+          global.document.body,
         )}
     </>
-  )
+  );
 }
