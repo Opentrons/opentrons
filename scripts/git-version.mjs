@@ -16,7 +16,7 @@
 // given project that currently exists in the monorepo.
 import { dirname } from 'path'
 import { fileURLToPath } from 'url'
-import git from 'simple-git'
+import { simpleGit as git } from 'simple-git'
 
 const REPO_BASE = dirname(dirname(fileURLToPath(import.meta.url)))
 
