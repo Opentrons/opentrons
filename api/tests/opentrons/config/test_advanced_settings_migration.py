@@ -9,7 +9,7 @@ from opentrons.config.advanced_settings import _ensure, _migrate
 
 @pytest.fixture
 def migrated_file_version() -> int:
-    return 46
+    return 47
 
 
 # make sure to set a boolean value in default_file_settings only if
@@ -32,8 +32,8 @@ def default_file_settings() -> Dict[str, Any]:
         "enableOEMMode": None,
         "enablePerformanceMetrics": None,
         "disableFlexStackerLabwareDetection": None,
-        "enableProtocolSubprocess": False,
-        "enableHardwareSubprocess": False,
+        "enableProtocolSubprocess": True,
+        "enableHardwareSubprocess": True,
         "alwaysRunProtocolAsUser": False,
         "internal96chAttach": False,
         "disableVacuumModuleWasteDetection": None,
@@ -551,6 +551,19 @@ def v46_config(v45_config: Dict[str, Any]) -> Dict[str, Any]:
     return r
 
 
+@pytest.fixture
+def v47_config(v46_config: Dict[str, Any]) -> Dict[str, Any]:
+    r = v46_config.copy()
+    r.update(
+        {
+            "_version": 47,
+            "enableProtocolSubprocess": True,
+            "enableHardwareSubprocess": True,
+        }
+    )
+    return r
+
+
 @pytest.fixture(
     params=[
         lazy_fixture("empty_settings"),
@@ -601,6 +614,7 @@ def v46_config(v45_config: Dict[str, Any]) -> Dict[str, Any]:
         lazy_fixture("v44_config"),
         lazy_fixture("v45_config"),
         lazy_fixture("v46_config"),
+        lazy_fixture("v47_config"),
     ],
 )
 def old_settings(request: SubRequest) -> Dict[str, Any]:
