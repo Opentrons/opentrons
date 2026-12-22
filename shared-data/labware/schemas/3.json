@@ -772,6 +772,25 @@
               "$ref": "#/definitions/vector3D"
             }
           }
+        },
+        "wellGrid96AsChild": {
+          "description": "The offset off the child's well A1 center from parent well grid's well A1 center.",
+          "type": "object",
+          "required": ["a1CenterX", "a1CenterY"],
+          "properties": {
+            "a1CenterX": {
+              "description": "The +x-coordinate in mm from the center of the well grid A1 to the center of the labware's A1.",
+              "type": "number"
+            },
+            "a1CenterY": {
+              "description": "The +y-coordinate in mm from the center of the well grid A1 to the center of the labware's A1.",
+              "type": "number"
+            },
+            "zOverlap": {
+              "description": "The +z-overlap in mm representing the overlap height between labware and parent well grid.",
+              "type": "number"
+            }
+          }
         }
       }
     },

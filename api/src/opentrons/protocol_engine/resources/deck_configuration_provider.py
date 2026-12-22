@@ -3,7 +3,9 @@
 from typing import List, Set, Tuple
 
 from opentrons_shared_data.deck.types import (
-    CutoutFixture,
+    CutoutFixtureV6 as CutoutFixture,
+)
+from opentrons_shared_data.deck.types import (
     DeckDefinitionV6,
 )
 from opentrons_shared_data.module.types import ModuleOrientation

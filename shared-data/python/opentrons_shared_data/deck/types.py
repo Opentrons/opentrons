@@ -146,6 +146,17 @@ class CutoutFixture(TypedDict):
     height: float
 
 
+class CutoutFixtureV6(TypedDict):
+    id: str
+    expectOpentronsModuleSerialNumber: bool
+    mayMountTo: List[str]
+    displayName: str
+    providesAddressableAreas: Dict[str, List[str]]
+    fixtureGroup: Dict[str, List[Dict[str, str]]]
+    moduleCaddyOrigin: List[float]
+    height: float
+
+
 Fixture = Union[
     FixedLabwareBySlot, FixedLabwareByPosition, FixedVolumeBySlot, FixedVolumeByPosition
 ]
@@ -242,7 +253,7 @@ class _RequiredDeckDefinitionV6(TypedDict):
     metadata: Metadata
     robot: Robot
     locations: LocationsV6
-    cutoutFixtures: List[CutoutFixture]
+    cutoutFixtures: List[CutoutFixtureV6]
 
 
 class DeckDefinitionV6(_RequiredDeckDefinitionV6, total=False):

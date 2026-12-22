@@ -5,7 +5,9 @@ from functools import cached_property
 from typing import Dict, List, Optional, Set
 
 from opentrons_shared_data.deck.types import (
-    CutoutFixture,
+    CutoutFixtureV6 as CutoutFixture,
+)
+from opentrons_shared_data.deck.types import (
     DeckDefinitionV6,
     SlotDefV3,
 )
@@ -456,6 +458,21 @@ class AddressableAreaView:
         )
         position = addressable_area.position
         return Point(x=position.x, y=position.y, z=position.z)
+
+    def get_fixture_caddy_origin(
+        self,
+        slot_name: DeckSlotName,
+    ) -> Point:
+        """Get the Module Caddy Origin of a Module Fixture on the deck, if one exists."""
+        fixture = self.get_fixture_by_deck_slot_name(slot_name=slot_name)
+        if fixture is not None:
+            module_caddy_origin = fixture["moduleCaddyOrigin"]
+            return Point(
+                x=module_caddy_origin[0],
+                y=module_caddy_origin[1],
+                z=module_caddy_origin[2],
+            )
+        return Point(x=0, y=0, z=0)
 
     def get_addressable_area_offsets_from_cutout(
         self,

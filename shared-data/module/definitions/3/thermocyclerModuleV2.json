@@ -7,7 +7,19 @@
     "y": 68.8,
     "z": 108.96
   },
-  "features": {},
+  "features": {
+    "moduleWellGrid96AsParent": {
+      "moduleOrigin": {
+        "moduleFootprintX": -20.0,
+        "moduleFootprintY": 220.18,
+        "moduleFootprintZ": -98.0
+      },
+      "topZ": 10.96,
+      "floorZ": 98.0,
+      "a1CenterX": 14.375,
+      "a1CenterY": -77.98
+    }
+  },
   "dimensions": {
     "bareOverallHeight": 108.96,
     "overLabwareHeight": 0.0,

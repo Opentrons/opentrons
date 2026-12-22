@@ -11,7 +11,12 @@ from decoy import Decoy
 
 from opentrons_shared_data import load_shared_data
 from opentrons_shared_data.deck import load as load_deck
-from opentrons_shared_data.deck.types import CutoutFixture, DeckDefinitionV6
+from opentrons_shared_data.deck.types import (
+    CutoutFixtureV6 as CutoutFixture,
+)
+from opentrons_shared_data.deck.types import (
+    DeckDefinitionV6,
+)
 from opentrons_shared_data.labware import load_definition as load_labware_definition
 from opentrons_shared_data.labware.labware_definition import (
     AxisAlignedBoundingBox3D,
@@ -599,6 +604,9 @@ def test_get_labware_origin_position_with_lw_definition3(
     decoy.when(
         mock_addressable_area_view.get_addressable_area_position(DeckSlotName.SLOT_3.id)
     ).then_return(Point(1, 2, 3))
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
 
     result = subject.get_labware_origin_position("labware-id")
 
@@ -636,6 +644,9 @@ def test_get_labware_highest_z(
     decoy.when(
         mock_addressable_area_view.get_addressable_area_position(DeckSlotName.SLOT_3.id)
     ).then_return(slot_pos)
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
     decoy.when(mock_labware_view.get_definition("labware-id")).then_return(
         _MOCK_LABWARE_DEFINITION3
     )
@@ -679,6 +690,9 @@ def test_get_module_labware_highest_z(
             "magneticModuleV2Slot3"
         )
     ).then_return(slot_pos)
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
     decoy.when(mock_module_view.get_location("module-id")).then_return(
         DeckSlotLocation(slotName=DeckSlotName.SLOT_3)
     )
@@ -1181,6 +1195,9 @@ def test_get_highest_z_in_slot_with_labware_stack_on_module(
             "magneticModuleV2Slot3"
         )
     ).then_return(Point(11, 22, 33))
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_3)
+    ).then_return(Point(x=0, y=0, z=0))
     decoy.when(mock_module_view.is_column_4_module(module_on_slot.model)).then_return(
         False
     )
@@ -1932,6 +1949,10 @@ def test_get_labware_grip_point_v3_definition(
     ).then_return(Point(x=101, y=102, z=103))
 
     decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(DeckSlotName.SLOT_1)
+    ).then_return(Point(x=0, y=0, z=0))
+
+    decoy.when(
         mock_addressable_area_view.get_addressable_area(DeckSlotName.SLOT_1.id)
     ).then_return(MOCK_ADDRESSABLE_AREA)
 
@@ -2017,6 +2038,9 @@ def test_get_labware_grip_point_v3_on_labware(
             location=DeckSlotLocation(slotName=DeckSlotName.SLOT_4),
         )
     )
+    decoy.when(
+        mock_addressable_area_view.get_addressable_area(DeckSlotName.SLOT_4.id)
+    ).then_return(MOCK_ADDRESSABLE_AREA)
     decoy.when(mock_labware_view.get_definition("below-id")).then_return(
         sentinel.below_definition
     )
@@ -2028,6 +2052,12 @@ def test_get_labware_grip_point_v3_on_labware(
     decoy.when(
         mock_addressable_area_view.get_addressable_area_position(DeckSlotName.SLOT_4.id)
     ).then_return(Point(x=5, y=9, z=10))
+
+    decoy.when(
+        mock_addressable_area_view.get_fixture_caddy_origin(
+            MOCK_ADDRESSABLE_AREA.base_slot
+        )
+    ).then_return(Point(x=0, y=0, z=0))
 
     decoy.when(
         mock_addressable_area_view.get_addressable_area(DeckSlotName.SLOT_4.id)
@@ -2324,6 +2354,7 @@ def test_get_slot_item(
         displayName="Waste Chute Adapter for 96 Channel Pipette or Gripper",
         fixtureGroup={},
         expectOpentronsModuleSerialNumber=False,
+        moduleCaddyOrigin=[0, 0, 0],
         height=124.5,
     )
     chute_area = AddressableArea(

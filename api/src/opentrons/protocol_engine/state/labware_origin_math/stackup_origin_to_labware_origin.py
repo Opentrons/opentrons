@@ -390,6 +390,10 @@ def _shim_does_locating_feature_pair_exist(
         parent_deck_item.features.get("slotFootprintAsParent") is not None
         and child_labware.features.get("slotFootprintAsChild") is not None
     )
+    well_grid_96_exists = (
+        parent_deck_item.features.get("moduleWellGrid96AsParent") is not None
+        and child_labware.features.get("wellGrid96AsChild") is not None
+    )
     flex_tiprack_lid_exists = (
         parent_deck_item.features.get("opentronsFlexTipRackLidAsParent") is not None
         and child_labware.features.get("opentronsFlexTipRackLidAsChild") is not None
@@ -409,6 +413,7 @@ def _shim_does_locating_feature_pair_exist(
 
     return (
         slot_footprint_exists
+        or well_grid_96_exists
         or flex_tiprack_lid_exists
         or hs_universal_flat_adapter_exists
         or hs_universal_flat_adapter_screw_anchored_exists
@@ -500,6 +505,14 @@ def _parent_deck_item_to_child_labware_feature_offset(
         ) + _screw_anchored_feature_to_child_origin(
             child_labware, underlying_ancestor_orientation
         )
+    elif (
+        parent_deck_item.features.get("moduleWellGrid96AsParent") is not None
+        and child_labware.features.get("wellGrid96AsChild") is not None
+    ):
+        return _parent_origin_to_well_grid_well_center_feature(
+            parent_deck_item
+        ) + _well_grid_well_center_to_child_origin(child_labware)
+
     elif (
         parent_deck_item.features.get("slotFootprintAsParent") is not None
         and child_labware.features.get("slotFootprintAsChild") is not None
@@ -782,6 +795,56 @@ def _screw_anchored_feature_to_child_origin(
     return Point(x=screw_center_x, y=screw_center_y, z=screw_center_z) * -1
 
 
+def _parent_origin_to_well_grid_well_center_feature(
+    parent_deck_item: _Labware3SupportedParentDefinition,
+) -> Point:
+    """Returns the offset from a parent origin to the center of Well A1 of the 'moduleWellGrid96AsParent' locating feature plus a corrective offset."""
+    well_grid_as_parent = parent_deck_item.features.get("moduleWellGrid96AsParent")
+    assert well_grid_as_parent is not None
+
+    # This sums the distance from the parent origin to the module's footprint (where it
+    # comes to rest in the caddy) and the offset from the module's footprint origin to
+    # the top-center of the module's Well Grid A1.
+
+    module_footprint_offset = Point(
+        x=well_grid_as_parent["moduleOrigin"]["moduleFootprintX"],
+        y=well_grid_as_parent["moduleOrigin"]["moduleFootprintY"],
+        z=well_grid_as_parent["moduleOrigin"]["moduleFootprintZ"],
+    )
+
+    well_grid_a1_center = Point(
+        x=well_grid_as_parent["a1CenterX"],
+        y=well_grid_as_parent["a1CenterY"],
+        z=well_grid_as_parent["floorZ"] + well_grid_as_parent["topZ"],
+    )
+
+    return module_footprint_offset + well_grid_a1_center
+
+
+def _well_grid_well_center_to_child_origin(
+    child_labware: LabwareDefinition3,
+) -> Point:
+    """Returns offset from the center of a parent well grid's well A1 to the origin of the child labware."""
+    well_grid_as_child = child_labware.features.get("wellGrid96AsChild")
+    assert well_grid_as_child is not None
+
+    # This adds the offset from the parent feature's Well A1 to the child labware's well A1.
+    # The labware origin is then calculated by subtracting the offset from the child labware's
+    # well A1 to the labware back-left edge.
+
+    child_well_offset_from_parent = Point(
+        x=well_grid_as_child["a1CenterX"],
+        y=well_grid_as_child["a1CenterY"],
+        z=well_grid_as_child["zOverlap"],
+    )
+
+    child_offset_to_lw_origin = Point(
+        x=child_labware.wells["A1"].x, y=child_labware.wells["A1"].y, z=0
+    )
+
+    return child_well_offset_from_parent - child_offset_to_lw_origin
+
+
 def _get_child_labware_overlap_with_parent_labware(
     child_labware: LabwareDefinition, parent_labware: LabwareDefinition
 ) -> Point:
@@ -945,7 +1008,10 @@ def _nominal_gripper_offsets_for_location(
     """Provide the default gripper offset data for the given location type."""
     if isinstance(labware_location, (DeckSlotLocation, AddressableAreaLocation)):
         offsets = _get_deck_default_gripper_offsets(deck_definition)
-    elif isinstance(labware_location, ModuleLocation):
+    elif isinstance(labware_location, ModuleLocation) and isinstance(
+        labware_definition, LabwareDefinition2
+    ):
+        # We only utilize the module gripper offsets for schema 2 labware, schema 3 labware depends upon locating features
         offsets = _get_module_default_gripper_offsets(underlying_ancestor_definition)  # type: ignore[arg-type]
     else:
         offsets = _labware_gripper_offsets(
@@ -1067,29 +1133,31 @@ def _get_tc_lid_gripper_offsets(
 ) -> _GripperOffsets | None:
     top_most_lw_def, top_most_lw_loc = stackup_lw_info_top_to_bottom[0]
 
-    if isinstance(top_most_lw_loc, OnLabwareLocation):
-        bottom_most_lw_location = stackup_lw_info_top_to_bottom[-1][1]
-
-        # This is done as a workaround for some TC geometry inaccuracies.
-        # See EXEC-1267 for context.
-        if (
-            isinstance(bottom_most_lw_location, ModuleLocation)
-            and getattr(underlying_ancestor_definition, "model", None)
-            == ModuleModel.THERMOCYCLER_MODULE_V2
-            and validate_definition_is_lid(top_most_lw_def)
-        ):
-            # It is intentional to use the `pickUpOffset` in both the gripper pick up and drop cases.
-            if "lidOffsets" in top_most_lw_def.gripperOffsets.keys():
-                offset = Point(
-                    x=top_most_lw_def.gripperOffsets["lidOffsets"].pickUpOffset.x,
-                    y=top_most_lw_def.gripperOffsets["lidOffsets"].pickUpOffset.y,
-                    z=top_most_lw_def.gripperOffsets["lidOffsets"].pickUpOffset.z,
-                )
-                return _GripperOffsets(pick_up_offset=offset, drop_offset=offset)
-            else:
-                raise LabwareOffsetDoesNotExistError(
-                    f"Labware Definition {top_most_lw_def.parameters.loadName} does not contain required field 'lidOffsets' of 'gripperOffsets'."
-                )
+    # NOTE: The following logic exists EXCLUSIVELY in Labware schemas  2
+    # Labware schema 3 corrects for these mistakes at the addressable-area locating-feature level.
+    if isinstance(top_most_lw_def, LabwareDefinition2):
+        if isinstance(top_most_lw_loc, OnLabwareLocation):
+            bottom_most_lw_location = stackup_lw_info_top_to_bottom[-1][1]
+            # This is done as a workaround for some TC geometry inaccuracies.
+            # See EXEC-1267 for context.
+            if (
+                isinstance(bottom_most_lw_location, ModuleLocation)
+                and getattr(underlying_ancestor_definition, "model", None)
+                == ModuleModel.THERMOCYCLER_MODULE_V2
+                and validate_definition_is_lid(top_most_lw_def)
+            ):
+                # It is intentional to use the `pickUpOffset` in both the gripper pick up and drop cases.
+                if "lidOffsets" in top_most_lw_def.gripperOffsets.keys():
+                    offset = Point(
+                        x=top_most_lw_def.gripperOffsets["lidOffsets"].pickUpOffset.x,
+                        y=top_most_lw_def.gripperOffsets["lidOffsets"].pickUpOffset.y,
+                        z=top_most_lw_def.gripperOffsets["lidOffsets"].pickUpOffset.z,
+                    )
+                    return _GripperOffsets(pick_up_offset=offset, drop_offset=offset)
+                else:
+                    raise LabwareOffsetDoesNotExistError(
+                        f"Labware Definition {top_most_lw_def.parameters.loadName} does not contain required field 'lidOffsets' of 'gripperOffsets'."
+                    )
 
     return None
 

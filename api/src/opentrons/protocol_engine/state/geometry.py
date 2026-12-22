@@ -9,7 +9,7 @@ from numpy import array, dot
 from numpy import double as npdouble
 from numpy.typing import NDArray
 
-from opentrons_shared_data.deck.types import CutoutFixture
+from opentrons_shared_data.deck.types import CutoutFixtureV6 as CutoutFixture
 from opentrons_shared_data.labware.constants import WELL_NAME_PATTERN
 from opentrons_shared_data.labware.labware_definition import (
     LabwareDefinition,
@@ -396,7 +396,18 @@ class GeometryView:
         )
         module_cal_offset = self._get_calibrated_module_offset(location)
 
-        return slot_front_left + stackup_origin_to_lw_origin + module_cal_offset
+        caddy_origin = Point(x=0, y=0, z=0)
+        if isinstance(definition, LabwareDefinition3):
+            caddy_origin = self._addressable_areas.get_fixture_caddy_origin(
+                slot_name=addressable_area.base_slot
+            )
+
+        return (
+            slot_front_left
+            + stackup_origin_to_lw_origin
+            + module_cal_offset
+            + caddy_origin
+        )
 
     def _get_stackup_lw_info_top_to_bottom(
         self, labware_definition: LabwareDefinition, location: LabwareLocation
@@ -953,6 +964,10 @@ class GeometryView:
             assert isinstance(labware_definition, LabwareDefinition3)
 
             aa_origin = self._addressable_areas.get_addressable_area_position(aa_name)
+            caddy_origin = self._addressable_areas.get_fixture_caddy_origin(
+                slot_name=addressable_area.base_slot
+            )
+
             lw_origin_to_lw_center = self._get_lw_origin_to_lw_center(
                 labware_definition
             )
@@ -962,7 +977,12 @@ class GeometryView:
                 z=grip_z_from_lw_origin,
             )
 
-            return aa_origin + aa_origin_to_lw_origin + lw_origin_to_lw_grip_center
+            return (
+                aa_origin
+                + caddy_origin
+                + aa_origin_to_lw_origin
+                + lw_origin_to_lw_grip_center
+            )
 
     def _get_lw_origin_to_lw_center(
         self, labware_definition: LabwareDefinition
