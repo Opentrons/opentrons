@@ -42,6 +42,7 @@ import {
   StackerStalledStoreSkip,
   VacuumCarboyFullRetry,
   VacuumCarboyFullSkip,
+  VacuumModuleUnderVacuumRetry,
   VacuumPressureNotReachedRetry,
 } from '../RecoveryOptions'
 import {
@@ -222,6 +223,7 @@ describe('ErrorRecoveryContent', () => {
     VACUUM_CARBOY_FULL_SKIP,
     VACUUM_CARBOY_FULL_RETRY,
     VACUUM_PRESSURE_NOT_REACHED_RETRY,
+    VACUUM_MODULE_UNDER_VACUUM_RETRY,
   } = RECOVERY_MAP
 
   let props: ComponentProps<typeof ErrorRecoveryContent>
@@ -304,6 +306,9 @@ describe('ErrorRecoveryContent', () => {
     )
     vi.mocked(VacuumPressureNotReachedRetry).mockReturnValue(
       <div>MOCK_VACUUM_PRESSURE_NOT_REACHED_RETRY</div>
+    )
+    vi.mocked(VacuumModuleUnderVacuumRetry).mockReturnValue(
+      <div>MOCK_VACUUM_MODULE_UNDER_VACUUM_RETRY</div>
     )
   })
 
@@ -784,5 +789,18 @@ describe('ErrorRecoveryContent', () => {
         route: VACUUM_PRESSURE_NOT_REACHED_RETRY.ROUTE,
       },
     }
+  })
+
+  it(`returns appropriate view when the route is ${VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE}`, () => {
+    props = {
+      ...props,
+      recoveryMap: {
+        ...props.recoveryMap,
+        route: VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE,
+      },
+    }
+    renderRecoveryContent(props)
+
+    screen.getByText('MOCK_VACUUM_MODULE_UNDER_VACUUM_RETRY')
   })
 })

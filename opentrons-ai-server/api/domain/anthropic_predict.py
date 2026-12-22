@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -26,7 +27,7 @@ from weave.trace.context.call_context import set_tracing_enabled
 from api.domain.config_anthropic import DOCUMENTS, PROMPT, PROMPT_FIND_RELEVANT_DOCS, SYSTEM_PROMPT
 from api.domain.config_pd import DOCUMENTS_PD, PROMPT_PD, SYSTEM_PROMPT_PD
 from api.settings import Settings, get_settings
-from api.utils.api_docs_metadata import get_default_api_level
+from api.utils.api_docs_metadata import fill_prompt_placeholders, get_default_api_level
 from api.utils.docs_links import synced_doc_path_to_production_url
 
 MessageType = Literal["create", "update"]
@@ -34,6 +35,9 @@ MessageType = Literal["create", "update"]
 
 # Global variable to track Weave initialization
 _weave_initialized = False
+
+# Placeholder default of Settings.wandb_api_key; means no real key was configured
+_WANDB_API_KEY_PLACEHOLDER = "default_wandb_api_key"
 
 
 def setup_weave_analytics(enable_analytics: bool) -> None:
@@ -45,6 +49,13 @@ def setup_weave_analytics(enable_analytics: bool) -> None:
     # Initialize Weave on first call (regardless of analytics preference)
     if not _weave_initialized:
         try:
+            wandb_api_key = get_settings().wandb_api_key.get_secret_value()
+            if wandb_api_key == _WANDB_API_KEY_PLACEHOLDER:
+                # Without a key, weave.init prompts for one on stdin, which hangs the request.
+                logger.warning("WANDB_API_KEY is not set; skipping Weave initialization")
+                return
+            # Settings loads .env into the model only; weave/wandb read the process environment.
+            os.environ["WANDB_API_KEY"] = wandb_api_key
             weave.init("opentronsai/OpentronsAI-Phase-May-23-25")
             logger.info("Weave initialized successfully")
         except Exception as e:
@@ -114,11 +125,11 @@ class AnthropicPredict:
         self.system_prompt: List[TextBlockParam] = [
             TextBlockParam(
                 type="text",
-                text=SYSTEM_PROMPT.replace("__DEFAULT_API_LEVEL__", default_api_level),
+                text=fill_prompt_placeholders(SYSTEM_PROMPT, default_api_level=default_api_level),
                 cache_control={"type": "ephemeral"},
             )
         ]
-        self.prompt: str = PROMPT.replace("__DEFAULT_API_LEVEL__", default_api_level)
+        self.prompt: str = fill_prompt_placeholders(PROMPT, default_api_level=default_api_level)
         self.PROMPT_PD = PROMPT_PD
         self.path_docs: Path = ROOT_PATH / "api" / "storage" / "docs"
         self.path_docs_pd: Path = ROOT_PATH / "api" / "storage" / "docs" / "pd"

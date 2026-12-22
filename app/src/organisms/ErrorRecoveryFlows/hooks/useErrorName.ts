@@ -43,6 +43,8 @@ export function useErrorName(errorKind: ErrorKind): string {
       return t('waste_carboy_full')
     case ERROR_KINDS.VACUUM_PRESSURE_NOT_REACHED:
       return t('vacuum_failure')
+    case ERROR_KINDS.VACUUM_MODULE_UNDER_VACUUM:
+      return t('vacuum_module_under_vacuum')
     default:
       return t('error')
   }

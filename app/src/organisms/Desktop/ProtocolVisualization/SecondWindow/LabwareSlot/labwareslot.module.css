@@ -14,7 +14,19 @@
 .header_icons {
   display: flex;
   align-items: center;
-  gap: var(--spacing-4);
+  gap: var(--spacing-2);
+}
+
+.header_stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+}
+
+.stacked_labware_item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
 }
 
 .header_text {
@@ -34,6 +46,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--spacing-12);
 }
 
 .labware_text_align {

@@ -296,9 +296,10 @@ async def test_live_data_includes_target_power_after_set_pump_state(
     [
         (700.0, 700.0, 1013.0, 0.0, -313.0, False),
         (1013.0, 1013.0, 1013.0, 0.0, 0.0, True),
-        (750.0, 700.0, 1013.0, -250.0, -288.0, False),
+        # Sensor A is the differential partner and does not affect the reading.
+        (750.0, 700.0, 1013.0, -250.0, -313.0, False),
         # Small basal offsets when open/vented should count as equalized.
-        (1009.5, 1007.0, 1012.2, -5.2, -3.95, True),
+        (1009.5, 1007.0, 1012.2, -5.2, -5.2, True),
         (1006.75, 1006.75, 1013.0, -6.25, -6.25, True),
         # Outside EQUALIZE_PRESSURE_TOL (10 mbar) is still under vacuum.
         (1000.0, 1000.0, 1013.0, -13.0, -13.0, False),
@@ -313,7 +314,7 @@ async def test_current_gauge_pressure_mbar_and_pressure_equalized(
     expected_gauge_pressure: float,
     expected_pressure_equalized: bool,
 ) -> None:
-    """Gauge pressure and pressure_equalized should be derived from sensor readings."""
+    """Gauge pressure and pressure_equalized should come from sensor B."""
     subject._reader.vacuum_state = VacuumState(
         target_gauge_pressure=-300.0,
         current_gauge_pressure=firmware_gauge_pressure,
@@ -853,7 +854,15 @@ async def test_execute_profile(
     async def _fake_wait_for_target() -> None:
         return
 
+    async def _fake_wait_for_command_duration(
+        expected_duration_s: Optional[float] = None,
+    ) -> None:
+        return
+
     subject.wait_for_target = _fake_wait_for_target  # type: ignore[method-assign]
+    subject.wait_for_command_duration = (  # type: ignore[method-assign]
+        _fake_wait_for_command_duration
+    )
 
     await subject.execute_profile(profile)
 
@@ -998,7 +1007,7 @@ async def test_read_reconfigures_waste_detection_when_host_flag_changes(
     decoy: Decoy,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Poller read should push waste detection when the host flag disagrees with cache."""
+    """Poller read should push host tunings when the flag disagrees with the cache."""
     monkeypatch.setattr(ff, "vacuum_module_waste_detection_disabled", lambda: True)
     reader = VacuumModuleReader(driver=mock_driver)
     reader.initialized = True
@@ -1008,7 +1017,18 @@ async def test_read_reconfigures_waste_detection_when_host_flag_changes(
 
     await reader.read()
 
-    decoy.verify(await mock_driver.set_waste_configs(False))
+    waste = DEFAULT_WASTE_CONFIG
+    decoy.verify(
+        await mock_driver.set_waste_configs(
+            enable_waste_full_detection=False,
+            p_filter_alpha=waste.p_filter_alpha,
+            g_sealed_max=waste.g_sealed_max,
+            flowing_dp_mbar=waste.flowing_dp_mbar,
+            stable_hold_ms=waste.stable_hold_ms,
+            stable_hold_deep_ms=waste.stable_hold_deep_ms,
+            min_waste_depth_mbar=waste.min_waste_depth_mbar,
+        )
+    )
     assert reader._waste_config.waste_detection_enabled is False
     assert DEFAULT_WASTE_CONFIG.waste_detection_enabled is True
 
@@ -1251,7 +1271,7 @@ async def test_execute_profile_aborts_when_stopped(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait() -> None:
+    async def stop_on_first_wait(expected_duration_s: Optional[float] = None) -> None:
         # Host-requested stop (not firmware natural duration end).
         await subject.stop_vacuum()
 
@@ -1316,7 +1336,7 @@ async def test_execute_profile_aborts_on_stop_during_pump_disabled_step(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def stop_on_first_wait() -> None:
+    async def stop_on_first_wait(expected_duration_s: Optional[float] = None) -> None:
         await subject.stop_vacuum()
 
     subject._execute_cycle_step = counting_execute_cycle_step  # type: ignore[method-assign]
@@ -1404,7 +1424,12 @@ async def test_execute_profile_continues_after_natural_duration_end(
         execute_step_count += 1
         await original_execute_cycle_step(step)
 
-    async def _fake_wait_for_command_duration() -> None:
+    seen_durations: List[Optional[float]] = []
+
+    async def _fake_wait_for_command_duration(
+        expected_duration_s: Optional[float] = None,
+    ) -> None:
+        seen_durations.append(expected_duration_s)
         # Simulate natural duration end without host stop_vacuum.
         subject._reader.vacuum_state = VacuumState(
             target_gauge_pressure=0,
@@ -1433,6 +1458,7 @@ async def test_execute_profile_continues_after_natural_duration_end(
     await subject.execute_profile(profile, vent_after=False)
 
     assert execute_step_count == 3
+    assert seen_durations == [5, 5, 5]
     # Natural duration end leaves hardware idle, but does not set the host flag.
     assert subject._profile_stop_requested is False
     decoy.verify(
@@ -1626,6 +1652,52 @@ async def sim_vacuum_with_injected_error(
         yield vacuum, received_errors
     finally:
         await vacuum.cleanup()
+
+
+async def test_long_vacuum_timer_waits_through_an_idle_first_read(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """A long command still idle on the first read has not finished.
+
+    Setup retry sends a new 35s pull while vacuum_duration is already 0 from
+    the previous attempt. Treating that 0 as completion skips the pull.
+    """
+    vacuum, _errors = sim_vacuum_with_injected_error
+    driver = vacuum._driver
+    assert isinstance(driver, SimulatingDriver)
+    driver.duration = 0
+
+    waiter = asyncio.create_task(vacuum.wait_for_command_duration(35))
+    await asyncio.sleep(SIMULATING_POLL_PERIOD / 2)
+    assert not waiter.done()
+
+    driver.duration = 35
+    await asyncio.sleep(SIMULATING_POLL_PERIOD * 2)
+    assert not waiter.done()
+
+    driver.duration = 0
+    await asyncio.wait_for(waiter, timeout=2)
+
+
+async def test_long_vacuum_timer_fails_when_firmware_stays_idle(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """A long command that never reports a timer is a failed verification."""
+    vacuum, _errors = sim_vacuum_with_injected_error
+    with pytest.raises(VacuumModulePressureNotReachedError):
+        await asyncio.wait_for(vacuum.wait_for_command_duration(35), timeout=2)
+
+
+async def test_short_vacuum_timer_treats_idle_duration_as_finished(
+    sim_vacuum_with_injected_error: tuple[modules.VacuumModule, List[Exception]],
+) -> None:
+    """Short holds can end before the next poll, so an idle timer still completes."""
+    vacuum, _errors = sim_vacuum_with_injected_error
+    driver = vacuum._driver
+    assert isinstance(driver, SimulatingDriver)
+    driver.duration = 0
+
+    await asyncio.wait_for(vacuum.wait_for_command_duration(1), timeout=1)
 
 
 async def test_wait_for_target_reraises_waste_full_as_enumerated_error(

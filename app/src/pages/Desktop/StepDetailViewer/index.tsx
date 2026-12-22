@@ -1,9 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
+import clsx from 'clsx'
+
+import { InfoScreen } from '@opentrons/components'
 
 import { SlotDetails } from '/app/organisms/Desktop/ProtocolVisualization/SlotDetails'
+import { remote } from '/app/redux/shell/remote'
 
 import { SkeletonForSlotDetail } from './SkeletonForSlotDetail'
+import styles from './stepdetailviewer.module.css'
 
 import type { ReactNode } from 'react'
 import type {
@@ -26,12 +32,15 @@ interface StepDetailViewerParams {
 }
 
 export function StepDetailViewer(): ReactNode {
+  const { t, i18n } = useTranslation('shared')
   const { protocolKey } = useParams<
     keyof StepDetailViewerParams
   >() as StepDetailViewerParams
 
   const [data, setData] = useState<StepDetailData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isReadyToShow, setIsReadyToShow] = useState(false)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -76,21 +85,52 @@ export function StepDetailViewer(): ReactNode {
     }
   }, [protocolKey])
 
-  if (loading) {
-    return <SkeletonForSlotDetail />
+  useLayoutEffect(() => {
+    const contentEl = contentRef.current
+    const abortController = new AbortController()
+
+    if (data != null && contentEl != null) {
+      void remote.secondaryWindow
+        .fitToContent(contentEl.scrollHeight)
+        .finally(() => {
+          if (!abortController.signal.aborted) {
+            setIsReadyToShow(true)
+          }
+        })
+    }
+
+    return () => {
+      abortController.abort()
+    }
+  }, [data])
+
+  if (loading || data === null) {
+    return loading ? (
+      <SkeletonForSlotDetail />
+    ) : (
+      <InfoScreen content={i18n.format(t('no_data'), 'titleCase')} />
+    )
   }
-  if (data === null) {
-    return <div>no data found</div>
-  }
+
   const { slot, robotState, invariantContext, analysis, liquids } = data
 
   return (
-    <SlotDetails
-      slotId={slot}
-      robotState={robotState}
-      invariantContext={invariantContext}
-      analysis={analysis}
-      liquids={liquids}
-    />
+    <>
+      {!isReadyToShow ? <SkeletonForSlotDetail /> : null}
+      <div
+        ref={contentRef}
+        className={clsx({
+          [styles.hidden_while_sizing]: !isReadyToShow,
+        })}
+      >
+        <SlotDetails
+          slotId={slot}
+          robotState={robotState}
+          invariantContext={invariantContext}
+          analysis={analysis}
+          liquids={liquids}
+        />
+      </div>
+    </>
   )
 }

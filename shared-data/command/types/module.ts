@@ -726,6 +726,10 @@ interface VacuumModuleSetTargetPowerParams extends BaseVacuumModulePumpParams {
   percentPower: number
 }
 
+interface VacuumModuleVentCreateCommand extends ModuleOnlyParams {
+  equalizeTimeout?: number
+}
+
 export interface VacuumModuleSetTargetPressureCreateCommand extends CommonCommandCreateInfo {
   commandType: 'vacuumModule/startSetVacuumPressure'
   params: VacuumModuleSetTargetPressureParams
@@ -743,7 +747,7 @@ export interface VacuumModuleStopPumpCreateCommand extends CommonCommandCreateIn
 
 export interface VacuumModuleOpenVentCreateCommand extends CommonCommandCreateInfo {
   commandType: 'vacuumModule/openVent'
-  params: ModuleOnlyParams
+  params: VacuumModuleVentCreateCommand
 }
 
 export interface VacuumModuleCloseVentCreateCommand extends CommonCommandCreateInfo {

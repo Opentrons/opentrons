@@ -9,12 +9,12 @@
 }
 
 .labware_guide {
-  padding-bottom: var(--spacing-7);
+  padding-bottom: var(--ll-spacing-7);
   border-bottom: var(--bd-light);
 }
 
 .labware_guide_container {
-  padding: var(--spacing-5);
+  padding: var(--ll-spacing-5);
   border: var(--bd-light);
   border-radius: 3px;
 }
@@ -22,21 +22,21 @@
 .labware_guide_title {
   display: flex;
   align-items: center;
-  margin-bottom: var(--spacing-5);
+  margin-bottom: var(--ll-spacing-5);
   color: var(--c-font-dark); /* from legacy --font-body-2-dark */
   font-size: var(--fs-body-2); /* from legacy --font-body-2-dark */
   font-weight: var(--fw-semibold);
 }
 
 .labware_guide_icon {
-  width: var(--size-1);
+  width: var(--ll-size-1);
   flex: none;
-  margin-right: var(--spacing-5);
+  margin-right: var(--ll-spacing-5);
 }
 
 .labware_guide_link {
   display: block;
-  margin-top: var(--spacing-2);
+  margin-top: var(--ll-spacing-2);
   color: var(--c-blue);
   font-size: var(--fs-body-1);
   line-height: var(--lh-copy);
@@ -44,11 +44,11 @@
 
 .filter_manufacturer {
   display: block;
-  margin: var(--spacing-7) 0;
+  margin: var(--ll-spacing-7) 0;
 }
 
 .filter_label {
-  padding: 0 0 var(--spacing-3) 0;
+  padding: 0 0 var(--ll-spacing-3) 0;
   color: var(--c-dark-gray);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
@@ -70,12 +70,12 @@
 .filter_category {
   display: flex;
   flex-wrap: wrap;
-  padding: 0 var(--spacing-3);
+  padding: 0 var(--ll-spacing-3);
 }
 
 .filter_category_item {
-  width: var(--size-third);
-  margin-bottom: var(--spacing-4);
+  width: var(--ll-size-third);
+  margin-bottom: var(--ll-spacing-4);
 }
 
 .filter_category_link {
@@ -100,10 +100,10 @@
 .filter_reset_link {
   display: inline-flex;
   align-items: center;
-  padding: var(--spacing-1);
-  padding-right: var(--spacing-2);
+  padding: var(--ll-spacing-1);
+  padding-right: var(--ll-spacing-2);
   border-radius: var(--bd-radius-default);
-  margin-top: var(--spacing-3);
+  margin-top: var(--ll-spacing-3);
   color: var(--c-blue);
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
@@ -117,7 +117,7 @@
 
 .filter_reset_icon {
   width: 0.875rem;
-  margin-right: var(--spacing-1);
+  margin-right: var(--ll-spacing-1);
 }
 
 @media (--medium) {
@@ -132,6 +132,6 @@
   }
 
   .filter_reset_link {
-    margin-left: calc(var(--spacing-2) * -1);
+    margin-left: calc(var(--ll-spacing-2) * -1);
   }
 }

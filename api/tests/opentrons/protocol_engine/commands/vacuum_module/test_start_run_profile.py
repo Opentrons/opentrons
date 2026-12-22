@@ -11,7 +11,12 @@ from opentrons.hardware_control.modules.types import (
     VacuumModulePowerStep,
     VacuumModulePressureStep,
 )
-from opentrons.protocol_engine.actions import Action, ActionDispatcher, StartTaskAction
+from opentrons.protocol_engine.actions import (
+    Action,
+    ActionDispatcher,
+    ApplyTaskStateUpdateAction,
+    StartTaskAction,
+)
 from opentrons.protocol_engine.commands import vacuum_module as vm_commands
 from opentrons.protocol_engine.commands.command import SuccessData
 from opentrons.protocol_engine.commands.vacuum_module.start_run_profile import (
@@ -188,11 +193,12 @@ async def test_start_run_profile(
     decoy.verify(
         await vm_hardware.execute_profile(profile=expected_hc_steps, vent_after=True)
     )
+    # Every step in this profile has a hold, so the pump is off when it ends.
+    # ventAfter without equalizeTimeout leaves residual vacuum.
     expected_state_update = update_types.StateUpdate()
     expected_state_update.update_vacuum_module_pump_engaged(
         "input-vacuum_module-id", False
     )
-    # ventAfter without equalizeTimeout → residual vacuum remains
     expected_state_update.update_vacuum_module_residual_vacuum(
         "input-vacuum_module-id", residual_vacuum=True
     )
@@ -200,6 +206,13 @@ async def test_start_run_profile(
     assert result == SuccessData(
         public=expected_result,
         state_update=expected_state_update,
+    )
+    # Hardware agrees the pump stopped. The same update is dispatched again
+    # because the command already returned it.
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=expected_state_update)
+        )
     )
 
 
@@ -270,3 +283,162 @@ async def test_start_run_profile_waits_to_equalize(
         times=1,
     )
     assert result.public.taskId == "task-id"
+    expected_state_update = update_types.StateUpdate()
+    expected_state_update.update_vacuum_module_pump_engaged(
+        "input-vacuum_module-id", False
+    )
+    expected_state_update.update_vacuum_module_residual_vacuum(
+        "input-vacuum_module-id", residual_vacuum=False
+    )
+    assert result.state_update == expected_state_update
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=expected_state_update)
+        )
+    )
+
+
+async def test_start_run_profile_clears_pump_without_hardware(
+    decoy: Decoy,
+    state_view: StateView,
+    equipment: EquipmentHandler,
+    real_task_handler: TaskHandler,
+    action_dispatcher: ActionDispatcher,
+    model_utils: ModelUtils,
+) -> None:
+    """Analysis has no module hardware, so the command update clears the pump.
+
+    A held step enables the pump only for that hold.
+    """
+    subject = StartRunProfileImpl(
+        state_view=state_view,
+        equipment=equipment,
+        task_handler=real_task_handler,
+        model_utils=model_utils,
+    )
+    data = StartRunProfileParams(
+        moduleId="input-vacuum_module-id",
+        profile=[
+            VacuumModuleProfilePressureStep(
+                enablePump=True,
+                holdTimeSeconds=10,
+                gaugePressureMbar=-300,
+            )
+        ],
+        ventAfter=True,
+        equalizeTimeout=30,
+        taskId="task-id",
+    )
+
+    vm_module_substate = decoy.mock(cls=VacuumModuleSubState)
+    decoy.when(
+        state_view.modules.get_vacuum_module_substate("input-vacuum_module-id")
+    ).then_return(vm_module_substate)
+    decoy.when(vm_module_substate.module_id).then_return(
+        VacuumModuleId("vacuum-module-id")
+    )
+    decoy.when(model_utils.ensure_id("task-id")).then_return("task-id")
+    decoy.when(
+        equipment.get_module_hardware_api(VacuumModuleId("vacuum-module-id"))
+    ).then_return(None)
+
+    task: Task | None = None
+
+    def _capture_task(action: Action) -> None:
+        nonlocal task
+        assert isinstance(action, StartTaskAction)
+        task = action.task
+
+    decoy.when(
+        action_dispatcher.dispatch(StartTaskAction(task=matchers.Anything()))  # type: ignore[func-returns-value]
+    ).then_do(_capture_task)
+
+    result = await subject.execute(data)
+    assert task is not None
+    await task.asyncioTask
+
+    expected_state_update = update_types.StateUpdate()
+    expected_state_update.update_vacuum_module_pump_engaged(
+        "input-vacuum_module-id", False
+    )
+    expected_state_update.update_vacuum_module_residual_vacuum(
+        "input-vacuum_module-id", residual_vacuum=False
+    )
+    assert result.state_update == expected_state_update
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=matchers.Anything())
+        ),
+        times=0,
+    )
+
+
+async def test_start_run_profile_indefinite_step_leaves_pump_engaged(
+    decoy: Decoy,
+    state_view: StateView,
+    equipment: EquipmentHandler,
+    real_task_handler: TaskHandler,
+    action_dispatcher: ActionDispatcher,
+    model_utils: ModelUtils,
+) -> None:
+    """A step with the pump on and no hold time stays engaged in the command update."""
+    subject = StartRunProfileImpl(
+        state_view=state_view,
+        equipment=equipment,
+        task_handler=real_task_handler,
+        model_utils=model_utils,
+    )
+    data = StartRunProfileParams(
+        moduleId="input-vacuum_module-id",
+        profile=[
+            VacuumModuleProfilePressureStep(
+                enablePump=True,
+                gaugePressureMbar=-300,
+            )
+        ],
+        ventAfter=True,
+        equalizeTimeout=30,
+        taskId="task-id",
+    )
+
+    vm_module_substate = decoy.mock(cls=VacuumModuleSubState)
+    decoy.when(
+        state_view.modules.get_vacuum_module_substate("input-vacuum_module-id")
+    ).then_return(vm_module_substate)
+    decoy.when(vm_module_substate.module_id).then_return(
+        VacuumModuleId("vacuum-module-id")
+    )
+    decoy.when(model_utils.ensure_id("task-id")).then_return("task-id")
+    decoy.when(
+        equipment.get_module_hardware_api(VacuumModuleId("vacuum-module-id"))
+    ).then_return(None)
+
+    task: Task | None = None
+
+    def _capture_task(action: Action) -> None:
+        nonlocal task
+        assert isinstance(action, StartTaskAction)
+        task = action.task
+
+    decoy.when(
+        action_dispatcher.dispatch(StartTaskAction(task=matchers.Anything()))  # type: ignore[func-returns-value]
+    ).then_do(_capture_task)
+
+    result = await subject.execute(data)
+    assert task is not None
+    await task.asyncioTask
+
+    expected_state_update = update_types.StateUpdate()
+    expected_state_update.update_vacuum_module_pump_engaged(
+        "input-vacuum_module-id", True
+    )
+    expected_state_update.update_vacuum_module_residual_vacuum(
+        "input-vacuum_module-id", residual_vacuum=False
+    )
+    assert result.state_update == expected_state_update
+    decoy.verify(
+        action_dispatcher.dispatch(
+            ApplyTaskStateUpdateAction(state_update=matchers.Anything())
+        ),
+        times=0,
+    )

@@ -2,7 +2,12 @@ import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RobotCoordsForeignObject, RobotWorkSpace } from '@opentrons/components'
-import { fixture96Plate } from '@opentrons/shared-data'
+import {
+  fixture96Plate,
+  getModuleDisplayName,
+  VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA,
+  VACUUM_MODULE_TYPE,
+} from '@opentrons/shared-data'
 
 import { LabwareSlot } from '..'
 import { renderWithProviders } from '../../../../__testing-utils__'
@@ -11,7 +16,11 @@ import { i18n } from '../../../../i18n'
 import type { ComponentProps } from 'react'
 import type * as OpentronsComponents from '@opentrons/components'
 import type { LabwareDefinition2, RunTimeCommand } from '@opentrons/shared-data'
-import type { LabwareEntities, RobotState } from '@opentrons/step-generation'
+import type {
+  LabwareEntities,
+  ModuleEntities,
+  RobotState,
+} from '@opentrons/step-generation'
 
 vi.mock('@opentrons/components', async importOriginal => {
   const actual = await importOriginal<typeof OpentronsComponents>()
@@ -113,12 +122,49 @@ describe('LabwareSlot', () => {
       commands: [createMockLoadLabwareCommand()],
       liquids: [],
       robotState: createMockRobotState(),
+      moduleEntities: {},
     }
   })
 
   it('should render labware display name', () => {
     render(props)
     expect(screen.getByText('Mock 96 Well Plate')).toBeInTheDocument()
+  })
+
+  it('should render the module icon and name for a labware on a vacuum module', () => {
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: { stack: [MOCK_LABWARE_ID, 'vacuumId', 'A3'] },
+      },
+    }
+    props.moduleEntities = {
+      vacuumId: { type: VACUUM_MODULE_TYPE, model: 'vacuumModuleV1' },
+    } as unknown as ModuleEntities
+    render(props)
+    expect(screen.getByTestId('RobotInfoLabel_ot-vacuum')).toBeInTheDocument()
+    expect(
+      screen.getByText(getModuleDisplayName('vacuumModuleV1'))
+    ).toBeInTheDocument()
+  })
+
+  it('should render the vacuum module icon and name for labware on the vacuum dock', () => {
+    props.robotState = {
+      ...createMockRobotState(),
+      labware: {
+        [MOCK_LABWARE_ID]: {
+          stack: [MOCK_LABWARE_ID, VACUUM_MODULE_DOCK_A4_ADDRESSABLE_AREA],
+        },
+      },
+    }
+    props.moduleEntities = {
+      vacuumId: { type: VACUUM_MODULE_TYPE, model: 'vacuumModuleV1' },
+    } as unknown as ModuleEntities
+    render(props)
+    expect(screen.getByTestId('RobotInfoLabel_ot-vacuum')).toBeInTheDocument()
+    expect(
+      screen.getByText(getModuleDisplayName('vacuumModuleV1'))
+    ).toBeInTheDocument()
   })
 
   it('should render labware nickname when provided', () => {

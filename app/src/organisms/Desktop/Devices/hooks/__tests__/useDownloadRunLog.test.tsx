@@ -114,7 +114,7 @@ describe('useDownloadRunLog', () => {
     await waitFor(() => {
       expect(saveFileFromBuffer).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: expect.stringContaining('My Protocol'),
+          name: expect.stringContaining('My_Protocol'),
         })
       )
     })

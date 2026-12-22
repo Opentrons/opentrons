@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from 'react-query'
 import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router-dom'
 import { legacy_createStore } from 'redux'
 
 import { VIEWPORT } from '@opentrons/components'
@@ -18,6 +19,9 @@ import type { Store, StoreEnhancer } from 'redux'
 const dummyConfig = {
   config: {
     isOnDevice: true,
+  },
+  discovery: {
+    robotsByName: {},
   },
 } as any
 
@@ -42,7 +46,9 @@ export default {
     Story => (
       <Provider store={store}>
         <QueryClientProvider client={queryClient}>
-          <Story />
+          <MemoryRouter>
+            <Story />
+          </MemoryRouter>
         </QueryClientProvider>
       </Provider>
     ),

@@ -68,7 +68,7 @@ log.debug('App config', {
 initializeSentry(getStore().analytics.optedIn)
 
 if (config.devtools) {
-  electronDebug({ isEnabled: true, showDevTools: true })
+  electronDebug({ isEnabled: true, showDevTools: false })
 }
 
 // hold on to references so they don't get garbage collected
@@ -207,6 +207,17 @@ async function startUp(): Promise<void> {
       senderWindow.close()
     }
   })
+
+  ipcMain.handle(
+    'secondary-window:fit-to-content',
+    (event, size: { height: number }) => {
+      const senderWindow = BrowserWindow.fromWebContents(event.sender)
+      if (senderWindow != null && !senderWindow.isDestroyed()) {
+        const [width] = senderWindow.getContentSize()
+        senderWindow.setContentSize(width, Math.ceil(size.height))
+      }
+    }
+  )
 
   ipcMain.on('dispatch', (event, action) => {
     log.debug('Received action via IPC from renderer', { action })

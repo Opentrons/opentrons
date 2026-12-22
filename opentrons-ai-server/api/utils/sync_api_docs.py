@@ -14,6 +14,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
+from api.utils.api_docs_metadata import DEFAULT_API_LEVEL, ROBOT_SOFTWARE_VERSION
 from api.utils.api_docs_struct_curated import (
     audit_curation_coverage,
     format_curation_coverage_issues,
@@ -33,6 +34,8 @@ DEFAULT_REMOTE_URL: str = "https://github.com/Opentrons/opentrons.git"
 
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 HEADING_RE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+API_LEVEL_PLACEHOLDER_RE = re.compile(r"\{\{\s*apiLevel\s*\}\}")
+ROBOT_STACK_PLACEHOLDER_RE = re.compile(r"\{\{\s*robot_stack_version\s*\}\}")
 
 
 @dataclass(frozen=True)
@@ -212,6 +215,16 @@ def fetch_docs_tree(
     return sparse_root, sparse_root.parent
 
 
+def apply_release_substitutions(content: str) -> str:
+    """Replace mkdocs release placeholders with the pinned robot software release.
+
+    Published docs substitute ``{{ apiLevel }}`` from ``mkdocs.yml``, which can lag
+    the version table. The LLM reads the raw markdown, so fill in the pinned values.
+    """
+    content = API_LEVEL_PLACEHOLDER_RE.sub(DEFAULT_API_LEVEL, content)
+    return ROBOT_STACK_PLACEHOLDER_RE.sub(ROBOT_SOFTWARE_VERSION, content)
+
+
 def copy_docs_tree(source_dir: Path, dest_dir: Path) -> None:
     """Replace dest_dir with a copy of source_dir."""
     if dest_dir.exists():
@@ -222,6 +235,7 @@ def copy_docs_tree(source_dir: Path, dest_dir: Path) -> None:
     for markdown_path in dest_dir.rglob("*.md"):
         source_relpath = markdown_path.relative_to(dest_dir).as_posix()
         content = markdown_path.read_text(encoding="utf-8")
+        content = apply_release_substitutions(content)
         markdown_path.write_text(
             rewrite_markdown_doc_links(content, source_relpath),
             encoding="utf-8",
@@ -371,7 +385,7 @@ def sync_api_docs(
 ) -> str:
     """Sync Python API docs from a mkdocs tag into ai-server storage."""
     source_dir, cleanup_dir = fetch_docs_tree(tag, repo_root, remote_url)
-    api_level = fetch_default_api_level(tag, repo_root, remote_url)
+    api_level = DEFAULT_API_LEVEL
 
     try:
         copy_docs_tree(source_dir, dest_dir)
@@ -390,7 +404,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--tag",
         required=True,
-        help="MkDocs release tag to sync (for example mkdocs-2026-06-02).",
+        help="MkDocs release tag to sync (for example mkdocs-2026-12-14).",
     )
     parser.add_argument(
         "--repo-root",

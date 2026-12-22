@@ -195,6 +195,7 @@ export function handleRecoveryOptionAction<T>(
     case RECOVERY_MAP.STACKER_SHUTTLE_EMPTY_STORE_RETRY.ROUTE:
     case RECOVERY_MAP.VACUUM_CARBOY_FULL_RETRY.ROUTE:
     case RECOVERY_MAP.VACUUM_PRESSURE_NOT_REACHED_RETRY.ROUTE:
+    case RECOVERY_MAP.VACUUM_MODULE_UNDER_VACUUM_RETRY.ROUTE:
       return currentStepReturnVal
     case null:
       return null
