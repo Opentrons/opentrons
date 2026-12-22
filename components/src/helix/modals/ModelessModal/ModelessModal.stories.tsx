@@ -41,7 +41,7 @@ const SampleSpotlightContent = (): ReactNode => (
         borderRadius: BORDERS.borderRadius4,
         alignItems: 'center',
         justifyContent: 'center',
-        border: `1px dashed ${COLORS.bakck90}`,
+        border: `1px dashed ${COLORS.black90}`,
         minHeight: '200px',
       }}
     >
