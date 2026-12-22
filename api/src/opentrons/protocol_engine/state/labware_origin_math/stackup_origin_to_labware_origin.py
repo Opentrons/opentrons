@@ -406,6 +406,16 @@ def _shim_does_locating_feature_pair_exist(
         parent_deck_item.features.get("screwAnchoredAsParent") is not None
         and child_labware.features.get("screwAnchoredAsChild") is not None
     )
+    deep_well_adapter_exists = (
+        parent_deck_item.features.get("deepWell96ThermalCouplingAsParent") is not None
+        and child_labware.features.get("deepWell96ThermalCouplingAsChild") is not None
+    )
+    flat_96_adapter_exists = (
+        parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent")
+        is not None
+        and child_labware.features.get("flatSupport96WellThermalCouplingAsChild")
+        is not None
+    )
 
     return (
         slot_footprint_exists
@@ -413,6 +423,8 @@ def _shim_does_locating_feature_pair_exist(
         or hs_universal_flat_adapter_exists
         or hs_universal_flat_adapter_screw_anchored_exists
         or screw_anchored_exists
+        or deep_well_adapter_exists
+        or flat_96_adapter_exists
     )
 
 
@@ -458,7 +470,7 @@ def _get_standardized_parent_deck_item(
         )
 
 
-def _parent_deck_item_to_child_labware_feature_offset(
+def _parent_deck_item_to_child_labware_feature_offset(  # noqa: C901
     child_labware: LabwareDefinition3,
     parent_deck_item: _Labware3SupportedParentDefinition,
     underlying_ancestor_orientation: ModuleOrientation,
@@ -478,7 +490,31 @@ def _parent_deck_item_to_child_labware_feature_offset(
                 labware_name=child_labware.metadata.displayName,
                 required_feature="flatSupportThermalCouplingAsChild",
             )
-
+    # The flat 96 well feature differs from other flat plates in that it ONLY allows 96 well plates
+    elif (
+        parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent")
+        is not None
+    ):
+        if (
+            child_labware.features.get("flatSupport96WellThermalCouplingAsChild")
+            is not None
+        ):
+            return _parent_origin_to_flat_well_96_feature(
+                parent_deck_item
+            ) + _flat_well_96_feature_to_child_origin(child_labware)
+        raise MissingLocatingFeatureError(
+            labware_name=child_labware.metadata.displayName,
+            required_feature="flatSupport96WellThermalCouplingAsChild",
+        )
+    elif parent_deck_item.features.get("deepWell96ThermalCouplingAsParent") is not None:
+        if child_labware.features.get("deepWell96ThermalCouplingAsChild") is not None:
+            return _parent_origin_to_deep_well_96_feature(
+                parent_deck_item
+            ) + _deep_well_96_feature_to_child_origin(child_labware)
+        raise MissingLocatingFeatureError(
+            labware_name=child_labware.metadata.displayName,
+            required_feature="deepWell96ThermalCouplingAsChild",
+        )
     elif (
         parent_deck_item.features.get("opentronsFlexTipRackLidAsParent") is not None
         and child_labware.features.get("opentronsFlexTipRackLidAsChild") is not None
@@ -658,6 +694,36 @@ def _parent_origin_to_heater_shaker_universal_flat_adapter_feature(
         )
 
 
+def _parent_origin_to_flat_well_96_feature(
+    parent_deck_item: _Labware3SupportedParentDefinition,
+) -> Point:
+    feature = parent_deck_item.features.get("flatSupport96WellThermalCouplingAsParent")
+    assert feature is not None
+
+    # We want to get to the point in space where the center of the A1 well of a labware touches the flat adapter
+    # We therefore need positive X, negative Y, and positive Z
+    a1_center_x = feature["a1CenterX"]
+    a1_center_y = feature["a1CenterY"] * -1
+    floor_z = feature["floorZ"]
+
+    return Point(x=a1_center_x, y=a1_center_y, z=floor_z)
+
+
+def _parent_origin_to_deep_well_96_feature(
+    parent_deck_item: _Labware3SupportedParentDefinition,
+) -> Point:
+    feature = parent_deck_item.features.get("deepWell96ThermalCouplingAsParent")
+    assert feature is not None
+
+    # We want to get to the point in space where the center of the A1 well of a labware would "touch" the adapter
+    # (it is technically a no contact surface). We therefore need positive X, negative Y, and positive Z
+    a1_center_x = feature["a1CenterX"]
+    a1_center_y = feature["a1CenterY"] * -1
+    floor_z = feature["floorZ"]
+
+    return Point(x=a1_center_x, y=a1_center_y, z=floor_z)
+
+
 def _parent_origin_to_screw_anchored_feature(
     parent_deck_item: _Labware3SupportedParentDefinition,
 ) -> Point:
@@ -765,21 +831,53 @@ def _heater_shaker_universal_flat_adapter_feature_to_child_origin(
         )
 
 
+def _flat_well_96_feature_to_child_origin(child_labware: LabwareDefinition3) -> Point:
+    feature = child_labware.features.get("flatSupport96WellThermalCouplingAsChild")
+    assert feature is not None
+    a1_well = child_labware.wells["A1"]
+
+    # For x and y, we want the distance of the A1 well to the labware origin, so negative X and positive Y. Y is
+    # negative to begin with, so we need to negate that too. For z, the wellExteriorBottomZ is the distance between the
+    # skirt and the bottom of the well. This needs to be negative to represent where it sits on the deep well adapter
+    a1_center_x = a1_well.x
+    a1_center_y = a1_well.y
+    well_bottom_z = feature["wellExteriorBottomZ"]
+
+    return Point(x=a1_center_x, y=a1_center_y, z=well_bottom_z) * -1
+
+
+def _deep_well_96_feature_to_child_origin(child_labware: LabwareDefinition3) -> Point:
+    feature = child_labware.features.get("deepWell96ThermalCouplingAsChild")
+    assert feature is not None
+    a1_well = child_labware.wells["A1"]
+
+    # For x and y, we want the distance of the A1 well to the labware origin, so negative X and positive Y. Y is
+    # negative to begin with, so we need to negate that too. For z, the wellExteriorBottomZ is the distance between the
+    # skirt and the bottom of the well. This needs to be negative to represent where it sits on the deep well adapter
+    a1_center_x = a1_well.x
+    a1_center_y = a1_well.y
+    well_bottom_z = feature["wellExteriorBottomZ"]
+
+    return Point(x=a1_center_x, y=a1_center_y, z=well_bottom_z) * -1
+
+
 def _screw_anchored_feature_to_child_origin(
     child_labware: LabwareDefinition3,
     underlying_ancestor_orientation: ModuleOrientation,
 ) -> Point:
-    """Returns the offset from a `screwAnchoredAsChild` locating feature to the child origin."""
+    """Returns the offset from a `screwAnchoredAsChild` locating feature to the child origin (back left)."""
     screw_center = _get_screw_anchored_center_for_child(
         child_labware, underlying_ancestor_orientation
     )
     assert screw_center is not None
 
-    screw_center_x = screw_center["x"]
+    # The screw center is, as the name implies, in the center. Therefore, we need a positive Y to go back, (or up
+    # from a top-down view), and a negative X to go left.
+    screw_center_x = screw_center["x"] * -1
     screw_center_y = screw_center["y"]
     screw_center_z = screw_center["z"]
 
-    return Point(x=screw_center_x, y=screw_center_y, z=screw_center_z) * -1
+    return Point(x=screw_center_x, y=screw_center_y, z=screw_center_z)
 
 
 def _get_child_labware_overlap_with_parent_labware(

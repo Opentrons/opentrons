@@ -1,0 +1,60 @@
+{
+  "ordering": [],
+  "brand": {
+    "brand": "Opentrons",
+    "brandId": []
+  },
+  "metadata": {
+    "displayName": "Opentrons 96 Deep Well Heater-Shaker Adapter",
+    "displayCategory": "adapter",
+    "displayVolumeUnits": "µL",
+    "tags": []
+  },
+  "extents": {
+    "total": {
+      "backLeftBottom": {
+        "x": 6.9,
+        "y": -3.9,
+        "z": 0
+      },
+      "frontRightTop": {
+        "x": 121.1,
+        "y": -82.1,
+        "z": 17.55
+      }
+    }
+  },
+  "features": {
+    "screwAnchoredAsChild": {
+      "screwCenter": {
+        "x": 57.1,
+        "y": 39.1,
+        "z": 0
+      }
+    },
+    "deepWell96ThermalCouplingAsParent": {
+      "floorZ": 3.1,
+      "a1CenterX": 7.6,
+      "a1CenterY": 7.6
+    }
+  },
+  "wells": {},
+  "groups": [
+    {
+      "metadata": {},
+      "wells": []
+    }
+  ],
+  "parameters": {
+    "format": "96Standard",
+    "quirks": [],
+    "isTiprack": false,
+    "isMagneticModuleCompatible": false,
+    "loadName": "schema3test_opentrons_96_deep_well_adapter"
+  },
+  "namespace": "opentrons",
+  "version": 999,
+  "schemaVersion": 3,
+  "allowedRoles": ["adapter"],
+  "$otSharedSchema": "#/labware/schemas/3"
+}
