@@ -9,7 +9,7 @@ from numpy import array, dot
 from numpy import double as npdouble
 from numpy.typing import NDArray
 
-from opentrons_shared_data.deck.types import CutoutFixture
+from opentrons_shared_data.deck.types import CutoutFixtureV6 as CutoutFixture
 from opentrons_shared_data.labware.constants import WELL_NAME_PATTERN
 from opentrons_shared_data.labware.labware_definition import (
     LabwareDefinition,

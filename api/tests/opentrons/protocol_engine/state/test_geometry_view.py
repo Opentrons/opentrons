@@ -11,7 +11,12 @@ from decoy import Decoy
 
 from opentrons_shared_data import load_shared_data
 from opentrons_shared_data.deck import load as load_deck
-from opentrons_shared_data.deck.types import CutoutFixture, DeckDefinitionV6
+from opentrons_shared_data.deck.types import (
+    CutoutFixtureV6 as CutoutFixture,
+)
+from opentrons_shared_data.deck.types import (
+    DeckDefinitionV6,
+)
 from opentrons_shared_data.labware import load_definition as load_labware_definition
 from opentrons_shared_data.labware.labware_definition import (
     AxisAlignedBoundingBox3D,

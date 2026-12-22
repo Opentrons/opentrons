@@ -5,7 +5,9 @@ from functools import cached_property
 from typing import Dict, List, Optional, Set
 
 from opentrons_shared_data.deck.types import (
-    CutoutFixture,
+    CutoutFixtureV6 as CutoutFixture,
+)
+from opentrons_shared_data.deck.types import (
     DeckDefinitionV6,
     SlotDefV3,
 )
