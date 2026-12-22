@@ -155,6 +155,21 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         self._positions: Dict[IncubatorPocAxis, Optional[float]] = {
             a: None for a in IncubatorPocAxis
         }
+        # Cumulative travel per axis (mm, or degrees for L), e.g. for life testing.
+        self._distance_traveled: Dict[IncubatorPocAxis, float] = {
+            a: 0.0 for a in IncubatorPocAxis
+        }
+
+    def get_distance_traveled(self) -> Dict[IncubatorPocAxis, float]:
+        """Get the cumulative distance traveled by each axis since the last reset.
+
+        Homing from an unknown position isn't counted, since its length is unknown.
+        """
+        return dict(self._distance_traveled)
+
+    def reset_distance_traveled(self) -> None:
+        """Reset the cumulative distance traveled for all axes to 0."""
+        self._distance_traveled = {a: 0.0 for a in IncubatorPocAxis}
 
     def get_current_position(self, axis: IncubatorPocAxis) -> Optional[float]:
         """Get the tracked absolute position of an axis, or None if unknown."""
@@ -165,6 +180,7 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         self._positions[axis] = position
 
     def _apply_relative_move(self, axis: IncubatorPocAxis, distance: float) -> None:
+        self._distance_traveled[axis] += abs(distance)
         current = self._positions[axis]
         if current is not None:
             self._positions[axis] = current + distance
@@ -282,14 +298,18 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         )
         return self.parse_move_params(response)
 
-    async def get_stallguard_threshold(self, axis: IncubatorPocAxis) -> StallGuardParams:
+    async def get_stallguard_threshold(
+        self, axis: IncubatorPocAxis
+    ) -> StallGuardParams:
         """Get the stallguard parameters by the given axis motor."""
         response = await self._connection.send_command(
             GCODE.GET_STALLGUARD_THRESHOLD.build_command().add_element(axis.name)
         )
         return self.parse_stallguard_params(response)
 
-    async def get_limit_switch(self, axis: IncubatorPocAxis, direction: Direction) -> bool:
+    async def get_limit_switch(
+        self, axis: IncubatorPocAxis, direction: Direction
+    ) -> bool:
         """Get limit switch status.
 
         :return: True if limit switch is triggered, False otherwise
@@ -314,8 +334,13 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             ),
             params,
         )
+        print(
+            f"Moving {axis} to {distance} mm, current position: {self.get_current_position(axis)}"
+        )
         try:
-            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(
+                command, timeout=INCUBATOR_POC_MOVE_TIMEOUT
+            )
             if not re.match(rf"^{GCODE.MOVE_TO}$", resp):
                 raise ValueError(f"Incorrect Response for move to: {resp}")
         except MotorStallDetected:
@@ -328,8 +353,16 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     async def move_to_position(
         self, axis: IncubatorPocAxis, position: float, params: MoveParams | None = None
     ) -> MoveResult:
+        self.current_position = self.get_current_position(axis)
         """Move axis to an absolute position in mm, relative to its home (0)."""
+        if position == self._positions[axis]:
+            return MoveResult.NO_ERROR
         current = self._positions[axis]
+        if axis == IncubatorPocAxis.L:
+            unit = "degrees"
+        else:
+            unit = "mm"
+        print(f"Moving {axis} to {position} {unit}, current position: {current}")
         if current is None:
             raise RuntimeError(
                 f"Position of axis {axis} is unknown; home it or call "
@@ -348,7 +381,9 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             params,
         )
         try:
-            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(
+                command, timeout=INCUBATOR_POC_MOVE_TIMEOUT
+            )
             if not re.match(rf"^{GCODE.MOVE_TO}$", resp):
                 raise ValueError(f"Incorrect Response for move to: {resp}")
         except MotorStallDetected:
@@ -359,7 +394,10 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         return MoveResult.NO_ERROR
 
     async def move_to_limit_switch(
-        self, axis: IncubatorPocAxis, direction: Direction, params: MoveParams | None = None
+        self,
+        axis: IncubatorPocAxis,
+        direction: Direction,
+        params: MoveParams | None = None,
     ) -> MoveResult:
         """Move until limit switch is triggered."""
         command = self.append_move_params(
@@ -367,7 +405,9 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             params,
         )
         try:
-            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(
+                command, timeout=INCUBATOR_POC_MOVE_TIMEOUT
+            )
             if not re.match(rf"^{GCODE.MOVE_TO_SWITCH}$", resp):
                 raise ValueError(f"Incorrect Response for move to switch: {resp}")
         except MotorStallDetected:
@@ -378,17 +418,24 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
         self._positions[axis] = 0.0 if direction == Direction.RETRACT else None
         return MoveResult.NO_ERROR
 
-    async def home_axis(self, axis: IncubatorPocAxis, direction: Direction) -> MoveResult:
+    async def home_axis(
+        self, axis: IncubatorPocAxis, direction: Direction
+    ) -> MoveResult:
         """Home axis."""
         command = GCODE.HOME_AXIS.build_command().add_int(axis.name, direction.value)
         try:
-            resp = await self._connection.send_command(command, timeout=INCUBATOR_POC_MOVE_TIMEOUT)
+            resp = await self._connection.send_command(
+                command, timeout=INCUBATOR_POC_MOVE_TIMEOUT
+            )
         except MotorStallDetected:
             self.reset_serial_buffers()
             self._positions[axis] = None
             return MoveResult.STALL_ERROR
         if not re.match(rf"^{GCODE.HOME_AXIS}$", resp):
             raise ValueError(f"Incorrect Response for home axis: {resp}")
+        previous = self._positions[axis]
+        if previous is not None:
+            self._distance_traveled[axis] += abs(previous)
         self._positions[axis] = 0.0
         return MoveResult.NO_ERROR
 

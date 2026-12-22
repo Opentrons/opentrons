@@ -1,4 +1,4 @@
-from typing import List, Optional, Protocol
+from typing import Dict, List, Optional, Protocol
 
 from .types import (
     Direction,
@@ -72,11 +72,15 @@ class AbstractIncubatorPocDriver(Protocol):
         """Get the motion parameters used by the given axis motor."""
         ...
 
-    async def get_stallguard_threshold(self, axis: IncubatorPocAxis) -> StallGuardParams:
+    async def get_stallguard_threshold(
+        self, axis: IncubatorPocAxis
+    ) -> StallGuardParams:
         """Get the stallguard parameters by the given axis motor."""
         ...
 
-    async def get_limit_switch(self, axis: IncubatorPocAxis, direction: Direction) -> bool:
+    async def get_limit_switch(
+        self, axis: IncubatorPocAxis, direction: Direction
+    ) -> bool:
         """Get limit switch status.
 
         :return: True if limit switch is triggered, False otherwise
@@ -99,6 +103,14 @@ class AbstractIncubatorPocDriver(Protocol):
         """Move axis to an absolute position in mm, relative to its home (0)."""
         ...
 
+    def get_distance_traveled(self) -> Dict[IncubatorPocAxis, float]:
+        """Get the cumulative distance traveled by each axis since the last reset."""
+        ...
+
+    def reset_distance_traveled(self) -> None:
+        """Reset the cumulative distance traveled for all axes to 0."""
+        ...
+
     def get_current_position(self, axis: IncubatorPocAxis) -> Optional[float]:
         """Get the tracked absolute position of an axis, or None if unknown."""
         ...
@@ -108,12 +120,17 @@ class AbstractIncubatorPocDriver(Protocol):
         ...
 
     async def move_to_limit_switch(
-        self, axis: IncubatorPocAxis, direction: Direction, params: MoveParams | None = None
+        self,
+        axis: IncubatorPocAxis,
+        direction: Direction,
+        params: MoveParams | None = None,
     ) -> MoveResult:
         """Move until limit switch is triggered."""
         ...
 
-    async def home_axis(self, axis: IncubatorPocAxis, direction: Direction) -> MoveResult:
+    async def home_axis(
+        self, axis: IncubatorPocAxis, direction: Direction
+    ) -> MoveResult:
         """Home axis."""
         ...
 

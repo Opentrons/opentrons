@@ -1,24 +1,36 @@
 import os, sys
 from incubator_driver import IncubatorModule, Axis, find_port_by_description
-sys.path.append(os.path.abspath('../'))
-from mitutoyo_digimatic_indicator import Mitutoyo_Digimatic_Indicator # type: ignore[import]
+
+sys.path.append(os.path.abspath("../"))
+from mitutoyo_digimatic_indicator import Mitutoyo_Digimatic_Indicator  # type: ignore[import]
 import time
 import csv
 import argparse
 from datetime import datetime
 
-def record_header(file_name: str):
-    with open(file_name, 'w') as f:
-        writer = csv.writer(f)
-        writer.writerow(["Time(s)", "Cycle", "Inductive Sensor State", "Dial Position(mm)"])
 
-def record_sensor_state(time: float, cycles: int, sensor_state: dict, dial_position: float, file_name: str):
-    with open(file_name, 'a') as f:
+def record_header(file_name: str):
+    with open(file_name, "w") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            ["Time(s)", "Cycle", "Inductive Sensor State", "Dial Position(mm)"]
+        )
+
+
+def record_sensor_state(
+    time: float, cycles: int, sensor_state: dict, dial_position: float, file_name: str
+):
+    with open(file_name, "a") as f:
         writer = csv.writer(f)
         writer.writerow([time, cycles, sensor_state, dial_position])
-        print(f"Time: {time}, Cycles: {cycles}, Sensor State: {sensor_state}, Dial Position: {dial_position}")
+        print(
+            f"Time: {time}, Cycles: {cycles}, Sensor State: {sensor_state}, Dial Position: {dial_position}"
+        )
 
-def test_inductive_sensor(incubator: IncubatorModule, Dial: Mitutoyo_Digimatic_Indicator, file_name: str):
+
+def test_inductive_sensor(
+    incubator: IncubatorModule, Dial: Mitutoyo_Digimatic_Indicator, file_name: str
+):
     start_time = time.time()
     for cycles in range(1, args.cycles):
         incubator.home(Axis.R, 0)
@@ -30,8 +42,11 @@ def test_inductive_sensor(incubator: IncubatorModule, Dial: Mitutoyo_Digimatic_I
             dial_position = None
         time.sleep(0.5)
         elapsed_time = time.time() - start_time
-        record_sensor_state(elapsed_time, cycles, sensor_state, dial_position, file_name)
+        record_sensor_state(
+            elapsed_time, cycles, sensor_state, dial_position, file_name
+        )
         incubator.move_to(Axis.R, 50, 10, 10)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

@@ -230,7 +230,11 @@ def build_figure(
     else:
         _add_scan_markers(fig, points, showlegend=True)
 
-    title = f"Barcode {args.barcode_type}" if angle is None else f"Barcode {args.barcode_type} - angle {angle:g}"
+    title = (
+        f"Barcode {args.barcode_type}"
+        if angle is None
+        else f"Barcode {args.barcode_type} - angle {angle:g}"
+    )
     if planes:
         title = f"{title} (planes by Z)"
     layout: dict = {
@@ -252,7 +256,10 @@ def build_figure(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "file", nargs="?", default=DEFAULT_FILE, help=f"CSV to plot (default {DEFAULT_FILE})"
+        "file",
+        nargs="?",
+        default=DEFAULT_FILE,
+        help=f"CSV to plot (default {DEFAULT_FILE})",
     )
     parser.add_argument(
         "--view",
@@ -278,8 +285,15 @@ def main() -> None:
     )
     parser.add_argument(
         "--barcode-type",
-        choices=["Code 128 17mil", "Code 128 7mil", "EAN13/UPS 13mil",
-         "QR Code 15mil", "DataMatrix 20mil" , "DataMatrix 30mil", "DataMatrix 40mil"],
+        choices=[
+            "Code 128 17mil",
+            "Code 128 7mil",
+            "EAN13/UPS 13mil",
+            "QR Code 15mil",
+            "DataMatrix 20mil",
+            "DataMatrix 30mil",
+            "DataMatrix 40mil",
+        ],
         default="Code 128 17mil",
         help="type of barcode to plot (default 1D)",
     )
@@ -304,7 +318,9 @@ def main() -> None:
         print(f"Wrote {out_path}")
         if args.planes:
             z_heights = list(group_points_by_z(points))
-            print(f"  Z planes ({len(z_heights)}): {', '.join(f'{z:g}' for z in z_heights)}")
+            print(
+                f"  Z planes ({len(z_heights)}): {', '.join(f'{z:g}' for z in z_heights)}"
+            )
         if not args.no_show:
             fig.show()
 

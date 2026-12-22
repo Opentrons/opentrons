@@ -679,7 +679,9 @@ def _default_output_dir() -> Path:
 def build_arg_parser() -> argparse.ArgumentParser:
     """Build the command line parser."""
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--simulate", action="store_true", help="simulated robot and scanner")
+    p.add_argument(
+        "--simulate", action="store_true", help="simulated robot and scanner"
+    )
     p.add_argument("--mount", choices=["left", "right"], default="left")
     for axis in AXIS_NAMES:
         p.add_argument(
@@ -688,11 +690,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
             default=None,
             help=f"deck {axis.upper()} (mm) of a position where the barcode is readable",
         )
-    p.add_argument("--retries", type=int, default=3, help="retries per position (default 3)")
-    p.add_argument("--retry-delay", type=float, default=0.25, help="seconds between retries")
-    p.add_argument("--settle-time", type=float, default=0.25, help="seconds to wait after a move")
-    p.add_argument("--coarse-step", type=float, default=5.0, help="expansion step in mm")
-    p.add_argument("--tolerance", type=float, default=0.5, help="boundary tolerance in mm")
+    p.add_argument(
+        "--retries", type=int, default=3, help="retries per position (default 3)"
+    )
+    p.add_argument(
+        "--retry-delay", type=float, default=0.25, help="seconds between retries"
+    )
+    p.add_argument(
+        "--settle-time", type=float, default=0.25, help="seconds to wait after a move"
+    )
+    p.add_argument(
+        "--coarse-step", type=float, default=5.0, help="expansion step in mm"
+    )
+    p.add_argument(
+        "--tolerance", type=float, default=0.5, help="boundary tolerance in mm"
+    )
     p.add_argument(
         "--max-travel",
         type=float,
@@ -729,18 +741,24 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=(8.0, 10.0, 6.0),
         help="--simulate: half-widths of the fake detectable region, mm",
     )
-    p.add_argument("--sim-miss-rate", type=float, default=0.1, help="--simulate: random miss rate")
+    p.add_argument(
+        "--sim-miss-rate", type=float, default=0.1, help="--simulate: random miss rate"
+    )
     p.add_argument("--sim-seed", type=int, default=None, help="--simulate: random seed")
     return p
 
 
-def _resolve_start(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Position:
+def _resolve_start(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> Position:
     given = [getattr(args, f"start_{a}") for a in AXIS_NAMES]
     if all(v is not None for v in given):
         return Position(*given)
     if args.simulate and all(v is None for v in given):
         return Position(*SIM_START)
-    parser.error("--start-x, --start-y and --start-z are all required (unless --simulate)")
+    parser.error(
+        "--start-x, --start-y and --start-z are all required (unless --simulate)"
+    )
     raise AssertionError  # parser.error exits
 
 
@@ -773,11 +791,15 @@ async def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Non
         f"{config.attempts_per_position} attempts per position"
     )
     if not args.simulate and not args.yes:
-        input("Clear the gantry path, then press Enter to home and start (Ctrl+C to abort): ")
+        input(
+            "Clear the gantry path, then press Enter to home and start (Ctrl+C to abort): "
+        )
 
     hardware = await OT3Hardware.create(args.mount, args.speed, args.simulate)
     if args.simulate:
-        center = Position(*[start.get(a) + o for a, o in zip(AXIS_NAMES, SIM_CENTER_OFFSET)])
+        center = Position(
+            *[start.get(a) + o for a, o in zip(AXIS_NAMES, SIM_CENTER_OFFSET)]
+        )
         scan: ScanFn = SimulatedScanner(
             center, tuple(args.sim_region), args.sim_miss_rate, args.sim_seed  # type: ignore[arg-type]
         ).scan

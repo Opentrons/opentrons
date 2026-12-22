@@ -1,19 +1,21 @@
-from serial import Serial # type: ignore[import]
+from serial import Serial  # type: ignore[import]
 from typing import Optional
-from serial.tools.list_ports import comports # type: ignore[import]
+from serial.tools.list_ports import comports  # type: ignore[import]
 import enum
 import time
 
 Gcodes = {
     "move": "G0",
-    "get_inductive_sensor_state" : "M113",
+    "get_inductive_sensor_state": "M113",
     "home": "G28",
 }
+
 
 class Axis(enum.Enum):
     R = "R"
     Z = "Z"
     P = "P"
+
 
 def find_port_by_description(description: str) -> Optional[str]:
     for port in comports():
@@ -21,8 +23,9 @@ def find_port_by_description(description: str) -> Optional[str]:
             return port.device
     return None
 
+
 class IncubatorModule:
-    """ Incubator(Axis Controller Board)"""
+    """Incubator(Axis Controller Board)"""
 
     def __init__(self, connection: Serial) -> None:
         """Init"""
@@ -40,7 +43,7 @@ class IncubatorModule:
                 print(f"Connection Open")
         except Exception as e:
             raise e
-    
+
     def disconnect(self) -> None:
         """Disconnect communication ports."""
         if self.connection.is_open:
@@ -81,6 +84,7 @@ class IncubatorModule:
                 return data
             else:
                 continue
+
 
 if __name__ == "__main__":
     print("Promixity Sensor Test")

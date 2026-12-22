@@ -32,24 +32,20 @@ import select
 # Added to the slot-2 calibration-square center to place the mount where the
 # operator begins the hand-swept Y travel.
 # STARTING_POSITION_OFFSET = Point(x=5, y=95, z=0) For slot 2 vertical capture
-STARTING_POSITION_OFFSET = Point(x=0, y=0, z=-55) # for slot 7 horizontal capture
+STARTING_POSITION_OFFSET = Point(x=0, y=0, z=-55)  # for slot 7 horizontal capture
 GRIPPER_STARTING_POSITION_OFFSET = Point(x=0, y=0, z=-22.5)
 
 # Last successful read and the encoder pose captured with it.
-SCANNED_BARCODES = {
-    "Barcode": None,
-    "X": None,
-    "Y": None,
-    "Z": None
-}
+SCANNED_BARCODES = {"Barcode": None, "X": None, "Y": None, "Z": None}
 
 # Camera / scanner poses relative to the same slot center, one per mount height.
 CAMERA_POS_OFFSET = {
     "tall": Point(x=5, y=60, z=245),
     "short": Point(x=5, y=60, z=180),
     "really_short": Point(x=5, y=60, z=135),
-    "horizontal": Point(x=0, y=0, z=194)
+    "horizontal": Point(x=0, y=0, z=194),
 }
+
 
 def getch() -> str:
     """Read one raw keypress from stdin without waiting for Enter.
@@ -65,6 +61,7 @@ def getch() -> str:
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
     return ch
+
 
 def _quit_key_pressed() -> bool:
     """Return True if the operator has pressed 'q', without waiting for a key.
@@ -98,21 +95,23 @@ async def _read_encoder_point(api: OT3API, mount: OT3Mount) -> Point:
     else:
         cp = CriticalPoint.NOZZLE
     await api.refresh_positions()
-    position = api._effector_pos_from_carriage_pos(
-        mount, api._encoder_position, cp
-    )
+    position = api._effector_pos_from_carriage_pos(mount, api._encoder_position, cp)
     return Point(
         x=position[Axis.X], y=position[Axis.Y], z=position[Axis.by_mount(mount)]
     )
 
 
-async def get_slot_center(api: OT3API, mount: OT3Mount, slot: int, position: float) -> Point:
+async def get_slot_center(
+    api: OT3API, mount: OT3Mount, slot: int, position: float
+) -> Point:
     """Return the calibration-square center of `slot` at the given Z."""
     nominal_center = Point(*get_calibration_square_position_in_slot(slot))
     return Point(x=nominal_center.x, y=nominal_center.y, z=position)
 
 
-async def find_start_position(api: OT3API, writer: csv.writer, datafile: TextIO) -> Point:
+async def find_start_position(
+    api: OT3API, writer: csv.writer, datafile: TextIO
+) -> Point:
     """Poll the scanner until a barcode is read, storing encoder XYZ with it.
 
     Not called from `_main`. Kept as an earlier "scan until we see a code"
@@ -121,18 +120,19 @@ async def find_start_position(api: OT3API, writer: csv.writer, datafile: TextIO)
     scan_not_complete = True
     while scan_not_complete:
         barcode = await api.scan_barcode(api)
-        
-        
+
         await api._cache_encoder_position()
         print(f"encoder position: {api._current_encoder_position}")
         # Encoder position tracks where the mount physically is after a hand move.
-        encoder_position = await api.encoder_current_position_ot3(mount=OT3Mount.LEFT,
-                                                                critical_point=CriticalPoint.NOZZLE,
-                                                                refresh=True)
+        encoder_position = await api.encoder_current_position_ot3(
+            mount=OT3Mount.LEFT, critical_point=CriticalPoint.NOZZLE, refresh=True
+        )
         print(f"encoder position: {encoder_position}")
-        encoder_point = Point(x=encoder_position[Axis.X], 
-                                y=encoder_position[Axis.Y], 
-                                z=encoder_position[Axis.Z_L])
+        encoder_point = Point(
+            x=encoder_position[Axis.X],
+            y=encoder_position[Axis.Y],
+            z=encoder_position[Axis.Z_L],
+        )
         SCANNED_BARCODES["Barcode"] = barcode
         SCANNED_BARCODES["X"] = encoder_point.x
         SCANNED_BARCODES["Y"] = encoder_point.y
@@ -141,7 +141,10 @@ async def find_start_position(api: OT3API, writer: csv.writer, datafile: TextIO)
         if barcode is not None:
             scan_not_complete = False
 
-async def continuous_scan(api: OT3API, writer: csv.writer, datafile: TextIO, mount: OT3Mount):
+
+async def continuous_scan(
+    api: OT3API, writer: csv.writer, datafile: TextIO, mount: OT3Mount
+):
     """Scan until the operator presses 'q', printing each barcode and encoder pose.
 
     stdin is put in cbreak mode so a keypress is seen without pressing Enter.
@@ -175,7 +178,9 @@ async def continuous_scan(api: OT3API, writer: csv.writer, datafile: TextIO, mou
             SCANNED_BARCODES["Y"] = encoder_point.y
             SCANNED_BARCODES["Z"] = encoder_point.z
             print(f"Barcode: {barcode}, encoder position: {encoder_point}")
-            writer.writerow([encoder_point.x, encoder_point.y, encoder_point.z, barcode])
+            writer.writerow(
+                [encoder_point.x, encoder_point.y, encoder_point.z, barcode]
+            )
             datafile.flush()
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
@@ -184,15 +189,19 @@ async def continuous_scan(api: OT3API, writer: csv.writer, datafile: TextIO, mou
 
     return scanned_barcodes
 
+
 async def find_zero_position(api: OT3API) -> Point:
     """Find the zero position of the Y axis."""
     while True:
         barcode = await api.scan_barcode(api)
-        encoder_position = await api.encoder_current_position(mount=OT3Mount.LEFT,
-                                                                critical_point=CriticalPoint.NOZZLE)
-        encoder_point = Point(x=encoder_position[Axis.X], 
-                                y=encoder_position[Axis.Y], 
-                                z=encoder_position[Axis.Z_L])
+        encoder_position = await api.encoder_current_position(
+            mount=OT3Mount.LEFT, critical_point=CriticalPoint.NOZZLE
+        )
+        encoder_point = Point(
+            x=encoder_position[Axis.X],
+            y=encoder_position[Axis.Y],
+            z=encoder_position[Axis.Z_L],
+        )
         SCANNED_BARCODES["Barcode"] = barcode
         SCANNED_BARCODES["X"] = encoder_point.x
         SCANNED_BARCODES["Y"] = encoder_point.y
@@ -200,6 +209,7 @@ async def find_zero_position(api: OT3API) -> Point:
         print(f"Barcode: {barcode}, encoder position: {encoder_point}")
         if barcode is not None:
             scan_not_complete = False
+
 
 async def _main() -> None:
     """Home, move to the start pose, release Y, and scan while the operator sweeps."""
@@ -215,14 +225,10 @@ async def _main() -> None:
 
     checked_mount = OT3Mount.from_mount(mount)
     # Z of the homed mount is reused as the slot-center height before offsets.
-    home_pos = await api.gantry_position(mount=checked_mount, 
-                                            refresh=True)
+    home_pos = await api.gantry_position(mount=checked_mount, refresh=True)
     print(f"home position = {home_pos}")
-    deck_slot_center = await get_slot_center(api, 
-                                                mount, 
-                                                slot=8, 
-                                                position=home_pos.z)
-    
+    deck_slot_center = await get_slot_center(api, mount, slot=8, position=home_pos.z)
+
     camera_pos = deck_slot_center + CAMERA_POS_OFFSET[which_barcode_mount]
     # On-robot log directory. Filename includes mount, timestamp, and angle.
     directory = "/data/barcode_data/"
@@ -232,28 +238,28 @@ async def _main() -> None:
     if mount == OT3Mount.GRIPPER:
         cp = CriticalPoint.GRIPPER_JAW_CENTER
         starting_position = deck_slot_center + STARTING_POSITION_OFFSET
-        
+
         grip_location = deck_slot_center + Point(x=0, y=0, z=-160.5)
         print(f"starting position: {starting_position}")
         await api.ungrip()
-        await api.move_to(mount=OT3Mount.GRIPPER, 
-                 abs_position = deck_slot_center,
-                 critical_point=cp)
-        await api.move_to(mount=OT3Mount.GRIPPER, 
-                 abs_position = grip_location,
-                 critical_point=cp)
+        await api.move_to(
+            mount=OT3Mount.GRIPPER, abs_position=deck_slot_center, critical_point=cp
+        )
+        await api.move_to(
+            mount=OT3Mount.GRIPPER, abs_position=grip_location, critical_point=cp
+        )
         await api.grip()
-        new_starting_position  = deck_slot_center + GRIPPER_STARTING_POSITION_OFFSET
-        await api.move_to(mount=mount, 
-                 abs_position = new_starting_position,
-                 critical_point=cp)
+        new_starting_position = deck_slot_center + GRIPPER_STARTING_POSITION_OFFSET
+        await api.move_to(
+            mount=mount, abs_position=new_starting_position, critical_point=cp
+        )
     else:
         cp = CriticalPoint.NOZZLE
         starting_position = deck_slot_center + STARTING_POSITION_OFFSET
         print(f"starting position: {starting_position}")
-        await api.move_to(mount=mount, 
-                 abs_position = starting_position,
-                 critical_point=cp)
+        await api.move_to(
+            mount=mount, abs_position=starting_position, critical_point=cp
+        )
 
     with open(result_file_path, "w", newline="") as datafile:
         writer = csv.writer(datafile)
@@ -269,13 +275,16 @@ async def _main() -> None:
             await continuous_scan(api, writer, datafile, mount)
             await api.engage_axes([Axis.X, Axis.Y])
             await api.home([Axis.X, Axis.Y, Axis.Z_G])
-            z_position = float(input("Enter Z axis position to move from current position: "))
-            new_position = Point(x=starting_position.x, 
-                                y=starting_position.y, 
-                                z=starting_position.z + z_position)
-            await api.move_to(mount=mount, 
-                                abs_position = new_position,
-                                critical_point=cp)
+            z_position = float(
+                input("Enter Z axis position to move from current position: ")
+            )
+            new_position = Point(
+                x=starting_position.x,
+                y=starting_position.y,
+                z=starting_position.z + z_position,
+            )
+            await api.move_to(mount=mount, abs_position=new_position, critical_point=cp)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -306,7 +315,7 @@ if __name__ == "__main__":
         default="horizontal",
         help=f"height of the mount (default tall)",
     )
-    
+
     args = parser.parse_args()
     if args.mount == "gripper":
         mount = OT3Mount.GRIPPER

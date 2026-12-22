@@ -158,6 +158,7 @@ class LimitSwitchStatus:
             raise ValueError("Latch does not have extent limit switch")
         return self.LR
 
+
 @dataclass
 class MoveParams:
     """Move Parameters."""

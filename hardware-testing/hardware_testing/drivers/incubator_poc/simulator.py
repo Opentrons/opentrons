@@ -32,6 +32,9 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
         self._positions: Dict[IncubatorPocAxis, Optional[float]] = {
             a: 0.0 for a in IncubatorPocAxis
         }
+        self._distance_traveled: Dict[IncubatorPocAxis, float] = {
+            a: 0.0 for a in IncubatorPocAxis
+        }
 
     def set_limit_switch(self, status: LimitSwitchStatus) -> None:
         self._limit_switch_status = status
@@ -106,12 +109,16 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
         return MoveParams(1, 1, 1)
 
     @ensure_yield
-    async def get_stallguard_threshold(self, axis: IncubatorPocAxis) -> StallGuardParams:
+    async def get_stallguard_threshold(
+        self, axis: IncubatorPocAxis
+    ) -> StallGuardParams:
         """Get the stallguard parameters by the given axis motor."""
         return self._stallgard_threshold[axis]
 
     @ensure_yield
-    async def get_limit_switch(self, axis: IncubatorPocAxis, direction: Direction) -> bool:
+    async def get_limit_switch(
+        self, axis: IncubatorPocAxis, direction: Direction
+    ) -> bool:
         """Get limit switch status.
 
         :return: True if limit switch is triggered, False otherwise
@@ -128,6 +135,7 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
         self, axis: IncubatorPocAxis, distance: float, params: MoveParams | None = None
     ) -> MoveResult:
         """Move axis by the given distance in mm."""
+        self._distance_traveled[axis] += abs(distance)
         current = self._positions[axis]
         if current is not None:
             self._positions[axis] = current + distance
@@ -138,8 +146,19 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
         self, axis: IncubatorPocAxis, position: float, params: MoveParams | None = None
     ) -> MoveResult:
         """Move axis to an absolute position in mm, relative to its home (0)."""
+        current = self._positions[axis]
+        if current is not None:
+            self._distance_traveled[axis] += abs(position - current)
         self._positions[axis] = position
         return MoveResult.NO_ERROR
+
+    def get_distance_traveled(self) -> Dict[IncubatorPocAxis, float]:
+        """Get the cumulative distance traveled by each axis since the last reset."""
+        return dict(self._distance_traveled)
+
+    def reset_distance_traveled(self) -> None:
+        """Reset the cumulative distance traveled for all axes to 0."""
+        self._distance_traveled = {a: 0.0 for a in IncubatorPocAxis}
 
     def get_current_position(self, axis: IncubatorPocAxis) -> Optional[float]:
         """Get the tracked absolute position of an axis, or None if unknown."""
@@ -151,13 +170,18 @@ class SimulatingDriver(AbstractIncubatorPocDriver):
 
     @ensure_yield
     async def move_to_limit_switch(
-        self, axis: IncubatorPocAxis, direction: Direction, params: MoveParams | None = None
+        self,
+        axis: IncubatorPocAxis,
+        direction: Direction,
+        params: MoveParams | None = None,
     ) -> MoveResult:
         """Move until limit switch is triggered."""
         return MoveResult.NO_ERROR
 
     @ensure_yield
-    async def home_axis(self, axis: IncubatorPocAxis, direction: Direction) -> MoveResult:
+    async def home_axis(
+        self, axis: IncubatorPocAxis, direction: Direction
+    ) -> MoveResult:
         """Home axis."""
         return MoveResult.NO_ERROR
 

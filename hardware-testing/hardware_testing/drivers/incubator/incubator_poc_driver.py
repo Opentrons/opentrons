@@ -4,7 +4,10 @@ import re
 from typing import List, Optional
 
 from opentrons.drivers.flex_stacker.driver.abstract import AbstractFlexStackerDriver
-from opentrons.drivers.flex_stacker.driver.errors import MotorStallDetected, StackerErrorCodes
+from opentrons.drivers.flex_stacker.driver.errors import (
+    MotorStallDetected,
+    StackerErrorCodes,
+)
 from opentrons.drivers.flex_stacker.driver.types import (
     GCODE,
     ActiveRange,
@@ -492,9 +495,9 @@ class FlexStackerDriver(AbstractFlexStackerDriver):
                 channel = frame.data[7:]
                 data.append(channel)
                 data_len += len(channel)
-                assert not data_len > start.total_bytes, (
-                    f"Invalid number of bytes, expected {start.total_bytes} got {data_len}."
-                )
+                assert (
+                    not data_len > start.total_bytes
+                ), f"Invalid number of bytes, expected {start.total_bytes} got {data_len}."
                 retries = FS_TOF_FRAME_RETRIES
                 next_frame_id += 1
                 resend = False

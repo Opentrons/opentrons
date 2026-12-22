@@ -66,8 +66,12 @@ def main():
 
     print(f"Occupied: {occupied}, Empty: {empty}")
     print(f"Avg time: {sum(timings)/len(timings) if timings else 0:.3f}s")
-    print(f"Avg empty time: {sum(empty_timings)/len(empty_timings) if empty_timings else 0:.3f}s")
-    print(f"Avg occupied time: {sum(occupied_timings)/len(occupied_timings) if occupied_timings else 0:.3f}s")
+    print(
+        f"Avg empty time: {sum(empty_timings)/len(empty_timings) if empty_timings else 0:.3f}s"
+    )
+    print(
+        f"Avg occupied time: {sum(occupied_timings)/len(occupied_timings) if occupied_timings else 0:.3f}s"
+    )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,50 @@
+{
+    "rack_location_angular_degrees": {
+        "1": 90.0,
+        "2": 45.0,
+        "3": 1.0
+    },
+    "shuttle_max_extension_mm": -170,
+    "shuttle_lift_clearance_mm": 15,
+    "retract_distance_mm": -5,
+    "x_max_speed": 50,
+    "x_max_acceleration": 100,
+    "x_max_speed_discont": 1,
+    "z_max_speed": 50,
+    "z_max_acceleration": 100,
+    "z_max_speed_discont": 1,
+    "theta_angular_speed": 100,
+    "theta_angular_acceleration": 100,
+    "theta_angular_speed_discont": 1,
+    "x_run_current": 1.0,
+    "x_hold_current": 0.3,
+    "z_run_current": 1.0,
+    "z_hold_current": 0.3,
+    "theta_run_current": 0.8,
+    "theta_hold_current": 0.3,
+    "x_stallguard_enable": false,
+    "x_stallguard_threshold": 100,
+    "z_stallguard_enable": false,
+    "z_stallguard_threshold": 100,
+    "theta_stallguard_enable": false,
+    "theta_stallguard_threshold": 100,
+    "rack_plate_locations": {
+        "1": 0,
+        "2": 26,
+        "3": 52,
+        "4": 78,
+        "5": 104,
+        "6": 130,
+        "7": 156,
+        "8": 182,
+        "9": 208,
+        "10": 234,
+        "11": 260,
+        "12": 286,
+        "13": 312,
+        "14": 338
+    }
+    
+
+
+}
