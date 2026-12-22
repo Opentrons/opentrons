@@ -224,11 +224,11 @@ export function ProtocolCard(props: ProtocolCardProps): ReactNode {
           <Chip
             type="error"
             text={i18n.format(t('failed_analysis'), 'capitalize')}
-            background={false}
+            variant="ghost"
           />
         ) : null}
         {isRequiredCSV ? (
-          <Chip type="warning" text={t('requires_csv')} background={false} />
+          <Chip type="warning" text={t('requires_csv')} variant="ghost" />
         ) : null}
         <StyledText
           forwardedAs="p"

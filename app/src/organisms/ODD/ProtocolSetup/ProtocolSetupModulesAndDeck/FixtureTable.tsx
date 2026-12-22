@@ -145,7 +145,7 @@ function FixtureTableItem({
               : i18n.format(t('not_configured'), 'capitalize')
           }
           type="warning"
-          background={false}
+          variant="ghost"
           iconName="connection-status"
         />
         <SmallButton
@@ -168,7 +168,7 @@ function FixtureTableItem({
       <Chip
         text={i18n.format(t('configured'), 'capitalize')}
         type="success"
-        background={false}
+        variant="ghost"
         iconName="connection-status"
       />
     )

@@ -144,7 +144,7 @@ function TouchscreenModal({
             type={isEngaged ? 'error' : 'success'}
             text={isEngaged ? t('engaged') : t('disengaged')}
             iconName="connection-status"
-            background={false}
+            variant="ghost"
           />
         </ListItem>
         <SmallButton

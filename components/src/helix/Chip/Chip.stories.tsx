@@ -22,6 +22,12 @@ const meta: Meta<typeof ChipComponent> = {
         type: 'select',
       },
     },
+    variant: {
+      options: ['filled', 'outlined', 'ghost'],
+      control: {
+        type: 'select',
+      },
+    },
     hasIcon: {
       control: {
         type: 'boolean',
@@ -66,5 +72,16 @@ export const Chip: Story = {
     text: 'Chip component',
     hasIcon: true,
     chipSize: 'medium',
+    variant: 'filled',
+  },
+}
+
+export const Outlined: Story = {
+  args: {
+    type: 'success',
+    text: 'Chip component',
+    hasIcon: true,
+    chipSize: 'medium',
+    variant: 'outlined',
   },
 }

@@ -34,7 +34,7 @@ describe('Chip Touchscreen', () => {
 
   it('should render text, icon, no bgcolor with success colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockSuccess',
       type: 'success',
     }
@@ -64,7 +64,7 @@ describe('Chip Touchscreen', () => {
 
   it('should render text, icon, no bgcolor with warning colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockWarning',
       type: 'warning',
     }
@@ -97,7 +97,7 @@ describe('Chip Touchscreen', () => {
 
   it('should render text, icon, no bgcolor with neutral colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockNeutral',
       type: 'neutral',
     }
@@ -127,7 +127,7 @@ describe('Chip Touchscreen', () => {
 
   it('should render text, icon, no bgcolor with error colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockError',
       type: 'error',
     }
@@ -158,7 +158,7 @@ describe('Chip Touchscreen', () => {
 
   it('should render text, icon, no bgcolor with info colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockInfo',
       type: 'info',
     }
@@ -183,7 +183,7 @@ describe('Chip Touchscreen', () => {
 
   it('render text with smaller padding and smaller icon when chip size is small and background is false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockInfo',
       type: 'info',
       chipSize: 'small',
@@ -267,7 +267,7 @@ describe('Chip Web', () => {
 
   it('should render text, icon, no bgcolor with success colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockSuccess',
       type: 'success',
     }
@@ -298,7 +298,7 @@ describe('Chip Web', () => {
 
   it('should render text, icon, no bgcolor with warning colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockWarning',
       type: 'warning',
     }
@@ -331,7 +331,7 @@ describe('Chip Web', () => {
 
   it('should render text, icon, no bgcolor with neutral colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockNeutral',
       type: 'neutral',
     }
@@ -362,7 +362,7 @@ describe('Chip Web', () => {
 
   it('should render text, icon, no bgcolor with error colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockError',
       type: 'error',
     }
@@ -393,7 +393,7 @@ describe('Chip Web', () => {
 
   it('should render text, icon, no bgcolor with info colors and bg false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockInfo',
       type: 'info',
     }
@@ -418,7 +418,7 @@ describe('Chip Web', () => {
 
   it('render text with smaller padding and smaller icon when chip size is small and background is false', () => {
     props = {
-      background: false,
+      variant: 'ghost',
       text: 'mockInfo',
       type: 'info',
       chipSize: 'small',
@@ -432,7 +432,6 @@ describe('Chip Web', () => {
 
   it('render text with smaller padding and smaller icon when chip size is small and background is true', () => {
     props = {
-      background: true,
       text: 'mockInfo',
       type: 'info',
       chipSize: 'small',

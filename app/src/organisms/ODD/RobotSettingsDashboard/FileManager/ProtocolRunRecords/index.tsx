@@ -104,7 +104,7 @@ export function ProtocolRunRecords(): ReactNode {
                 type={chipType}
                 chipSize="small"
                 width={FLEX_MIN_CONTENT}
-                background={false}
+                variant="ghost"
               />
             </div>
             <OverflowMenuButton
