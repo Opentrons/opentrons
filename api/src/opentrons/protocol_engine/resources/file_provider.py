@@ -11,6 +11,7 @@ from opentrons_shared_data.data_files import (
     DataFileInfo,
     MimeType,
     RunFileNameMetadata,
+    VideoSourceType,
 )
 
 SPECIAL_CHARACTERS = {
@@ -104,6 +105,30 @@ class FileData:
         file_data.run_metadata = run_metadata
         file_data.command_metadata = command_metadata
         return file_data
+
+
+class VideoFileData:
+    """Video file data container for saving a video from a source."""
+
+    source: VideoSourceType
+    mime_type: MimeType
+    run_metadata: RunFileNameMetadata
+    command_metadata: CommandFileNameMetadata
+
+    @staticmethod
+    def build(
+        source: VideoSourceType,
+        mime_type: MimeType,
+        run_metadata: RunFileNameMetadata,
+        command_metadata: CommandFileNameMetadata,
+    ) -> "VideoFileData":
+        """Build a generic video file data class."""
+        video_file_data = VideoFileData()
+        video_file_data.source = source
+        video_file_data.mime_type = mime_type
+        video_file_data.run_metadata = run_metadata
+        video_file_data.command_metadata = command_metadata
+        return video_file_data
 
 
 class ReadData(BaseModel):
@@ -200,6 +225,9 @@ class FileProvider:
         data_files_write_file_cb: Optional[
             Callable[[FileData], Awaitable[DataFileInfo]]
         ] = None,
+        store_video_file_cd: Optional[
+            Callable[[VideoFileData], Awaitable[DataFileInfo]]
+        ] = None,
     ) -> None:
         """Initialize the interface callbacks of the File Provider for data file handling within the Protocol Engine.
 
@@ -211,6 +239,7 @@ class FileProvider:
         during simulation on the robot/app it is None
         """
         self._data_files_write_file_cb = data_files_write_file_cb
+        self._store_video_file_cb = store_video_file_cd
         self._run_metadata: RunFileNameMetadata | None = None
 
     async def write_file(
@@ -236,6 +265,41 @@ class FileProvider:
             )
 
             return await self._data_files_write_file_cb(file_data)
+        # If we are in an analysis or simulation state, return an empty `DataFileInfo`
+        return DataFileInfo(
+            id="",
+            name="",
+            file_hash="",
+            created_at=datetime.now(),
+            generated=True,
+            stored=False,
+            path="",
+            mime_type=mime_type,
+        )
+
+    async def store_video_file(
+        self,
+        source: VideoSourceType,
+        mime_type: MimeType,
+        command_metadata: CommandFileNameMetadata,
+    ) -> DataFileInfo:
+        """Stores a video file from a source in the Data Files directory.
+
+        Returns the `DataFileInfo` of the video file created.
+
+        Raises:
+            Note that the callback may raise a StorageLimitReachedError.
+        """
+        if self._store_video_file_cb is not None:
+            assert self._run_metadata is not None
+            video_file_data = VideoFileData.build(
+                source=source,
+                mime_type=mime_type,
+                command_metadata=command_metadata,
+                run_metadata=self._run_metadata,
+            )
+
+            return await self._store_video_file_cb(video_file_data)
         # If we are in an analysis or simulation state, return an empty `DataFileInfo`
         return DataFileInfo(
             id="",

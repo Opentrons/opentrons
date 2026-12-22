@@ -272,6 +272,16 @@ settings = [
         ),
         robot_type=[RobotTypeEnum.FLEX],
     ),
+    SettingDefinition(
+        _id="enableErrorRecoveryVideoCapture",
+        title="Enable experimental capture of video upon triggering error recovery",
+        description=(
+            "Save video sourced from the live stream service as an output of a run"
+            " on the conditions triggered by entering error recovery during a protocol."
+        ),
+        robot_type=[RobotTypeEnum.FLEX],
+        internal_only=True,
+    ),
 ]
 
 
@@ -863,6 +873,17 @@ def _migrate44to45(previous: SettingsMap) -> SettingsMap:
     return newmap
 
 
+def _migrate45to46(previous: SettingsMap) -> SettingsMap:
+    """Migrate to version 46 of the feature flags file.
+
+    - Adds the enableErrorRecoveryVideoCapture config element.
+    - Ensure the element defaults to false/disabled.
+    """
+    newmap = {k: v for k, v in previous.items()}
+    newmap["enableErrorRecoveryVideoCapture"] = False
+    return newmap
+
+
 _MIGRATIONS = [
     _migrate0to1,
     _migrate1to2,
@@ -909,6 +930,7 @@ _MIGRATIONS = [
     _migrate42to43,
     _migrate43to44,
     _migrate44to45,
+    _migrate45to46,
 ]
 """
 List of all migrations to apply, indexed by (version - 1). See _migrate below

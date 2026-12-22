@@ -97,7 +97,11 @@ describe('ProtocolRunHeader', () => {
       isClosingCurrentRun: false,
       closeCurrentRun: vi.fn(),
     })
-    vi.mocked(useRunGeneratedDataFiles).mockReturnValue({ jpeg: [], csv: [] })
+    vi.mocked(useRunGeneratedDataFiles).mockReturnValue({
+      jpeg: [],
+      csv: [],
+      mp4: [],
+    })
     vi.mocked(useRunAnalytics).mockImplementation(() => {})
     vi.mocked(useRunErrors).mockReturnValue([] as any)
     vi.mocked(useRunHeaderModalContainer).mockReturnValue(

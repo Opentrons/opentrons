@@ -4,7 +4,7 @@ import asyncio
 from logging import getLogger
 from typing import List, Optional, Protocol
 
-from opentrons_shared_data.data_files import MimeType
+from opentrons_shared_data.data_files import MimeType, VideoSourceType
 from opentrons_shared_data.errors.exceptions import (
     EnumeratedError,
     EStopActivatedError,
@@ -35,6 +35,7 @@ from .run_control import RunControlHandler
 from .status_bar import StatusBarHandler
 from .task_handler import TaskHandler
 from .tip_handler import TipHandler
+from opentrons.config import feature_flags as ff
 from opentrons.hardware_control import HardwareControlAPI
 from opentrons.protocol_engine.commands.command import SuccessData
 from opentrons.protocol_engine.error_recovery_policy import ErrorRecoveryType
@@ -266,7 +267,6 @@ class CommandExecutor:
                 camera_enablement.cameraEnabled
                 and camera_enablement.errorRecoveryCameraEnabled
             ):
-                # todo(chb, 2025-10-25): Eventually we will need to pass in client provided global settings here
                 image_data = await self._camera_provider.capture_image(
                     self._state_store.config.robot_type, ImageParameters()
                 )
@@ -287,6 +287,28 @@ class CommandExecutor:
                     )
                     log.info(
                         f"Image captured of error event with file name: {write_result.name}"
+                    )
+
+                # todo(chb, 12-18-2026): Replace the feature flag controlled experimental behavior with CameraSettings flag
+                # controlled setting when we are ready to implement a version of this for release
+                if (
+                    camera_enablement.liveStreamEnabled
+                    and ff.error_recovery_video_enabled()
+                ):
+                    video_write_result = await self._file_provider.store_video_file(
+                        source=VideoSourceType.LIVESTREAM,
+                        mime_type=MimeType.VIDEO_MP4,
+                        command_metadata=ImageCaptureCmdFileNameMetadata(
+                            command_id=running_command.id,
+                            prev_command_id=prev_command_id,
+                            step_number=len(commands),
+                            base_filename="error_video",
+                            command_timestamp=running_command.createdAt,
+                            file_id=None,
+                        ),
+                    )
+                    log.info(
+                        f"Video captured of error event with file name: {video_write_result.name}"
                     )
         except Exception as e:
             log.info(

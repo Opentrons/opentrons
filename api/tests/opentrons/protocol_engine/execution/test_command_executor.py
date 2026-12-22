@@ -1,6 +1,7 @@
 """Smoke tests for the CommandExecutor class."""
 
 import asyncio
+import inspect
 from datetime import datetime
 from typing import Any, Optional, Type, Union, cast
 
@@ -8,8 +9,11 @@ import pytest
 from decoy import Decoy, matchers
 from pydantic import BaseModel, PrivateAttr
 
+from opentrons_shared_data.data_files import MimeType, VideoSourceType
 from opentrons_shared_data.errors.exceptions import EStopActivatedError, PythonException
+from opentrons_shared_data.robot.types import RobotTypeEnum
 
+from opentrons.config import feature_flags
 from opentrons.hardware_control import HardwareControlAPI, OT3HardwareControlAPI
 from opentrons.protocol_engine import errors
 from opentrons.protocol_engine.actions import (
@@ -56,10 +60,26 @@ from opentrons.protocol_engine.resources.camera_provider import (
     CameraSettings,
     ImageParameters,
 )
+from opentrons.protocol_engine.resources.file_provider import (
+    ImageCaptureCmdFileNameMetadata,
+)
 from opentrons.protocol_engine.state.state import StateStore
 from opentrons.protocol_engine.state.update_types import StateUpdate
 from opentrons.protocol_engine.types import LabwareWellId, TipGeometry
 from opentrons.types import MountType
+
+
+@pytest.fixture
+def mock_feature_flags(decoy: Decoy, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Get a mocked feature flags."""
+    for name, func in inspect.getmembers(feature_flags, inspect.isfunction):
+        params = inspect.getfullargspec(func)
+        mock_get_ff = decoy.mock(func=func)
+        if any("robot_type" in p for p in params.args):
+            decoy.when(mock_get_ff(RobotTypeEnum.FLEX)).then_return(False)
+        else:
+            decoy.when(mock_get_ff()).then_return(False)
+        monkeypatch.setattr(feature_flags, name, mock_get_ff)
 
 
 @pytest.fixture
@@ -603,11 +623,8 @@ async def test_execute_undefined_error(
 
 
 @pytest.mark.parametrize(
-    "use_camera",
-    [
-        True,
-        False,
-    ],
+    ["use_camera", "use_error_video_capture"],
+    [(True, True), (False, False), (True, False), (False, True)],
 )
 async def test_execute_defined_error(
     decoy: Decoy,
@@ -630,7 +647,9 @@ async def test_execute_defined_error(
     model_utils: ModelUtils,
     command_note_tracker: CommandNoteTracker,
     error_recovery_policy: ErrorRecoveryPolicy,
+    mock_feature_flags: None,
     use_camera: bool,
+    use_error_video_capture: bool,
 ) -> None:
     """It should handle a defined error returned from execution."""
     TestCommandImplCls = decoy.mock(func=_TestCommandImpl)
@@ -746,6 +765,11 @@ async def test_execute_defined_error(
                 errorRecoveryCameraEnabled=True,
             )
         )
+        decoy.when(subject._state_store.commands.get_all()).then_return(
+            [running_command]
+        )
+    if use_error_video_capture:
+        decoy.when(feature_flags.error_recovery_video_enabled()).then_return(True)
 
     await subject.execute("command-id")
 
@@ -774,6 +798,39 @@ async def test_execute_defined_error(
         decoy.verify(
             await subject._camera_provider.capture_image(
                 subject._state_store.config.robot_type, ImageParameters()
+            ),
+            times=0,
+        )
+
+    if use_error_video_capture and use_camera:
+        decoy.verify(
+            await subject._file_provider.store_video_file(
+                source=VideoSourceType.LIVESTREAM,
+                mime_type=MimeType.VIDEO_MP4,
+                command_metadata=ImageCaptureCmdFileNameMetadata(
+                    command_id=running_command.id,
+                    prev_command_id="",
+                    step_number=1,
+                    base_filename="error_video",
+                    command_timestamp=running_command.createdAt,
+                    file_id=None,
+                ),
+            ),
+            times=1,
+        )
+    else:
+        decoy.verify(
+            await subject._file_provider.store_video_file(
+                source=VideoSourceType.LIVESTREAM,
+                mime_type=MimeType.VIDEO_MP4,
+                command_metadata=ImageCaptureCmdFileNameMetadata(
+                    command_id=running_command.id,
+                    prev_command_id="",
+                    step_number=1,
+                    base_filename="error_video",
+                    command_timestamp=running_command.createdAt,
+                    file_id=None,
+                ),
             ),
             times=0,
         )
