@@ -1,32 +1,32 @@
-import { createContext, useContext, useEffect, useId } from "react";
-import { createPortal } from "react-dom";
+import { createContext, useContext, useEffect, useId } from 'react'
+import { createPortal } from 'react-dom'
 
-import { Icon } from "../icons";
-import styles from "./drawer.module.css";
+import { Icon } from '../icons'
+import styles from './drawer.module.css'
 
-import type { ReactNode } from "react";
+import type { ReactNode } from 'react'
 
 interface DrawerContextValue {
-  onClose: () => void;
-  titleId: string;
+  onClose: () => void
+  titleId: string
 }
 
-const DrawerContext = createContext<DrawerContextValue | null>(null);
+const DrawerContext = createContext<DrawerContextValue | null>(null)
 
 const useDrawerContext = (): DrawerContextValue => {
-  const ctx = useContext(DrawerContext);
+  const ctx = useContext(DrawerContext)
   if (!ctx) {
-    throw new Error("Drawer subcomponents must be used within <Drawer>");
+    throw new Error('Drawer subcomponents must be used within <Drawer>')
   }
-  return ctx;
-};
+  return ctx
+}
 
 interface DrawerProps {
-  isOpen: boolean;
-  onClose: () => void;
-  children: ReactNode;
+  isOpen: boolean
+  onClose: () => void
+  children: ReactNode
   // An option to show overlay and the default value is false
-  modal?: boolean;
+  modal?: boolean
 }
 
 const DrawerRoot = ({
@@ -35,26 +35,26 @@ const DrawerRoot = ({
   children,
   modal = false,
 }: DrawerProps): ReactNode => {
-  const titleId = useId();
+  const titleId = useId()
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") onClose();
-    };
-    const prevOverflow = document.body.style.overflow;
-    if (modal) {
-      document.body.style.overflow = "hidden";
+      if (e.key === 'Escape') onClose()
     }
-    window.addEventListener("keydown", handleKeyDown);
+    const prevOverflow = document.body.style.overflow
+    if (modal) {
+      document.body.style.overflow = 'hidden'
+    }
+    window.addEventListener('keydown', handleKeyDown)
 
     return () => {
       if (modal) {
-        document.body.style.overflow = prevOverflow;
+        document.body.style.overflow = prevOverflow
       }
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, onClose, modal]);
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isOpen, onClose, modal])
 
   return createPortal(
     <DrawerContext.Provider value={{ onClose, titleId }}>
@@ -77,12 +77,12 @@ const DrawerRoot = ({
         {children}
       </div>
     </DrawerContext.Provider>,
-    document.body,
-  );
-};
+    document.body
+  )
+}
 
 const Header = ({ children }: { children: ReactNode }): ReactNode => {
-  const { onClose } = useDrawerContext();
+  const { onClose } = useDrawerContext()
   return (
     <header className={styles.header}>
       <div className={styles.header_content}>{children}</div>
@@ -95,29 +95,29 @@ const Header = ({ children }: { children: ReactNode }): ReactNode => {
         <Icon name="close" size="1.5rem" />
       </button>
     </header>
-  );
-};
+  )
+}
 
 const Title = ({ children }: { children: ReactNode }): ReactNode => {
-  const { titleId } = useDrawerContext();
+  const { titleId } = useDrawerContext()
   return (
     <h2 id={titleId} className={styles.title}>
       {children}
     </h2>
-  );
-};
+  )
+}
 
 const Subtitle = ({ children }: { children: ReactNode }): ReactNode => (
   <p className={styles.subtitle}>{children}</p>
-);
+)
 
 const Body = ({ children }: { children: ReactNode }): ReactNode => (
   <div className={styles.body}>{children}</div>
-);
+)
 
 const Footer = ({ children }: { children: ReactNode }): ReactNode => (
   <footer className={styles.footer}>{children}</footer>
-);
+)
 
 export const Drawer = Object.assign(DrawerRoot, {
   Header,
@@ -125,4 +125,4 @@ export const Drawer = Object.assign(DrawerRoot, {
   Subtitle,
   Body,
   Footer,
-});
+})

@@ -1,14 +1,14 @@
-import { useState } from "react";
+import { useState } from 'react'
 
-import { StyledText } from "../../atoms";
-import { SPACING } from "../../ui-style-constants";
-import { Drawer } from "./";
+import { StyledText } from '../../atoms'
+import { SPACING } from '../../ui-style-constants'
+import { Drawer } from './'
 
-import type { Meta, StoryObj } from "@storybook/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { Meta, StoryObj } from '@storybook/react'
+import type { ComponentProps, ReactNode } from 'react'
 
 const meta: Meta<typeof Drawer> = {
-  title: "Helix/Drawer",
+  title: 'Helix/Drawer',
   component: Drawer,
   subcomponents: {
     Header: Drawer.Header,
@@ -17,15 +17,15 @@ const meta: Meta<typeof Drawer> = {
     Body: Drawer.Body,
     Footer: Drawer.Footer,
   },
-  tags: ["autodocs"],
+  tags: ['autodocs'],
   argTypes: {
-    onClose: { action: "closed" },
-    isOpen: { control: "boolean" },
+    onClose: { action: 'closed' },
+    isOpen: { control: 'boolean' },
   },
-};
+}
 
-export default meta;
-type Story = StoryObj<typeof Drawer>;
+export default meta
+type Story = StoryObj<typeof Drawer>
 
 const SampleContent = (): ReactNode => (
   <div>
@@ -34,22 +34,22 @@ const SampleContent = (): ReactNode => (
       This is Drawer component
     </StyledText>
   </div>
-);
+)
 
 const DefaultTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
-  const [isOpen, setIsOpen] = useState(args.isOpen ?? true);
+  const [isOpen, setIsOpen] = useState(args.isOpen ?? true)
 
   const handleClose = (): void => {
-    setIsOpen(false);
-    args.onClose();
-  };
+    setIsOpen(false)
+    args.onClose()
+  }
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          setIsOpen(true);
+          setIsOpen(true)
         }}
         style={{ padding: SPACING.spacing16 }}
       >
@@ -66,30 +66,30 @@ const DefaultTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
         </Drawer.Body>
       </Drawer>
     </>
-  );
-};
+  )
+}
 
 export const Default: Story = {
   args: {
     isOpen: true,
   },
-  render: (args) => <DefaultTemplate {...args} />,
-};
+  render: args => <DefaultTemplate {...args} />,
+}
 
 const WithFooterTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
-  const [isOpen, setIsOpen] = useState(args.isOpen ?? true);
+  const [isOpen, setIsOpen] = useState(args.isOpen ?? true)
 
   const handleClose = (): void => {
-    setIsOpen(false);
-    args.onClose();
-  };
+    setIsOpen(false)
+    args.onClose()
+  }
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          setIsOpen(true);
+          setIsOpen(true)
         }}
         style={{ padding: SPACING.spacing16 }}
       >
@@ -114,33 +114,33 @@ const WithFooterTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
         </Drawer.Footer>
       </Drawer>
     </>
-  );
-};
+  )
+}
 
 export const WithFooter: Story = {
   args: {
     isOpen: true,
   },
-  render: (args) => <WithFooterTemplate {...args} />,
-};
+  render: args => <WithFooterTemplate {...args} />,
+}
 
 const MultiStepTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
-  const [isOpen, setIsOpen] = useState(args.isOpen ?? true);
-  const [step, setStep] = useState(1);
-  const totalSteps = 2;
+  const [isOpen, setIsOpen] = useState(args.isOpen ?? true)
+  const [step, setStep] = useState(1)
+  const totalSteps = 2
 
   const handleClose = (): void => {
-    setIsOpen(false);
-    args.onClose();
-  };
+    setIsOpen(false)
+    args.onClose()
+  }
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          setStep(1);
-          setIsOpen(true);
+          setStep(1)
+          setIsOpen(true)
         }}
         style={{ padding: SPACING.spacing16 }}
       >
@@ -153,7 +153,7 @@ const MultiStepTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
             Step {step} / {totalSteps}
           </Drawer.Subtitle>
           <Drawer.Title>
-            {step === 1 ? "First Step Title" : "Second Step Title"}
+            {step === 1 ? 'First Step Title' : 'Second Step Title'}
           </Drawer.Title>
         </Drawer.Header>
 
@@ -174,7 +174,7 @@ const MultiStepTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
             <button
               type="button"
               onClick={() => {
-                setStep((prev) => prev - 1);
+                setStep(prev => prev - 1)
               }}
             >
               Back
@@ -184,7 +184,7 @@ const MultiStepTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
             <button
               type="button"
               onClick={() => {
-                setStep((prev) => prev + 1);
+                setStep(prev => prev + 1)
               }}
             >
               Next
@@ -197,12 +197,12 @@ const MultiStepTemplate = (args: ComponentProps<typeof Drawer>): ReactNode => {
         </Drawer.Footer>
       </Drawer>
     </>
-  );
-};
+  )
+}
 
 export const MultiStep: Story = {
   args: {
     isOpen: true,
   },
-  render: (args) => <MultiStepTemplate {...args} />,
-};
+  render: args => <MultiStepTemplate {...args} />,
+}
