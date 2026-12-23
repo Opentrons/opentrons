@@ -334,9 +334,6 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             ),
             params,
         )
-        print(
-            f"Moving {axis} to {distance} mm, current position: {self.get_current_position(axis)}"
-        )
         try:
             resp = await self._connection.send_command(
                 command, timeout=INCUBATOR_POC_MOVE_TIMEOUT
@@ -362,7 +359,6 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
             unit = "degrees"
         else:
             unit = "mm"
-        print(f"Moving {axis} to {position} {unit}, current position: {current}")
         if current is None:
             raise RuntimeError(
                 f"Position of axis {axis} is unknown; home it or call "
