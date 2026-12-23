@@ -1,101 +1,128 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useId } from "react";
+import { createPortal } from "react-dom";
+
+import { Icon } from "../icons";
 import styles from "./drawer.module.css";
-interface DrawerProps {
-  children: ReactNode;
-}
-import { Icon } from "../../helix";
 
-import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
-interface DrawerProps {
-  // header part
-  header: ReactNode | string;
-  // modal content - all spacing should be handled by content itself
-  children: ReactNode;
-  // modal title
-  "aria-labelledby": string;
-  // function to close modal
+interface DrawerContextValue {
   onClose: () => void;
-  // aria-label for close modal
-  "aria-label": string;
-  // default width
-  defaultWidth?: number;
-  // default height
-  defaultHeight?: number;
+  titleId: string;
 }
 
-export function Drawer({
-  header,
-  children,
-  "aria-labelledby": ariaLabelledby,
-  onClose,
-  "aria-label": ariaLabel,
-  defaultWidth = 400,
-  defaultHeight = 400,
-}: DrawerProps): ReactNode {
-  const modalRef = useRef<HTMLDivElement>(null);
+const DrawerContext = createContext<DrawerContextValue | null>(null);
 
-  const [rect, setRect] = useState({
-    subLeft: 100,
-    subTop: 100,
-    width: defaultWidth,
-    height: defaultHeight,
-  });
-  // to avoid memory leaking
-  const dragCleanupRef = useRef<(() => void) | null>(null);
+const useDrawerContext = (): DrawerContextValue => {
+  const ctx = useContext(DrawerContext);
+  if (!ctx) {
+    throw new Error("Drawer subcomponents must be used within <Drawer>");
+  }
+  return ctx;
+};
+
+interface DrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  // An option to show overlay and the default value is false
+  modal?: boolean;
+}
+
+const DrawerRoot = ({
+  isOpen,
+  onClose,
+  children,
+  modal = false,
+}: DrawerProps): ReactNode => {
+  const titleId = useId();
 
   useEffect(() => {
-    if (modalRef.current != null) {
-      modalRef.current.focus();
-
-      const initialLeft = Math.max(0, (window.innerWidth - defaultWidth) / 2);
-      const initialTop = Math.max(0, (window.innerHeight - defaultHeight) / 2);
-      setRect((prev) => ({
-        ...prev,
-        subLeft: initialLeft,
-        subTop: initialTop,
-      }));
-    }
-    return () => {
-      if (dragCleanupRef.current != null) {
-        dragCleanupRef.current();
-      }
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") onClose();
     };
-  }, [defaultWidth, defaultHeight]);
+    const prevOverflow = document.body.style.overflow;
+    if (modal) {
+      document.body.style.overflow = "hidden";
+    }
+    window.addEventListener("keydown", handleKeyDown);
 
-  return (
-    <div
-      ref={modalRef}
-      className={styles.modal_root}
-      style={{
-        left: `${rect.subLeft}px`,
-        top: `${rect.subTop}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
-      }}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={ariaLabelledby}
-    >
-      <div className={styles.modal_header} tabIndex={0}>
-        <div className={styles.header_title}>{header}</div>
-        <button
-          className={styles.close_button}
+    return () => {
+      if (modal) {
+        document.body.style.overflow = prevOverflow;
+      }
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose, modal]);
+
+  return createPortal(
+    <DrawerContext.Provider value={{ onClose, titleId }}>
+      {modal ? (
+        <div
+          className={styles.overlay}
+          data-open={isOpen}
           onClick={onClose}
-          aria-label={ariaLabel}
-        >
-          <Icon name="close" size="1.75rem" />
-        </button>
+          aria-hidden="true"
+        />
+      ) : null}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-hidden={!isOpen}
+        data-open={isOpen}
+        className={styles.panel}
+      >
+        {children}
       </div>
-
-      <div className={styles.modal_content}>{children}</div>
-
-      <div className={`${styles.resizer} ${styles.resizer_r}`} />
-      <div className={`${styles.resizer} ${styles.resizer_l}`} />
-      <div className={`${styles.resizer} ${styles.resizer_b}`} />
-      <div className={`${styles.resizer} ${styles.resizer_bl}`} />
-      <div className={`${styles.resizer} ${styles.resizer_br}`} />
-    </div>
+    </DrawerContext.Provider>,
+    document.body,
   );
-}
+};
+
+const Header = ({ children }: { children: ReactNode }): ReactNode => {
+  const { onClose } = useDrawerContext();
+  return (
+    <header className={styles.header}>
+      <div className={styles.header_content}>{children}</div>
+      <button
+        type="button"
+        className={styles.close_button}
+        onClick={onClose}
+        aria-label="Close"
+      >
+        <Icon name="close" size="1.5rem" />
+      </button>
+    </header>
+  );
+};
+
+const Title = ({ children }: { children: ReactNode }): ReactNode => {
+  const { titleId } = useDrawerContext();
+  return (
+    <h2 id={titleId} className={styles.title}>
+      {children}
+    </h2>
+  );
+};
+
+const Subtitle = ({ children }: { children: ReactNode }): ReactNode => (
+  <p className={styles.subtitle}>{children}</p>
+);
+
+const Body = ({ children }: { children: ReactNode }): ReactNode => (
+  <div className={styles.body}>{children}</div>
+);
+
+const Footer = ({ children }: { children: ReactNode }): ReactNode => (
+  <footer className={styles.footer}>{children}</footer>
+);
+
+export const Drawer = Object.assign(DrawerRoot, {
+  Header,
+  Title,
+  Subtitle,
+  Body,
+  Footer,
+});
