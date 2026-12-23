@@ -378,4 +378,3 @@ if __name__ == "__main__":
         os.path.join(os.path.dirname(__file__), args.settings_file)
     )
     asyncio.run(main(args, settings))
-    
