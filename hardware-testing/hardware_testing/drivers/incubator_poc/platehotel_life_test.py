@@ -368,7 +368,6 @@ async def main(args: argparse.Namespace, settings: PlateHotelSettings) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    # --distance and --axis are left over from the demo and aren't used here.
     parser.add_argument("--distance", type=float, default=10)
     parser.add_argument("--axis", type=IncubatorPocAxis, default=IncubatorPocAxis.L)
     parser.add_argument("--settings_file", type=str, default="PlateHotelSettings.json")
