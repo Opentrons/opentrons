@@ -88,14 +88,14 @@
   background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
 }
 
-.close_button:active {
-  background-color: color-mix(in srgb, var(--black-90) 20%, transparent);
-}
-
 .close_button:focus-visible {
   background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
   outline: 2px solid var(--blue-50);
   outline-offset: var(--spacing-4);
+}
+
+.close_button:active {
+  background-color: color-mix(in srgb, var(--black-90) 20%, transparent);
 }
 
 .body {
