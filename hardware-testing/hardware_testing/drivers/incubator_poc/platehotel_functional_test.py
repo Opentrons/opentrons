@@ -10,7 +10,7 @@ Windows only (uses msvcrt for keyboard input). Run from the ``hardware-testing``
 
     python -m hardware_testing.drivers.incubator_poc.platehotel_functional_test --mode all
 
-``--mode functional`` runs only the sensor check, home and jog;
+``--mode functional`` runs only the sensor check, barcode scanner check, home and jog;
 ``--mode calibration`` runs only the rack and slot barcode calibration.
 """
 
@@ -300,8 +300,28 @@ def scan_port(vid: int, pid: int) -> Optional[str]:
     return None
 
 
-async def run_functional_test(driver: IncubatorPocDriver, writer: Any) -> None:
-    """Inductive sensor check on every axis, then home and a free jog."""
+async def check_barcode_scanner(scanner: RTScanner) -> tuple[bool, bool, Optional[str]]:
+    """Check the scanner reads nothing with no barcode, then reads any barcode label.
+
+    Returns (empty_ok, label_ok, barcode), where barcode is what the second scan read.
+    """
+    input("Make sure nothing is in front of the barcode scanner, then press Enter")
+    # scan_barcode() returns None when nothing is decoded before its timeout.
+    empty_read = await scanner.scan_barcode()
+    empty_ok = empty_read is None
+    print(f"Empty scan: {'PASS' if empty_ok else 'FAIL'} (read: {empty_read})")
+
+    input("Hold any barcode label in front of the barcode scanner, then press Enter")
+    barcode = await scanner.scan_barcode()
+    label_ok = bool(barcode)
+    print(f"Label scan: {'PASS' if label_ok else 'FAIL'} (read: {barcode})")
+    return empty_ok, label_ok, barcode
+
+
+async def run_functional_test(
+    driver: IncubatorPocDriver, scanner: RTScanner, writer: Any
+) -> None:
+    """Inductive sensor check on every axis, barcode scanner check, then home and a free jog."""
     # Motors are disabled so the operator can hold a plate by the sensors.
     # Note: Don't change the list to ALL_AXES, this function doesn't like lists in a variable, I don't know why.
     await driver.disable_motors(
@@ -316,6 +336,11 @@ async def run_functional_test(driver: IncubatorPocDriver, writer: Any) -> None:
         present = await check_inductive_sensor(driver, axis)
         print(f"Metal plate {'detected' if present else 'NOT detected'} on {axis}")
         writer.writerow([axis, present])
+
+    writer.writerow(["Barcode Scanner Check"])
+    empty_ok, label_ok, barcode = await check_barcode_scanner(scanner)
+    writer.writerow(["Empty scan", empty_ok])
+    writer.writerow(["Label scan", label_ok, barcode])
 
     # Note: Don't change the list to ALL_AXES, this function doesn't like lists in a variable, I don't know why.
     await driver.enable_motors(
@@ -386,7 +411,7 @@ async def main(settings: PlateHotelSettings, settings_path: str, mode: str) -> N
     writer = csv.writer(csvfile)
     try:
         if mode in ("all", "functional"):
-            await run_functional_test(driver, writer)
+            await run_functional_test(driver, scanner, writer)
         if mode in ("all", "calibration"):
             await run_calibration(driver, scanner, settings, settings_path, writer)
 
@@ -415,7 +440,7 @@ if __name__ == "__main__":
         "--mode",
         choices=["all", "functional", "calibration"],
         default="functional",
-        help="functional: sensor check, home and jog. "
+        help="functional: sensor check, barcode scanner check, home and jog. "
         "calibration: rack and slot barcode calibration. all: both.",
     )
     args = parser.parse_args()
