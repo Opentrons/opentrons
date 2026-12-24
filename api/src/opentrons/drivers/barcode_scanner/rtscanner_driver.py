@@ -66,7 +66,7 @@ class RTScanner(AbstractBarcodeScannerDriver):
                     device = port
         if device is None:
             raise RuntimeError("No scanner found.")
-        read_timeout_ms = 3000
+        read_timeout_ms = 500
         connection = await AsyncSerial.create(
             port=device,
             baud_rate=9600,
@@ -83,7 +83,7 @@ class RTScanner(AbstractBarcodeScannerDriver):
         """Search for and connect to a RT214C if one is present."""
         self._device = device
         self._timeout_ms = read_timeout_ms
-        self._sound_profile = SoundProfile.OFF
+        self._sound_profile = SoundProfile.FULL_SOUND
         self._conn = connection
 
     async def connect(self) -> None:

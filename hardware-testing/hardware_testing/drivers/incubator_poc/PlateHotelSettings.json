@@ -1,9 +1,4 @@
 {
-    "rack_location_angular_degrees": {
-        "1": 90.0,
-        "2": 45.0,
-        "3": 1.0
-    },
     "shuttle_max_extension_mm": -170,
     "shuttle_lift_clearance_mm": 15,
     "retract_distance_mm": -5,
@@ -43,6 +38,15 @@
         "12": 286,
         "13": 312,
         "14": 338
+    },
+    "rack_barcode_locations": {
+        "1": [0,0,0],
+        "2": [0,0,0],
+        "3": [0,0,0]
+    },
+    "rack_location_angular_degrees": {
+        "1": 90.0,
+        "2": 45.0,
+        "3": 1.0
     }
-
 }

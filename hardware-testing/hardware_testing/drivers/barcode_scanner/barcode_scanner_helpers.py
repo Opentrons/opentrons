@@ -1,7 +1,6 @@
 from opentrons.drivers.barcode_scanner.rtscanner_driver import RTScanner
 from serial.tools.list_ports import comports
 import json
-import asyncio
 
 barcode_scanner_vid = 7851
 barcode_scanne_pid = 61220
@@ -28,21 +27,21 @@ def evaluate_barcode(barcode: str, slot_number: int):
         return ("Presence Check", True)
 
 
-async def main(scanner_port: str):
-    scanner = await RTScanner.create(scanner_port)
-    print(scanner.get_device_info().serial)
-    print(scanner.get_device_info().oem_serial)
-    print(scanner.get_device_info().manufacturing_date)
-    print(scanner.get_device_info().firmware_version)
-    print(scanner.get_device_info().decoder_version)
-    print(scanner.get_device_info().hardware_version)
-    print(scanner.get_device_info().product_name)
-    print(scanner.get_device_info().data_formating_version)
-    barcode = await scanner.scan_barcode()
-    result = evaluate_barcode(barcode)
-    print(f"Barcode: {barcode} is {result}")
+# async def main(scanner_port: str):
+#     scanner = await RTScanner.create(scanner_port)
+#     print(scanner.get_device_info().serial)
+#     print(scanner.get_device_info().oem_serial)
+#     print(scanner.get_device_info().manufacturing_date)
+#     print(scanner.get_device_info().firmware_version)
+#     print(scanner.get_device_info().decoder_version)
+#     print(scanner.get_device_info().hardware_version)
+#     print(scanner.get_device_info().product_name)
+#     print(scanner.get_device_info().data_formating_version)
+#     barcode = await scanner.scan_barcode()
+#     result = evaluate_barcode(barcode)
+#     print(f"Barcode: {barcode} is {result}")
 
 
-if __name__ == "__main__":
-    scanner_port = get_scanner_port()
-    asyncio.run(main(scanner_port))
+# if __name__ == "__main__":
+#     scanner_port = get_scanner_port()
+#     asyncio.run(main(scanner_port))

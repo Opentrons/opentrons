@@ -15,6 +15,9 @@ Run from the ``hardware-testing`` folder:
 
 import asyncio
 import argparse
+import traceback
+from typing import TextIO
+from typing import TextIO, Dict, List, Any
 
 from opentrons.drivers.barcode_scanner.rtscanner_driver import RTScanner
 from hardware_testing.drivers.incubator_poc import IncubatorPocDriver
@@ -59,6 +62,11 @@ def random_rack_plate_locations(settings: PlateHotelSettings) -> list[str]:
     return locations
 
 
+def write_to_csv(writer: csv.DictWriter, csvfile: TextIO, data: List[Any]) -> None:
+    writer.writerow(data)
+    csvfile.flush()
+
+
 # Set the run and hold motor currents for the axes
 async def set_motor_currents(
     driver: IncubatorPocDriver,
@@ -89,50 +97,106 @@ async def disable_stallguard(
         await driver.set_stallguard_threshold(axis, False, 0)
 
 
+async def check_barcode_presence(
+    scanner: RTScanner, rack_number: str, step: str
+) -> bool:
+    # Check if the barcode is present in the rack
+    barcode = await scanner.scan_barcode()
+    print(f"Barcode: {barcode}")
+    barcode_result = barcode_scanner_helpers.evaluate_barcode(barcode, rack_number)
+    print(f"Barcode result: {barcode_result}")
+    if barcode_result[1] == False:
+        print(
+            f"Labware not present in the rack {barcode_result[0]} on rack {rack_number} in {step}"
+        )
+        return (barcode_result[0], barcode_result[1], step)
+    else:
+        print(f"Labware present in the rack {rack_number} in {step}")
+        return (barcode_result[0], barcode_result[1], step)
+
+
 # Pick up the plate in the given rack slot and bring it back onto the shuttle.
 async def retrieve_labware(
     driver: IncubatorPocDriver,
+    scanner: RTScanner,
     settings: PlateHotelSettings,
-    rack_plate_location: str,
-    rack_number: str,
+    retrieve_transfer_details: List[Any],
+    writer: csv.DictWriter,
+    csvfile: TextIO,
 ) -> None:
+    """Example retrieve_transfer_details:
+        [cycle, plate, source_name, source_idx, dest_name, dest_idx, start_time]
+    """
     x_speed = settings.axes[IncubatorPocAxis.X].max_speed
     z_speed = settings.axes[IncubatorPocAxis.Z].max_speed
     l_speed = settings.axes[IncubatorPocAxis.L].max_speed
-    slot_height = settings.rack_plate_locations[rack_plate_location]
+    slot_height = settings.rack_plate_locations[retrieve_transfer_details[3]]
     # Read the board's current motion params so only max_speed is overridden.
     x_current = await driver.get_motion_params(IncubatorPocAxis.X)
     z_current = await driver.get_motion_params(IncubatorPocAxis.Z)
     l_current = await driver.get_motion_params(IncubatorPocAxis.L)
+
     # Rotate theta to face the source rack
     await driver.move_to_position(
         IncubatorPocAxis.L,
-        settings.rack_location_angular_degrees[rack_number],
+        settings.rack_location_angular_degrees[retrieve_transfer_details[2]],
         l_current.update(max_speed=l_speed),
     )
+    barcode_result = [0, 0, 0, 0]
+    data = retrieve_transfer_details + axis_distances(driver) + barcode_result
+    data[6] = round(time.time() - retrieve_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     print(f"Theta position: {driver.get_current_position(IncubatorPocAxis.L)}")
     # Move Z to the slot height so the shuttle passes under the plate
     await driver.move_to_position(
         IncubatorPocAxis.Z, slot_height, z_current.update(max_speed=z_speed)
     )
+    
+    # Check if the barcode is present in the rack
+    results = await check_barcode_presence(
+        scanner, retrieve_transfer_details[2], "before retrieval step"
+    )
+    barcode_result = [results, 0, 0, 0]
+    data = retrieve_transfer_details + axis_distances(driver) + barcode_result
+    data[6] = round(time.time() - retrieve_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Extend the shuttle under the plate
     await driver.move_to_position(
         IncubatorPocAxis.X,
         settings.shuttle_max_extension_mm,
         x_current.update(max_speed=x_speed),
     )
+    barcode_result = [0, 0, 0, 0]
+    data = retrieve_transfer_details + axis_distances(driver) + barcode_result
+    data[6] = round(time.time() - retrieve_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Lift the plate off the rack shelf
     await driver.move_to_position(
         IncubatorPocAxis.Z,
         slot_height + settings.shuttle_lift_clearance_mm,
         z_current.update(max_speed=z_speed),
     )
+    barcode_result = [0, 0, 0, 0]
+    data = retrieve_transfer_details + axis_distances(driver) + barcode_result
+    data[6] = round(time.time() - retrieve_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Retract the shuttle (with the plate) to just short of home
     await driver.move_to_position(
         IncubatorPocAxis.X,
         settings.retract_distance_mm,
         x_current.update(max_speed=x_speed),
     )
+    # Check if the barcode is present in the rack
+    results = await check_barcode_presence(scanner, retrieve_transfer_details[2], "after retrieval step")
+    barcode_result = [0, results, 0, 0]
+    data = retrieve_transfer_details + axis_distances(driver) + barcode_result
+    data[6] = round(time.time() - retrieve_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Re-home X so its tracked position is reset to 0 every transfer
     await driver.home_axis(IncubatorPocAxis.X, Direction.EXTEND)
 
@@ -140,14 +204,31 @@ async def retrieve_labware(
 # Put the plate on the shuttle into the given rack slot.
 async def place_labware(
     driver: IncubatorPocDriver,
+    scanner: RTScanner,
     settings: PlateHotelSettings,
-    rack_plate_location: str,
-    rack_number: str,
+    place_transfer_details: Dict[str, Any],
+    writer: csv.DictWriter,
+    csvfile: TextIO,
 ) -> None:
+    """Example place_transfer_details:
+        [cycle, plate, source_name, source_idx, dest_name, dest_idx, start_time]
+        writer.writerow(
+            [
+                cycle,
+                plate,
+                source_name,
+                source_idx,
+                dest_name,
+                dest_idx,
+                round(time.time() - start_time, 2),
+            ]
+            + axis_distances(driver)
+        )
+    """
     x_speed = settings.axes[IncubatorPocAxis.X].max_speed
     z_speed = settings.axes[IncubatorPocAxis.Z].max_speed
     l_speed = settings.axes[IncubatorPocAxis.L].max_speed
-    slot_height = settings.rack_plate_locations[rack_plate_location]
+    slot_height = settings.rack_plate_locations[place_transfer_details[5]]
     # Read the board's current motion params so only max_speed is overridden.
     x_current = await driver.get_motion_params(IncubatorPocAxis.X)
     z_current = await driver.get_motion_params(IncubatorPocAxis.Z)
@@ -155,19 +236,40 @@ async def place_labware(
     # Rotate theta to face the destination rack
     await driver.move_to_position(
         IncubatorPocAxis.L,
-        settings.rack_location_angular_degrees[rack_number],
+        settings.rack_location_angular_degrees[place_transfer_details[4]],
         l_current.update(max_speed=l_speed),
     )
+    barcode_result = [0, 0, 0, 0]
+    data = place_transfer_details + axis_distances(driver)+barcode_result
+    data[6] = round(time.time() - place_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Move Z to the destination slot height
     await driver.move_to_position(
         IncubatorPocAxis.Z, slot_height, z_current.update(max_speed=z_speed)
     )
+    # Check if the barcode is present in the rack
+    results = await check_barcode_presence(
+        scanner, place_transfer_details[4], "before placement step"
+    )
+    barcode_result = [0, 0, results, 0]
+    data = place_transfer_details + axis_distances(driver)+barcode_result
+    data[6] = round(time.time() - place_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Extend the shuttle (with the plate) into the rack
     await driver.move_to_position(
         IncubatorPocAxis.X,
         settings.shuttle_max_extension_mm,
         x_current.update(max_speed=x_speed),
     )
+    # Check if the barcode is present in the rack
+    results = await check_barcode_presence(scanner, place_transfer_details[4], "after placement step")
+    barcode_result = [0, 0, 0, results]
+    data = place_transfer_details + axis_distances(driver)+barcode_result
+    data[6] = round(time.time() - place_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Lower Z so the plate rests on the rack shelf and the shuttle drops clear.
     # For slot 1 this targets below the Z home switch (0 - clearance).
     await driver.move_to_position(
@@ -175,6 +277,11 @@ async def place_labware(
         slot_height - settings.shuttle_lift_clearance_mm,
         z_current.update(max_speed=z_speed),
     )
+    barcode_result = [0, 0, 0, 0]
+    data = place_transfer_details + axis_distances(driver)+barcode_result
+    data[6] = round(time.time() - place_transfer_details[6], 2)
+    print(f"Data: {data}")
+    write_to_csv(writer, csvfile, data)
     # Retract the empty shuttle to just short of home
     await driver.move_to_position(
         IncubatorPocAxis.X,
@@ -202,7 +309,6 @@ def transfer_randomized(source_rack, dest_rack, source_name, dest_name):
         plate = source_rack[source_idx]
         dest_rack[dest_idx] = plate
         source_rack[source_idx] = None  # Clear the source slot after moving
-        # print(f"Moving {plate} from {source_name} (Slot {source_idx + 1}) to {dest_name} (Slot {dest_idx + 1})")
         # Log using 1-based slot numbers (1 to 14)
         labware_move_sequence.append(
             (plate, source_name, source_idx + 1, dest_name, dest_idx + 1)
@@ -223,21 +329,73 @@ def axis_distances(driver: IncubatorPocDriver) -> list[float]:
 def scan_port(vid: int, pid: int) -> str:
     """Return the serial port of the first USB device matching vid/pid, else None."""
     for port in serial.tools.list_ports.comports():
-        print(f"Port: {port.device, port.vid, port.pid}")
         if port.vid == vid and port.pid == pid:
             return port.device
     return None
 
 
+async def transfer_rack(
+    driver: IncubatorPocDriver,
+    scanner: RTScanner,
+    settings: PlateHotelSettings,
+    writer: csv.writer,
+    csvfile: TextIO,
+    cycle: int,
+    start_time: float,
+    source_rack_number: str,
+    dest_rack_number: str,
+) -> None:
+    """Move every plate from the source rack into random slots of the dest rack.
+
+    The source rack is modeled as full in slot order and the dest rack as empty.
+    This doesn't change where the plates physically are.
+    """
+    slots = settings.slots
+    source_rack = [f"Labware_{slot}" for slot in range(1, slots + 1)]
+    dest_rack = [None] * slots
+    moves = transfer_randomized(source_rack, dest_rack, source_rack_number, dest_rack_number)
+    for plate, source_rack_number, source_idx, dest_rack_number, dest_idx in moves:
+        print(
+            f"Moving {plate} from {source_rack_number} (Slot {source_idx}) to {dest_rack_number} (Slot {dest_idx})"
+        )
+        retrieve_transfer_details = [cycle, plate, str(source_rack_number), str(source_idx), str(dest_rack_number), str(dest_idx), start_time]
+        await retrieve_labware(
+            driver,
+            scanner,
+            settings,
+            retrieve_transfer_details,
+            writer,
+            csvfile,
+        )
+        place_transfer_details = [cycle, plate, str(source_rack_number), str(source_idx), str(dest_rack_number), str(dest_idx), start_time]
+        await place_labware(
+            driver, scanner, settings, place_transfer_details, writer, csvfile
+        )
+        # writer.writerow(
+        #     [
+        #         cycle,
+        #         plate,
+        #         source_rack_number,
+        #         source_idx,
+        #         dest_rack_number,
+        #         dest_idx,
+        #         round(time.time() - start_time, 2),
+        #     ]
+        #     + axis_distances(driver)
+        # )
+        # csvfile.flush()
+
+
 async def main(args: argparse.Namespace, settings: PlateHotelSettings) -> None:
     # Find and connect to the Plate Hotel over USB serial
     port = scan_port(vid=PLATEHOTEL_VID, pid=PLATEHOTEL_PID)
+    # Find and connect to the Barcode Scanner over USB serial
     scanner_port = scan_port(vid=BARCODE_SCANNER_VID, pid=BARCODE_SCANNER_PID)
     scanner = await RTScanner.create(scanner_port)
     driver = await IncubatorPocDriver.create(port=port, loop=asyncio.get_event_loop())
     print(f"Connected to Platehotel")
     slots = settings.slots
-
+    print(f"Slots: {slots}")
     info = await driver.get_device_info()
     print(f"Device info: {info}")
     # Configure motors, then home every axis to establish position 0
@@ -251,132 +409,62 @@ async def main(args: argparse.Namespace, settings: PlateHotelSettings) -> None:
     await home(driver, [IncubatorPocAxis.X, IncubatorPocAxis.L, IncubatorPocAxis.Z])
     # One CSV row per plate transfer, flushed after every move so the log
     # survives a crash mid-test.
-    log_file = f"PlateHoltel_life_testinglog_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    csvfile_name = f"PlateHoltel_life_testinglog_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
     start_time = time.time()
-    with open(log_file, "w", newline="") as csvfile:
-        writer = csv.writer(csvfile)
-        writer.writerow(
-            [
-                "Cycle",
-                "Plate",
-                "Rack Source",
-                "Rack Source Index",
-                "Rack Destination",
-                "Rack Destination Index",
-                "Elapsed Time (s)",
-                "X Total (mm)",
-                "Z Total (mm)",
-                "L Total (deg)",
-                "Slot Occupancy",
-                "Arm Occupancy",
-                "Arm Occupancy Status",
-                "Slot Status",
-            ]
-        )
-        try:
-            print("Retrieving labware")
-            # Each cycle moves all 14 plates rack 1 -> 2, then 2 -> 3, then 3 -> 1,
-            # so the plates end back in rack 1 ready for the next cycle.
-            for i in range(1, args.cycles + 1):
-                print(f"Cycle {i}")
-                # Leg 1: rack 1 -> rack 2
-                # Rack 1 starts full, racks 2 and 3 start empty.
-                rack_1 = [f"Labware_{i}" for i in range(1, slots + 1)]
-                rack_2 = [None] * slots
-                rack_3 = [None] * slots
-                moves_1_to_2 = transfer_randomized(rack_1, rack_2, "1", "2")
-                for details in moves_1_to_2:
-                    plate, source_name, source_idx, dest_name, dest_idx = details
-                    print(
-                        f"Moving {plate} from {source_name} (Slot {source_idx}) to {dest_name} (Slot {dest_idx})"
-                    )
-                    await retrieve_labware(
-                        driver, settings, str(source_idx), str(source_name)
-                    )
-                    await place_labware(driver, settings, str(dest_idx), str(dest_name))
-                    writer.writerow(
-                        [
-                            i,
-                            plate,
-                            source_name,
-                            source_idx,
-                            dest_name,
-                            dest_idx,
-                            round(time.time() - start_time, 2),
-                        ]
-                        + axis_distances(driver)
-                    )
-                    csvfile.flush()
-                # Reset the software model so rack 2 is read as full in slot order.
-                # This doesn't change where the plates physically are.
-                rack_1 = [None] * slots
-                rack_2 = [f"Labware_{i}" for i in range(1, slots + 1)]
-                rack_3 = [None] * slots
-                # Leg 2: rack 2 -> rack 3
-                moves_2_to_3 = transfer_randomized(rack_2, rack_3, "2", "3")
-                print(f"Moves 2 to 3: {moves_2_to_3}")
-                for details in moves_2_to_3:
-                    plate, source_name, source_idx, dest_name, dest_idx = details
-                    print(
-                        f"Moving {plate} from {source_name} (Slot {source_idx}) to {dest_name} (Slot {dest_idx})"
-                    )
-                    await retrieve_labware(
-                        driver, settings, str(source_idx), str(source_name)
-                    )
-                    await place_labware(driver, settings, str(dest_idx), str(dest_name))
-                    writer.writerow(
-                        [
-                            i,
-                            plate,
-                            source_name,
-                            source_idx,
-                            dest_name,
-                            dest_idx,
-                            round(time.time() - start_time, 2),
-                        ]
-                        + axis_distances(driver)
-                    )
-                    csvfile.flush()
-                # Same reset for rack 3 before the return leg
-                rack_1 = [None] * slots
-                rack_2 = [None] * slots
-                rack_3 = [f"Labware_{i}" for i in range(1, slots + 1)]
-                # Leg 3: rack 3 -> rack 1
-                moves_3_to_1 = transfer_randomized(rack_3, rack_1, "3", "1")
-                for details in moves_3_to_1:
-                    plate, source_name, source_idx, dest_name, dest_idx = details
-                    print(
-                        f"Moving {plate} from {source_name} (Slot {source_idx}) to {dest_name} (Slot {dest_idx})"
-                    )
-                    await retrieve_labware(
-                        driver, settings, str(source_idx), str(source_name)
-                    )
-                    await place_labware(driver, settings, str(dest_idx), str(dest_name))
-                    writer.writerow(
-                        [
-                            i,
-                            plate,
-                            source_name,
-                            source_idx,
-                            dest_name,
-                            dest_idx,
-                            round(time.time() - start_time, 2),
-                        ]
-                        + axis_distances(driver)
-                    )
-                    csvfile.flush()
-        except Exception as e:
-            csvfile.close()
-        except KeyboardInterrupt:
-            csvfile.close()
-            print(f"keyboard interrupt")
-        finally:
-            csvfile.close()
-            print(f"Closing log file: {log_file}")
-            x_total, z_total, l_total = axis_distances(driver)
-            print(f"Total travel: X={x_total} mm, Z={z_total} mm, L={l_total} deg")
-            # Always release the serial port, even if a move fails mid-test
-            await driver.disconnect()
+    csvfile = open(csvfile_name, "w", newline="")
+    writer = csv.writer(csvfile)
+    writer.writerow(
+        [
+            "Cycle",
+            "Plate",
+            "Rack Source",
+            "Rack Source Index",
+            "Rack Destination",
+            "Rack Destination Index",
+            "Elapsed Time (s)",
+            "X Total (mm)",
+            "Z Total (mm)",
+            "L Total (deg)",
+            "Slot Retrieval Status",
+            "Arm Retrieval Status",
+            "Arm Placement Status",
+            "Slot Store Status",
+        ]
+    )
+    try:
+        # Each cycle moves all 14 plates rack 1 -> 2, then 2 -> 3, then 3 -> 1,
+        # so the plates end back in rack 1 ready for the next cycle.
+        for cycle in range(1, args.cycles + 1):
+            print(f"Cycle {cycle}")
+            for source_rack_number, dest_rack_number in [("1", "2"), ("2", "3"), ("3", "1")]:
+                await transfer_rack(
+                    driver,
+                    scanner,
+                    settings,
+                    writer,
+                    csvfile,
+                    cycle,
+                    start_time,
+                    source_rack_number,
+                    dest_rack_number,
+                )
+    except asyncio.CancelledError:
+        # Perform cleanup here, then ALWAYS re-raise
+        raise asyncio.CancelledError
+    except Exception as e:
+        print(f"Error: {traceback.print_exc()}")
+        csvfile.close()
+    except KeyboardInterrupt:
+        print(f"Keyboard interrupt")
+        csvfile.close()
+        print(f"keyboard interrupt")
+    finally:
+        csvfile.close()
+        print(f"Closing log file: {csvfile_name}")
+        x_total, z_total, l_total = axis_distances(driver)
+        print(f"Total travel: X={x_total} mm, Z={z_total} mm, L={l_total} deg")
+        # Always release the serial port, even if a move fails mid-test
+        await driver.disconnect()
 
 
 if __name__ == "__main__":
@@ -390,4 +478,11 @@ if __name__ == "__main__":
     settings = load_settings(
         os.path.join(os.path.dirname(__file__), args.settings_file)
     )
-    asyncio.run(main(args, settings))
+    try:
+        asyncio.run(main(args, settings))
+    except asyncio.CancelledError:
+        print(f"Cancelled")
+    except Exception as e:
+        print(f"Error: {traceback.print_exc()}")
+    except KeyboardInterrupt:
+        print(f"Keyboard interrupt")
