@@ -7,7 +7,7 @@
   "types": "lib/index.d.ts",
   "source": "src/index.ts",
   "peerDependencies": {
-    "react": "catalog:react18"
+    "react": "catalog:react19"
   },
   "dependencies": {
     "@opentrons/api-client": "workspace:*",

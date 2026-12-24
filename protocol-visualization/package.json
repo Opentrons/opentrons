@@ -30,8 +30,8 @@
     "lib"
   ],
   "peerDependencies": {
-    "react": "catalog:react18",
-    "react-dom": "catalog:react18",
+    "react": "catalog:react19",
+    "react-dom": "catalog:react19",
     "react-i18next": "catalog:"
   },
   "dependencies": {
