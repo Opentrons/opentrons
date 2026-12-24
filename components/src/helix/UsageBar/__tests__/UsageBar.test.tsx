@@ -1,4 +1,4 @@
-import { screen, render } from '@testing-library/react'
+import { screen, render, within } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 
 import { UsageBar } from '..'
@@ -54,7 +54,7 @@ describe('UsageBar component', () => {
     expect(meter).toHaveAttribute('aria-valuemax', '50')
     expect(meter).toHaveAttribute('aria-valuenow', '35')
 
-    const segments = Array.from(meter.children)
+    const segments = within(meter).getAllByRole('generic')
     expect(segments).toHaveLength(3)
     expect(segments[0]).toHaveStyle({
       width: '40%',
@@ -82,7 +82,7 @@ describe('UsageBar component', () => {
 
     const meter = screen.getByRole('meter', { name: 'Negative value' })
     expect(meter).toHaveAttribute('aria-valuenow', '0')
-    expect(meter.children).toHaveLength(0)
+    expect(within(meter).queryAllByRole('generic')).toHaveLength(0)
 
     rerender(
       <UsageBar
@@ -95,6 +95,6 @@ describe('UsageBar component', () => {
 
     expect(meter).toHaveAttribute('aria-valuemax', '0')
     expect(meter).toHaveAttribute('aria-valuenow', '0')
-    expect(meter.children).toHaveLength(0)
+    expect(within(meter).queryAllByRole('generic')).toHaveLength(0)
   })
 })
