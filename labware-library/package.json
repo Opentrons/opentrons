@@ -40,8 +40,8 @@
     "lodash": "catalog:",
     "mixpanel-browser": "2.29.1",
     "query-string": "6.2.0",
-    "react": "catalog:react18",
-    "react-dom": "catalog:react18",
+    "react": "catalog:react19",
+    "react-dom": "catalog:react19",
     "react-router-dom": "catalog:",
     "styled-components": "5.3.6",
     "yup": "0.32.9"
