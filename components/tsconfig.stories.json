@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig-base.json",
   "compilerOptions": {
+    "moduleResolution": "bundler",
     "composite": true,
     "noEmit": true,
     "emitDeclarationOnly": false
