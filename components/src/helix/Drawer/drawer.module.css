@@ -1,13 +1,13 @@
 .overlay {
   position: fixed;
-  z-index: var(--z-index-details, 100);
+  z-index: var(--z-index-details);
   background-color: rgb(0 0 0 / 35%);
   inset: 0;
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 300ms ease,
-    visibility 300ms ease;
+    opacity 150ms ease,
+    visibility 150ms ease;
   visibility: hidden;
 }
 
@@ -19,14 +19,14 @@
 
 .panel {
   position: fixed;
-  z-index: var(--z-index-details, 100);
+  z-index: var(--z-index-details);
   top: 0;
   right: 0;
   display: flex;
   width: 19.5rem;
   height: 100%;
   flex-direction: column;
-  background-color: var(--color-white, #fff);
+  background-color: var(--color-white);
   box-shadow: 0 3px 6px rgb(0 0 0 / 23%);
   pointer-events: none;
   transform: translateX(100%);
@@ -46,29 +46,29 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 1rem;
-  border-bottom: 1px solid var(--color-grey-30, #e3e3e3);
-  gap: 0.75rem;
+  padding: var(--spacing-16);
+  border-bottom: 1px solid var(--color-grey-30);
+  gap: var(--spacing-12);
 }
 
 .header_content {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--spacing-4);
 }
 
 .title {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--font-size-13);
+  font-weight: var(--font-weight-semi-bold);
   overflow-wrap: anywhere;
 }
 
 .subtitle {
   margin: 0;
-  color: var(--color-grey-60, #666);
-  font-size: 0.875rem;
+  color: var(--color-grey-60);
+  font-size: var(--font-size-13);
 }
 
 .close_button {
@@ -85,16 +85,16 @@
 }
 
 .close_button:hover {
-  background-color: var(--color-grey-30, #e3e3e3);
+  background-color: var(--color-grey-30);
 }
 
 .close_button:active {
-  background-color: var(--color-grey-35, #ccc);
+  background-color: var(--color-grey-35);
 }
 
 .body {
   flex: 1 1 auto;
-  padding: 1rem;
+  padding: var(--spacing-16);
   overflow-y: auto;
 }
 
@@ -103,7 +103,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: flex-end;
-  padding: 1rem;
-  border-top: 1px solid var(--color-grey-30, #e3e3e3);
-  gap: 0.5rem;
+  padding: var(--spacing-16);
+  border-top: 1px solid var(--color-grey-30);
+  gap: var(--spacing-8);
 }
