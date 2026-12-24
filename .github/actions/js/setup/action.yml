@@ -16,7 +16,7 @@ runs:
     - name: Install pnpm
       uses: 'pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320' # v4.4.0
       with:
-        version: 11.28.7
+        version: 12.30.1
 
     - name: 'Setup Node'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
