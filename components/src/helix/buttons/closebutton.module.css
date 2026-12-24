@@ -1,12 +1,12 @@
 .button_container {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
   padding: var(--spacing-8);
-  aspect-ratio: 1;
   border: none;
   border-radius: 50%;
+  aspect-ratio: 1;
   background-color: transparent;
   color: var(--black-90);
   cursor: pointer;
