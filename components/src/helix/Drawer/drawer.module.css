@@ -85,11 +85,17 @@
 }
 
 .close_button:hover {
-  background-color: var(--color-grey-30);
+  background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
 }
 
 .close_button:active {
-  background-color: var(--color-grey-35);
+  background-color: color-mix(in srgb, var(--black-90) 20%, transparent);
+}
+
+.close_button:focus-visible {
+  background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
+  outline: 2px solid var(--blue-50);
+  outline-offset: var(--spacing-4);
 }
 
 .body {
