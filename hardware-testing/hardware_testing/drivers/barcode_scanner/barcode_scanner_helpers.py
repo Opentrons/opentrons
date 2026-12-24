@@ -1,4 +1,3 @@
-from opentrons.drivers.barcode_scanner.rtscanner_driver import RTScanner
 from serial.tools.list_ports import comports
 import json
 

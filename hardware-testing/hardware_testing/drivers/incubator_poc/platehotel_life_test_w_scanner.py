@@ -168,7 +168,9 @@ async def retrieve_labware(
         IncubatorPocAxis.Z, slot_height, z_current.update(max_speed=z_speed)
     )
     # Plate should be in the source slot before we pick it up
-    results = await check_barcode_presence(scanner, rack_number, "before retrieval step")
+    results = await check_barcode_presence(
+        scanner, rack_number, "before retrieval step"
+    )
     log_step(driver, writer, csvfile, transfer_details, [results, 0, 0, 0])
     # Extend the shuttle under the plate
     await driver.move_to_position(
@@ -227,7 +229,9 @@ async def place_labware(
         IncubatorPocAxis.Z, slot_height, z_current.update(max_speed=z_speed)
     )
     # Check the destination slot before placing
-    results = await check_barcode_presence(scanner, rack_number, "before placement step")
+    results = await check_barcode_presence(
+        scanner, rack_number, "before placement step"
+    )
     log_step(driver, writer, csvfile, transfer_details, [0, 0, results, 0])
     # Extend the shuttle (with the plate) into the rack
     await driver.move_to_position(
@@ -337,7 +341,9 @@ async def transfer_rack(
         await retrieve_labware(
             driver, scanner, settings, transfer_details, writer, csvfile
         )
-        await place_labware(driver, scanner, settings, transfer_details, writer, csvfile)
+        await place_labware(
+            driver, scanner, settings, transfer_details, writer, csvfile
+        )
 
 
 async def main(args: argparse.Namespace, settings: PlateHotelSettings) -> None:
@@ -382,7 +388,11 @@ async def main(args: argparse.Namespace, settings: PlateHotelSettings) -> None:
         # so the plates end back in rack 1 ready for the next cycle.
         for cycle in range(1, args.cycles + 1):
             print(f"Cycle {cycle}")
-            for source_rack_number, dest_rack_number in [("1", "2"), ("2", "3"), ("3", "1")]:
+            for source_rack_number, dest_rack_number in [
+                ("1", "2"),
+                ("2", "3"),
+                ("3", "1"),
+            ]:
                 await transfer_rack(
                     driver,
                     scanner,

@@ -225,11 +225,23 @@ class IncubatorPocDriver(AbstractIncubatorPocDriver):
     async def enable_motors(self, axis: List[IncubatorPocAxis]) -> None:
         """Enables the axis motor if present, disables it otherwise."""
         command = GCODE.ENABLE_MOTORS.build_command()
+        print(f"Enable motors command: {command}")
+        for a in axis:
+            command.add_element(a.name)
+        print(f"command: {command}")
+        resp = await self._connection.send_command(command)
+        print(f"Enable motors response: {resp}")
+        if not re.match(rf"^{GCODE.ENABLE_MOTORS}$", resp):
+            raise ValueError(f"Incorrect Response for enable motors: {resp}")
+
+    async def disable_motors(self, axis: List[IncubatorPocAxis]) -> None:
+        """Disables the axis motor if present, enables it otherwise."""
+        command = GCODE.DISABLE_MOTORS.build_command()
         for a in axis:
             command.add_element(a.name)
         resp = await self._connection.send_command(command)
-        if not re.match(rf"^{GCODE.ENABLE_MOTORS}$", resp):
-            raise ValueError(f"Incorrect Response for enable motors: {resp}")
+        if not re.match(rf"^{GCODE.DISABLE_MOTORS}$", resp):
+            raise ValueError(f"Incorrect Response for disable motors: {resp}")
 
     async def stop_motors(self) -> None:
         """Stop all motor movement."""
