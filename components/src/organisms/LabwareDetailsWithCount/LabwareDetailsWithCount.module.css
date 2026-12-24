@@ -20,5 +20,5 @@ div.label {
   align-items: center;
   justify-content: center;
   border-radius: var(--border-radius-4);
-  background-color: var(--transparent-black-80);
+  background-color: color-mix(in srgb, var(--black-90) 50%, transparent);
 }

@@ -117,10 +117,6 @@ All tokens are defined in `components/src/styles/global.css`. **Always use these
 
 **Flex brand:** `--flex-20` through `--flex-60` (20, 30, 35, 40, 50, 55, 60)
 
-**Semi-transparent white:** `--transparent-white-20` through `--transparent-white-80` (20, 30, 50, 80)
-
-**Semi-transparent black:** `--transparent-black-10` through `--transparent-black-80` (10, 20, 30, 40, 50, 60, 80)
-
 **transparent:** `--transparent`
 
 > Some colors (green, purple) have touchscreen variants that activate when `components/src/styles/global.css` applies the `.enable_touchscreen_colors` class. The default values are non-touchscreen.
