@@ -1,7 +1,7 @@
 import { ResizableContainer } from './'
 import styles from './resizablecontainer.stories.module.css'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof ResizableContainer> = {
   title: 'Helix/Molecules/ResizableContainer',

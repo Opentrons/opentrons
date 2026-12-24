@@ -1,7 +1,7 @@
 import { InProgressModal as InProgressModalComponent } from '.'
 import { SimpleWizardInProgressBody } from '../wizards/SimpleWizardBody'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof InProgressModalComponent> = {
   title: 'App/Molecules/InProgressModal',

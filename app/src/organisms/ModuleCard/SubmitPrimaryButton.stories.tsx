@@ -4,7 +4,7 @@ import { SPACING } from '@opentrons/components'
 
 import { SubmitPrimaryButton } from './SubmitPrimaryButton'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 export default {

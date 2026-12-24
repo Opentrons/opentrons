@@ -3,7 +3,7 @@ import React from 'react'
 
 import { RadialTimer } from './index'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof RadialTimer> = {
   title: 'ODD/Molecules/RadialTimer',

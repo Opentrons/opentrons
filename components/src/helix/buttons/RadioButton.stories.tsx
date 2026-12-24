@@ -5,7 +5,7 @@ import { VIEWPORT } from '../../ui-style-constants'
 import { ICON_DATA_BY_NAME } from '../icons/Icons/icon-data'
 import { RadioButton as RadioButtonComponent } from './RadioButton'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof RadioButtonComponent> = {
   title: 'Helix/Atoms/Buttons/RadioButton',

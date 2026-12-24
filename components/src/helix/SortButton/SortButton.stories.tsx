@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { SortButton as SortButtonComponent } from './index'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof SortButtonComponent> = {
   title: 'Helix/Atoms/SortButton',

@@ -4,7 +4,7 @@ import { SPACING, VIEWPORT } from '../../ui-style-constants'
 import { ICON_DATA_BY_NAME } from '../icons/Icons/icon-data'
 import { Tag as TagComponent } from './index'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof TagComponent> = {
   title: 'Helix/Atoms/Tag',

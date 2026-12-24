@@ -12,7 +12,7 @@ import { ListAccordion as ListAccordionComponent } from '.'
 import { customViewports } from '../../../../.storybook/preview'
 import { DISPLAY_FLEX, DISPLAY_GRID } from '../../styles'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 export default {

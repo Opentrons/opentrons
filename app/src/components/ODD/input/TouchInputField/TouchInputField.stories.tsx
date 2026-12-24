@@ -4,7 +4,7 @@ import { DIRECTION_COLUMN, SPACING, VIEWPORT } from '@opentrons/components'
 
 import { TouchInputField as TouchInputFieldComponent } from '.'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChangeEvent, ComponentProps, ReactNode } from 'react'
 
 const meta: Meta<typeof TouchInputFieldComponent> = {

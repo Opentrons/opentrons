@@ -3,7 +3,7 @@ import { ConcurrentGroup } from './ConcurrentGroup'
 import { ConcurrentGroupCheckpoint } from './ConcurrentGroupCheckpoint'
 import { ConcurrentGroupChild } from './ConcurrentGroupChild'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 type ConcurrentGroupProps = ComponentProps<typeof ConcurrentGroup>

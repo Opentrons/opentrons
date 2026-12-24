@@ -5,7 +5,7 @@ import { DIRECTION_COLUMN, SPACING } from '@opentrons/components'
 
 import { TimelineScrubber as TimelineScrubberComponent } from './index'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import type { TrackData } from './TrackSlider'
 

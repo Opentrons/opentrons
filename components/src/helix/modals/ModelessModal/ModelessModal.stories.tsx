@@ -7,7 +7,7 @@ import { RobotInfoLabel } from '../../icons'
 import { ModelessModal } from './'
 import styles from './modelessmodal.stories.module.css'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps, ReactNode } from 'react'
 
 const meta: Meta<typeof ModelessModal> = {

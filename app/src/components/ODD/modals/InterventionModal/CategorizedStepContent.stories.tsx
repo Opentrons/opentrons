@@ -8,7 +8,7 @@ import * as Fixtures from '/app/components/adhoc/shared/Command/__fixtures__'
 import { CategorizedStepContent, TwoColumn } from '.'
 import { StandInContent } from './story-utils/StandIn'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type * as React from 'react'
 import type { RunTimeCommand } from '@opentrons/shared-data'
 import type { CategorizedStepContentProps } from './CategorizedStepContent'

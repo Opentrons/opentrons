@@ -2,7 +2,7 @@ import * as React from 'react'
 
 import { TextOnlyButton } from './TextOnlyButton'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 export default {
