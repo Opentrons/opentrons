@@ -1,0 +1,28 @@
+.button_container {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: var(--spacing-8);
+  aspect-ratio: 1;
+  border: none;
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--black-90);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.button_container:hover {
+  background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
+}
+
+.button_container:focus-visible {
+  background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
+  outline: 2px solid var(--blue-50);
+  outline-offset: 2px;
+}
+
+.button_container:active {
+  background-color: color-mix(in srgb, var(--black-90) 20%, transparent);
+}
