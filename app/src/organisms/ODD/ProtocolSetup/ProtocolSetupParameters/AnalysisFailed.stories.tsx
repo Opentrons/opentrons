@@ -9,7 +9,7 @@ import { configReducer } from '/app/redux/config/reducer'
 
 import { AnalysisFailedModal } from './AnalysisFailedModal'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 
 const queryClient = new QueryClient()
 

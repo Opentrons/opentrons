@@ -5,7 +5,7 @@ import { Flex, VIEWPORT } from '@opentrons/components'
 import { ListTable as ListTableComponent } from '.'
 import { customViewports } from '../../../../.storybook/preview'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 export default {

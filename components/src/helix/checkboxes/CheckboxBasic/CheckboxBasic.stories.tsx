@@ -3,7 +3,7 @@ import { useArgs } from 'storybook/preview-api'
 
 import { CheckboxBasic } from './index'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof CheckboxBasic> = {
   title: 'Helix/Atoms/CheckboxBasic',

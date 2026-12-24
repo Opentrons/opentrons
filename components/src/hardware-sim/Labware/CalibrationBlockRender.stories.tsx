@@ -3,7 +3,7 @@ import { getAllDefinitions, getLabwareViewBox } from '@opentrons/shared-data'
 import { RobotWorkSpace } from '../Deck'
 import { CalibrationBlockRender } from './CalibrationBlockRender'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { LabwareDefinition2 } from '@opentrons/shared-data'
 
 const LOAD_NAMES = [

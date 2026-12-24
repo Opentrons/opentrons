@@ -4,7 +4,7 @@ import { SPACING } from '../../ui-style-constants'
 import { ICON_DATA_BY_NAME } from '../icons'
 import { LargeButton } from './LargeButton'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 // Helper function to safely check button type
 const isDarkBackgroundButtonType = (buttonType: unknown): boolean => {

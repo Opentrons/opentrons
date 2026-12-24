@@ -2,7 +2,7 @@ import { customViewports } from '../../../../.storybook/preview'
 import { VIEWPORT } from '../../ui-style-constants'
 import { InlineNotification } from './index'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type * as React from 'react'
 
 export default {

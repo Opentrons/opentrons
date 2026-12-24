@@ -4,7 +4,7 @@ import { Tabs as TabsComponent } from '.'
 import { customViewports } from '../../../../.storybook/preview'
 import { VIEWPORT } from '../../ui-style-constants'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 
 const meta: Meta<typeof TabsComponent> = {
   title: 'Helix/Molecules/Tabs',

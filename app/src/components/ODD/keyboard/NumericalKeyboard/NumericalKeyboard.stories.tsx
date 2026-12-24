@@ -11,7 +11,7 @@ import { TouchInputField } from '/app/components/ODD/input/TouchInputField'
 
 import { NumericalKeyboard } from '.'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import type { KeyboardReactInterface } from 'react-simple-keyboard'
 

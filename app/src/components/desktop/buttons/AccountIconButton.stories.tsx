@@ -2,7 +2,7 @@ import { action } from 'storybook/actions'
 
 import { AccountIconButton } from './AccountIconButton'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 export default {

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig-base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "emitDeclarationOnly": false
+  },
+  "include": ["typings", "src", "src/**/*.json"],
+  "exclude": ["**/*.stories.tsx"],
+  "files": ["src/helix/StorageBar/StorageBar.stories.tsx"]
+}

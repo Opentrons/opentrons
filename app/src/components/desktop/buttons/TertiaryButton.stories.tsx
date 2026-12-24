@@ -4,7 +4,7 @@ import { SPACING } from '@opentrons/components'
 
 import { TertiaryButton } from './TertiaryButton'
 
-import type { Meta, Story } from '@storybook/react'
+import type { Meta, Story } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 
 export default {

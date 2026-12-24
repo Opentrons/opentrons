@@ -1,6 +1,6 @@
 import { CommandIcon as CommandIconComponent } from './CommandIcon'
 
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import type { ICON_BY_COMMAND_TYPE } from './CommandIcon'
 

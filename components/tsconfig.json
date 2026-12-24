@@ -9,6 +9,9 @@
     },
     {
       "path": "../step-generation"
+    },
+    {
+      "path": "./tsconfig.stories.json"
     }
   ],
   "compilerOptions": {
