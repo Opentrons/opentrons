@@ -37,12 +37,12 @@
 
 .close_button:hover {
   border-radius: 50%;
-  background-color: var(--transparent-black-20);
+  background-color: color-mix(in srgb, var(--black-90) 20%, transparent);
 }
 
 .close_button:active {
   border-radius: 50%;
-  background-color: var(--transparent-black-30);
+  background-color: color-mix(in srgb, var(--black-90) 30%, transparent);
 }
 
 .modal_content {

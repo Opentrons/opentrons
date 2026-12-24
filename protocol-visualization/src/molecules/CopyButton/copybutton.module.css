@@ -2,7 +2,7 @@
   all: unset;
   box-sizing: border-box;
   border-radius: var(--border-radius-full);
-  background-color: var(--transparent-black-40);
+  background-color: color-mix(in srgb, var(--black-90) 40%, transparent);
   box-shadow: 0 3px 6px 0 rgb(22 33 45 / 23%);
   cursor: pointer;
   transition:
@@ -11,15 +11,15 @@
 }
 
 .copy_button:hover {
-  background-color: var(--transparent-black-30);
+  background-color: color-mix(in srgb, var(--black-90) 30%, transparent);
 }
 
 .copy_button:active {
-  background-color: var(--transparent-black-40);
+  background-color: color-mix(in srgb, var(--black-90) 40%, transparent);
 }
 
 .copy_button:focus-visible {
-  background-color: var(--transparent-black-30);
+  background-color: color-mix(in srgb, var(--black-90) 30%, transparent);
   outline: 2px solid var(--blue-50);
   outline-offset: 2px;
 }

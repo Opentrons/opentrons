@@ -27,7 +27,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 3.97px;
-  background: var(--transparent-black-60);
+  background: color-mix(in srgb, var(--black-90) 37.6%, transparent);
   opacity: 0;
   transition: opacity 0.2s ease;
 }

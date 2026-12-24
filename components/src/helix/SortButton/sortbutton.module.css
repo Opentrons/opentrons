@@ -39,13 +39,13 @@
 }
 
 .button_container:hover .icon {
-  background-color: var(--transparent-black-10);
+  background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
 }
 
 .button_container:focus-visible .icon {
-  background-color: var(--transparent-black-10);
+  background-color: color-mix(in srgb, var(--black-90) 10%, transparent);
 }
 
 .button_container:active .icon {
-  background-color: var(--transparent-black-20);
+  background-color: color-mix(in srgb, var(--black-90) 20%, transparent);
 }

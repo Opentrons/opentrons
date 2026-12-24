@@ -84,20 +84,6 @@
   --white: #fff;
   --blue-50: #006cfa;
 
-  /* semi-opaques white */
-  --transparent-white-80: #fffc;
-  --transparent-white-50: #ffffff80;
-  --transparent-white-30: #ffffff4d;
-  --transparent-white-20: #fff3;
-
-  /* semi-opaques black */
-  --transparent-black-80: #16212d80;
-  --transparent-black-60: #16212d60;
-  --transparent-black-40: #16212d66;
-  --transparent-black-30: #16212d4d;
-  --transparent-black-20: #16212d33;
-  --transparent-black-10: #16212d1a;
-
   /* flex */
   --flex-60: #0b6f96;
   --flex-55: #0297cc;
