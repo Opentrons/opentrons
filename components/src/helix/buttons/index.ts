@@ -1,4 +1,5 @@
 export * from './BasicButton'
+export * from './CloseButton'
 export * from './EmptySelectorButton'
 export * from './LargeButton'
 export * from './PrimaryButton'
