@@ -13,7 +13,7 @@ import {
   getAAByAAId,
   getDeckDefWithFakes,
 } from '../../fixtures'
-import { getDeckDefFromRobotType } from '../index'
+import { getDeckDefFromRobotType } from '../getDeckDefFromRobotType'
 import {
   getAAWithFakesFromVSId,
   getVisualSlotIdFromAAId,
