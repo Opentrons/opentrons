@@ -163,9 +163,3 @@ Note: We should default to placing the shortest labware near the front and left 
   - Opentrons Flex 96 Tip Rack Adapter
   - Recommended: A2, B2, C2, D2 (to avoid modules in columns 1 and 3)
   - Allowed: Any slot
-
-## Reference documents
-
-1. Confluence: https://opentrons.atlassian.net/wiki/spaces/RPDO/pages/3859939364
-2. Flex product manual (See the section on Deck Fixtures in Chapter 3): https://insights.opentrons.com/hubfs/Products/Flex/Opentrons Flex manual REV2.pdf
-3. OT-2 product manual: https://insights.opentrons.com/hubfs/Products/OT-2/OT-2R User Manual.pdf
