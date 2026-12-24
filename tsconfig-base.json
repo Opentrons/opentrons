@@ -11,7 +11,7 @@
     "resolveJsonModule": true,
     "noErrorTruncation": true,
     "skipLibCheck": true,
-    "moduleResolution": "bundler",
+    "moduleResolution": "node",
     "types": ["node", "vite/client", "@testing-library/jest-dom/vitest"]
   }
 }
