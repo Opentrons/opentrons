@@ -32,10 +32,13 @@ TESTS = [
 ]
 
 
-def build_report(test_name: str) -> CSVReport:
+def build_report(test_name: str, run_id: str | None = None) -> CSVReport:
     """Build report."""
     return CSVReport(
         test_name=test_name,
+        run_id=run_id,
+        # test_cycles writes a single atomic snapshot per checkpoint.
+        dont_write_to_disk=True,
         sections=[
             CSVSection(
                 title=TestSection.CYCLES.value,
