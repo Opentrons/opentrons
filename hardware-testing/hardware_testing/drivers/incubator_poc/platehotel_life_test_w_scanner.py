@@ -385,14 +385,11 @@ async def main(args: argparse.Namespace, settings: PlateHotelSettings) -> None:
     )
     try:
         # Each cycle moves all 14 plates rack 1 -> 2, then 2 -> 3, then 3 -> 1,
+        rack_sequence = [("1", "2"), ("2", "3"), ("3", "1")]
         # so the plates end back in rack 1 ready for the next cycle.
         for cycle in range(1, args.cycles + 1):
             print(f"Cycle {cycle}")
-            for source_rack_number, dest_rack_number in [
-                ("1", "2"),
-                ("2", "3"),
-                ("3", "1"),
-            ]:
+            for source_rack_number, dest_rack_number in rack_sequence:
                 await transfer_rack(
                     driver,
                     scanner,
