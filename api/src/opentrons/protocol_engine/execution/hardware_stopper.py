@@ -52,6 +52,8 @@ class HardwareStopper:
         # TODO: Update this once gripper MotorAxis is available in engine.
         try:
             ot3api = ensure_ot3_hardware(hardware_api=self._hardware_api)
+            if ot3api.left_pipette_needs_provisioning:
+                return
             if (
                 not self._state_store.config.use_virtual_gripper
                 and ot3api.has_gripper()

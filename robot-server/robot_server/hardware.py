@@ -488,7 +488,8 @@ async def _postinit_ot3_tasks(
     try:
         await _do_updates(hardware, update_manager)
         await hardware.cache_instruments()
-        await _home_on_boot(hardware)
+        if not hardware.left_pipette_needs_provisioning:
+            await _home_on_boot(hardware)
         await hardware.set_status_bar_state(StatusBarState.ACTIVATION)
         for callback in callbacks:
             if not callback[1]:

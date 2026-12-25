@@ -84,6 +84,10 @@ class FlexHardwareControlInterface(
     with some additional functionality and parameterization not supported on the OT-2.
     """
 
+    @property
+    def left_pipette_needs_provisioning(self) -> bool:
+        ...
+
 
 __all__ = [
     "HardwareControlInterface",

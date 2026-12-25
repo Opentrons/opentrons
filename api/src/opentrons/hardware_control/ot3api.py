@@ -525,6 +525,11 @@ class OT3API(
         return "<{} using backend {}>".format(type(self), type(self._backend))
 
     @property
+    def left_pipette_needs_provisioning(self) -> bool:
+        """Whether tool detection found a blank EEPROM in the left mount."""
+        return self._backend.left_pipette_needs_provisioning
+
+    @property
     def loop(self) -> asyncio.AbstractEventLoop:
         """The event loop used by this instance."""
         return self._loop

@@ -227,6 +227,9 @@ class FlexBackend(Protocol):
         back_off: bool = True,
     ) -> None: ...
 
+    @property
+    def left_pipette_needs_provisioning(self) -> bool: ...
+
     async def get_attached_instruments(
         self, expected: Mapping[OT3Mount, PipetteName]
     ) -> Mapping[OT3Mount, OT3AttachedInstruments]:

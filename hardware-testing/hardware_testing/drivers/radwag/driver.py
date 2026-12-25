@@ -14,8 +14,6 @@ from .commands import (
 )
 from .responses import RadwagResponse, RadwagResponseCodes, radwag_response_parse
 
-from hardware_testing.data import get_testing_data_directory
-
 
 class RadwagScaleBase(ABC):
     """Base class if Radwag scale driver."""
@@ -93,6 +91,8 @@ class RadwagScale(RadwagScaleBase):
 
     def __init__(self, connection: Serial) -> None:
         """Constructor."""
+        from hardware_testing.data import get_testing_data_directory
+
         self._connection = connection
         _raw_file_path = get_testing_data_directory() / "scale_raw.txt"
         self._raw_log = open(_raw_file_path, "w")
