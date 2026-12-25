@@ -9,6 +9,8 @@ Clear normally checks the original serial; an explicit option skips that check
 for clear-then-write, while always requiring the exact inspected snapshot.
 This worker does not move motors or restart firmware. An optional post-write
 head query requests tool detection so the server can refresh its own cache.
+Session mode holds one left CAN connection for one scanned serial and accepts
+numbered JSON lines for inspections and at most one snapshot-checked write.
 Results are emitted on stdout; no provisioning report is saved to disk.
 """
 
@@ -21,7 +23,7 @@ import re
 import secrets
 import struct
 import sys
-from typing import Any, Dict, NoReturn, Optional, Sequence, Set, Type, TypeVar
+from typing import Any, Dict, NoReturn, Optional, Sequence, Set, TextIO, Type, TypeVar
 
 from opentrons_hardware.drivers.can_bus import CanMessenger, WaitableCallback, build
 from opentrons_hardware.firmware_bindings.constants import NodeId
@@ -368,6 +370,79 @@ async def provision(
         return _fail(result, error)
 
 
+async def _session(args: argparse.Namespace, output: TextIO) -> None:
+    """Keep one CAN connection for a single left-side provisioning run."""
+    if (
+        args.which != "left"
+        or args.allow_clear_without_original
+        or args.expected_before_hex is not None
+        or args.refresh_tools_after_write
+    ):
+        raise ValueError("Session requires the left mount and no one-shot options.")
+    _validate_options("inspect", args.which, args.attempts, args.timeout)
+    parse_target(args.serial)
+    async with (
+        build.driver(build_settings(args)) as driver,
+        CanMessenger(driver) as messenger,
+    ):
+        await _serve_requests(messenger, args, output)
+
+
+async def _serve_requests(
+    messenger: CanMessenger, args: argparse.Namespace, output: TextIO
+) -> None:
+    """Never accept a target change, clear, replay, or second write."""
+    snapshot = None
+    write_requested = False
+    sequence = 0
+    while line := await asyncio.to_thread(sys.stdin.readline):
+        request = json.loads(line)
+        sequence += 1
+        if not isinstance(request, dict) or request.get("sequence") != sequence:
+            raise ValueError("Unexpected session request.")
+        action = request.get("action")
+        expected = request.get("expected_before_hex")
+        if action == "write":
+            if write_requested or snapshot is None or expected != snapshot:
+                raise ValueError(
+                    "Write requires an unchanged inspection and no prior write."
+                )
+            write_requested = True
+        elif action != "inspect" or expected is not None:
+            raise ValueError("Invalid session action.")
+        result = await provision(
+            messenger,
+            action=action,
+            which="left",
+            requested_serial=args.serial,
+            expected_before_hex=expected,
+            attempts=args.attempts,
+            timeout=args.timeout,
+        )
+        snapshot = None
+        if result["success"]:
+            if action == "inspect":
+                snapshot = result["before"]["raw_hex"]
+            else:
+                await _refresh_tools(messenger, args.timeout, result)
+        result["sequence"] = sequence
+        print(json.dumps(result), file=output, flush=True)
+
+
+async def _refresh_tools(
+    messenger: CanMessenger, timeout: float, result: Result
+) -> None:
+    """Request a fresh head notification after a verified write."""
+    try:
+        await asyncio.wait_for(
+            messenger.send(NodeId.head, messages.AttachedToolsRequest()),
+            timeout=timeout,
+        )
+        result["tool_refresh_requested"] = True
+    except Exception as error:
+        _fail(result, error)
+
+
 async def run(args: argparse.Namespace) -> Result:
     """Own the driver lifetime while preserving a result if cleanup fails."""
     result = _result(args.action, args.which, args.serial)
@@ -401,14 +476,7 @@ async def run(args: argparse.Namespace) -> Result:
                 allow_clear_without_original=args.allow_clear_without_original,
             )
             if result["success"] and refresh_tools:
-                # The server caches the blank identity detected on installation.
-                # A head reply stimulates its existing tool-detection listener;
-                # the protocol must still wait for the expected cached serial.
-                await asyncio.wait_for(
-                    messenger.send(NodeId.head, messages.AttachedToolsRequest()),
-                    timeout=args.timeout,
-                )
-                result["tool_refresh_requested"] = True
+                await _refresh_tools(messenger, args.timeout, result)
     except (Exception, asyncio.CancelledError, KeyboardInterrupt) as error:
         _fail(result, error)
     return result
@@ -420,10 +488,10 @@ class _JsonArgumentParser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the one-shot command line interface."""
+    """Build the command line interface."""
     parser = _JsonArgumentParser(description=__doc__)
     parser.add_argument(
-        "--action", choices=["inspect", "write", "clear"], required=True
+        "--action", choices=["inspect", "write", "clear", "session"], required=True
     )
     parser.add_argument("--which", choices=["left", "right"], required=True)
     parser.add_argument("--serial", required=True)
@@ -446,13 +514,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    """Print exactly one JSON result and return zero only for verified success."""
+    """Report JSON on stdout, keeping driver diagnostics on stderr."""
     result = _result("", "", "")
     try:
         args = build_parser().parse_args(argv)
         result = _result(args.action, args.which, args.serial)
         # Third-party drivers may print diagnostics; reserve stdout for JSON.
+        output = sys.stdout
         with contextlib.redirect_stdout(sys.stderr):
+            if args.action == "session":
+                asyncio.run(_session(args, output))
+                return 0
             result = asyncio.run(run(args))
     except (Exception, KeyboardInterrupt) as error:
         _fail(result, error)

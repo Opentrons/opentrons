@@ -250,7 +250,7 @@ LIQUID_PROBE_CONFIRM_DELAY_SECONDS = 0.05
 LIQUID_PROBE_PLUNGER_STEP_MM = 0.3
 LIQUID_PROBE_PLUNGER_SPEED_MM_PER_S = 15.0
 REFERENCE_MOUNT = OT3Mount.RIGHT
-REFERENCE_TIP_WELL = "A10"
+REFERENCE_TIP_WELL = "A12"
 REFERENCE_PIPETTE_TYPE = "flex_1channel_1000"
 # Labware offsets are run-level geometry and are shared by both mounts.  The
 # liquid-probe fixture is the one exception in how it is *used*: the right
@@ -4701,17 +4701,15 @@ def _preflight_devices(
     ctx.comment("设备检查通过。" if LOCALIZE else "QC device checks passed.")
 
 
-def _load_analysis_pipette(ctx: ProtocolContext) -> None:
-    """Declare only the left DUT during analysis and Labware Position Check.
-
-    The right P1000S is a runtime-only liquid-surface reference.  Keeping it
-    out of the analysis requirements makes the App's LPC use the left DUT for
-    every Labware Offset, while ``_verify_reference_instrument()`` still checks
-    and uses the physically attached right pipette during execution.
-    """
+def _load_analysis_pipettes(ctx: ProtocolContext, *, run_assembly: bool) -> None:
+    """Declare the right LPC reference first, then the left DUT."""
     pipette_type = ctx.params.pipette_type  # type: ignore[attr-defined]
     if pipette_type not in PIPETTE_TYPES:
         raise ValueError(f"Unsupported pipette type: {pipette_type}")
+    if run_assembly:
+        # LPC picks the fewest channels and keeps the first pipette on ties.
+        # Labware still needs LPC when the liquid-probe test is skipped.
+        ctx.load_instrument(REFERENCE_PIPETTE_TYPE, "right")
     ctx.load_instrument(pipette_type, "left")
 
 
@@ -5590,8 +5588,7 @@ def _run_qc(ctx: ProtocolContext, state: _QCFailureContext) -> Tuple[List[str], 
     _qc_initialize_tests(args, t_sections, run_current_speed)
 
     if config.simulate:
-        # Declare the selected pipette during protocol analysis.
-        _load_analysis_pipette(ctx)
+        _load_analysis_pipettes(ctx, run_assembly=run_assembly)
         if run_assembly:
             _load_labware_locations(config, ctx)
         ctx.comment("QC setup analyzed; hardware tests run only on the robot.")

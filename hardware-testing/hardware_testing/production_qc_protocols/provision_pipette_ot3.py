@@ -7,6 +7,8 @@ See provision_pipette_ot3.md for scanner setup and the provisioning workflow.
 import asyncio
 import importlib.util
 import json
+import os
+import select
 from pathlib import Path
 import re
 import struct
@@ -29,6 +31,10 @@ WORKER_TIMEOUT_SECONDS = 30.0
 TOOL_CACHE_TIMEOUT_SECONDS = 30.0
 TARGET_MOUNT = "left"
 SCAN_TIMEOUT_SECONDS = 600.0
+# The observed identity is not blank. Only this exact pattern gets a second scan.
+RECOVERY_IDENTITY = "aa" * 8 + "ff" * 12
+STABILITY_INTERVAL_SECONDS = 2.0
+CAN_TIMEOUT_SECONDS = 3.0
 NAME_CODES = {
     "P1KS": 0,
     "P1KM": 1,
@@ -151,13 +157,13 @@ def _stop_worker(process: subprocess.Popen) -> None:
     try:
         process.terminate()
     except ProcessLookupError:
-        process.communicate(timeout=2)
+        process.wait(timeout=2)
         return
     try:
-        process.communicate(timeout=2)
+        process.wait(timeout=2)
     except subprocess.TimeoutExpired:
         process.kill()
-        process.communicate(timeout=2)
+        process.wait(timeout=2)
 
 
 def _identity_hex(result: Dict[str, Any], key: str) -> str:
@@ -203,9 +209,22 @@ def _identity_label(raw_hex: str) -> str:
     return _stored_serial(raw_hex) or f"非空白身份（无法解析为有效条码，raw_hex={raw_hex}）"
 
 
+class _ApplicationUnavailable(RuntimeError):
+    """The left application did not reply to a read-only inspection."""
+
+
+class _ReadbackTimeout(RuntimeError):
+    """One write was sent, but the immediate CAN readback timed out."""
+
+
 def _worker_failure(result: Dict[str, Any], action: str, serial: str) -> RuntimeError:
     """Include the observed identity and explain an older worker's write policy."""
     detail = f"烧录程序失败：{result.get('error') or result.get('status')}"
+    error = str(result.get("error"))
+    if "bootloader also did not respond" in error:
+        detail += "。左侧应用和引导程序均未响应，请检查左侧是否已安装并连接。"
+    elif "bootloader pipette_left_bootloader is responding" in error:
+        detail += "。左侧处于引导模式，须先恢复应用固件，无法写入条码。"
     if result.get("before") is not None:
         before = _identity_hex(result, "before")
         detail += (
@@ -216,6 +235,17 @@ def _worker_failure(result: Dict[str, Any], action: str, serial: str) -> Runtime
         "Overwrite is not supported."
     ):
         detail += "机器人上的 worker 仍是会拒绝身份差异的旧版；请重新部署 hardware-testing，" "同时上传新版协议并创建新运行。"
+    if action == "inspect" and error.startswith(
+        "Application pipette_left did not respond;"
+    ):
+        return _ApplicationUnavailable(detail)
+    if (
+        action == "write"
+        and result.get("write_attempted") is True
+        and error.startswith("Readback timed out.")
+        and result.get("after") is None
+    ):
+        return _ReadbackTimeout(detail)
     return RuntimeError(detail)
 
 
@@ -233,6 +263,10 @@ def _validate_result(
         result = json.loads(stdout)
     except (ValueError, TypeError) as error:
         raise RuntimeError("烧录程序未返回单个有效 JSON 结果，无法确认操作成功。") from error
+    if isinstance(result, dict) and "invalid choice: 'session'" in str(
+        result.get("error")
+    ):
+        raise RuntimeError("机器人驱动版本过旧，请部署支持 session 的 hardware-testing。")
     if (
         return_code != 0
         and isinstance(result, dict)
@@ -284,9 +318,102 @@ def _validate_result(
     return result
 
 
+class _WorkerSession:
+    """One cancellable left-only child for all checks on one scanned serial."""
+
+    def __init__(self, command: List[str], serial: str) -> None:
+        self.serial = serial
+        self.command = command
+        self.process: Optional[subprocess.Popen] = None
+        self.sequence = 0
+
+    def _start(self) -> subprocess.Popen:
+        self.process = subprocess.Popen(
+            self.command
+            + [
+                "--action",
+                "session",
+                "--which",
+                TARGET_MOUNT,
+                "--serial",
+                self.serial,
+                "--interface",
+                "socketcan",
+                "--channel",
+                "can0",
+                "--attempts",
+                "3",
+                "--timeout",
+                str(CAN_TIMEOUT_SECONDS),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            bufsize=0,
+        )
+        return self.process
+
+    def exchange(
+        self, ctx: ProtocolContext, action: str, expected: Optional[str]
+    ) -> Dict[str, Any]:
+        """Read one numbered JSON line without blocking cancellation on a partial reply."""
+        process = self.process or self._start()
+        assert process.stdin and process.stdout
+        self.sequence += 1
+        request = dict(
+            action=action, sequence=self.sequence, expected_before_hex=expected
+        )
+        try:
+            process.stdin.write((json.dumps(request) + "\n").encode())
+        except BrokenPipeError as error:
+            raise RuntimeError("烧录驱动已退出，请检查 hardware-testing 版本并核对条码。") from error
+        deadline = monotonic() + WORKER_TIMEOUT_SECONDS
+        data = bytearray()
+        while not data.endswith(b"\n"):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise TimeoutError("烧录程序超时。若已发送写入，请先只读核对条码。")
+            if not select.select([process.stdout], [], [], min(0.2, remaining))[0]:
+                ctx.delay(seconds=0.1)
+                continue
+            chunk = os.read(process.stdout.fileno(), 4096)
+            if not chunk:
+                raise RuntimeError("烧录驱动异常退出，请确认已部署支持 session 的新版 hardware-testing。")
+            data.extend(chunk)
+            if len(data) > 65536:
+                raise RuntimeError("烧录程序返回数据过长。")
+        result = _validate_result(data.decode(), 0, action, TARGET_MOUNT, self.serial)
+        if result.get("sequence") != self.sequence:
+            raise RuntimeError("烧录回复序号不符，请检查驱动版本。")
+        return result
+
+    def close(self, failed: bool) -> None:
+        """Close stdin on success and terminate immediately on cancellation."""
+        process = self.process
+        if process is None:
+            return
+        try:
+            if not failed:
+                assert process.stdin
+                process.stdin.close()
+                try:
+                    status = process.wait(timeout=3)
+                except subprocess.TimeoutExpired as error:
+                    raise RuntimeError("烧录驱动未能正常退出。") from error
+                if status:
+                    raise RuntimeError(f"烧录驱动异常退出（{status}）。")
+        finally:
+            try:
+                _stop_worker(process)
+            finally:
+                if process.stdin:
+                    process.stdin.close()
+                if process.stdout:
+                    process.stdout.close()
+
+
 def _invoke_worker(
     ctx: ProtocolContext,
-    command: List[str],
+    command: _WorkerSession,
     action: str,
     which: str,
     serial: str,
@@ -294,90 +421,177 @@ def _invoke_worker(
     *,
     refresh_tools_after_write: bool = False,
 ) -> Dict[str, Any]:
-    """Run one bounded operation with cancellation checks and in-memory output."""
+    """Require a matching left target and snapshot on every session request."""
     if which != TARGET_MOUNT:
         raise ValueError("本协议只允许配置左侧（left）移液器。")
-    if action not in {"inspect", "write"}:
-        raise ValueError("Unsupported identity operation.")
-    if refresh_tools_after_write and action != "write":
-        raise ValueError("Only write may request a tool refresh.")
-    argv = command + [
-        "--action",
-        action,
-        "--which",
-        which,
-        "--serial",
-        serial,
-        "--interface",
-        "socketcan",
-        "--channel",
-        "can0",
-        "--attempts",
-        "3",
-        "--timeout",
-        "1.0",
-    ]
-    if expected_before is not None:
-        argv.extend(["--expected-before-hex", expected_before])
-    if refresh_tools_after_write:
-        argv.append("--refresh-tools-after-write")
-    process = subprocess.Popen(
-        argv,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    deadline = monotonic() + WORKER_TIMEOUT_SECONDS
-    try:
-        while True:
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                raise TimeoutError("烧录程序超时；如果已进入写入阶段，EEPROM 可能已经改变，请先重新只读预检。")
-            try:
-                stdout, stderr = process.communicate(timeout=min(0.2, remaining))
-                break
-            except subprocess.TimeoutExpired:
-                # Enter the protocol engine so stop/cancel propagates to cleanup.
-                ctx.delay(seconds=0.1)
-        result = _validate_result(
-            stdout,
-            process.returncode,
-            action,
-            which,
-            serial,
+    if action not in {"inspect", "write"} or serial != command.serial:
+        raise ValueError("Unsupported identity operation or target.")
+    writing = action == "write"
+    if writing != (expected_before is not None) or writing != refresh_tools_after_write:
+        raise ValueError("写入必须核对原始身份并刷新工具。")
+    result = command.exchange(ctx, action, expected_before)
+    if refresh_tools_after_write and result.get("tool_refresh_requested") is not True:
+        raise RuntimeError("EEPROM 已验证，但驱动未确认请求工具检测。")
+    if (
+        expected_before is not None
+        and _identity_hex(result, "before") != expected_before
+    ):
+        raise RuntimeError("写入结果中的原身份与写入前的读数不一致。")
+    return result
+
+
+def _confirm_recovery(
+    ctx: ProtocolContext,
+    command: _WorkerSession,
+    serial: str,
+    inspected: Dict[str, Any],
+) -> None:
+    """Require a second scan and matching left application samples before writing."""
+    from opentrons_hardware.firmware_bindings.constants import NodeId, PipetteType
+
+    firmware = inspected.get("firmware")
+    if (
+        not isinstance(firmware, dict)
+        or firmware.get("node_id") != NodeId.pipette_left.value
+        or not firmware.get("shortsha")
+        or not firmware.get("revision")
+        or not firmware.get("version")
+    ):
+        raise RuntimeError("无法确认左侧应用固件信息，未写入。")
+    prefixes = {
+        PipetteType.pipette_single.value: ("P1KS", "P50S"),
+        PipetteType.pipette_multi.value: ("P1KM", "P50M", "P1KP"),
+        PipetteType.pipette_96.value: ("P1KH", "P50H", "P2HH"),
+    }
+    kind = firmware.get("subidentifier")
+    if type(kind) is not int or serial[:4] not in prefixes.get(kind, ()):
+        raise RuntimeError("左侧移液器通道类型未知或与扫描条码不符，未写入。")
+    confirmed = _scan_serial(ctx, prompt="左侧身份为 8 个 AA 加 12 个 FF，请再次扫描同一支左侧移液器的标签。")
+    if confirmed != serial:
+        raise RuntimeError("两次扫描条码不一致，未写入。请核对左侧实物标签。")
+
+    # The affected application returned to its bootloader after about 3 seconds.
+    for sample in (1, 2):
+        ctx.delay(
+            seconds=STABILITY_INTERVAL_SECONDS,
+            msg=f"正在复核左侧应用固件与身份数据（{sample}/2），请勿更换移液器。",
         )
+        check = _invoke_worker(ctx, command, "inspect", TARGET_MOUNT, serial)
         if (
-            refresh_tools_after_write
-            and result.get("tool_refresh_requested") is not True
+            check.get("firmware") != firmware
+            or _identity_hex(check, "before") != RECOVERY_IDENTITY
         ):
-            raise RuntimeError("EEPROM 已验证，但驱动未确认请求工具检测；请更新 hardware-testing 驱动。")
-        if (
-            expected_before is not None
-            and _identity_hex(result, "before") != expected_before
-        ):
-            raise RuntimeError("写入结果中的原身份与写入前的读数不一致。")
-        return result
+            raise RuntimeError("左侧固件或身份数据发生变化，未写入。")
+
+
+def _update_status(update_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Read the local robot server without initiating any firmware operations."""
+    from http.client import HTTPConnection, HTTPException
+
+    path = "current/pipette_left" if update_id is None else f"all/{update_id}"
+    connection = HTTPConnection("127.0.0.1", 31950, timeout=2)
+    try:
+        connection.request(
+            "GET", "/subsystems/updates/" + path, headers={"Opentrons-Version": "*"}
+        )
+        response = connection.getresponse()
+        if response.status == 404 and update_id is None:
+            return None
+        if response.status != 200:
+            raise RuntimeError(f"左侧升级状态查询失败（HTTP {response.status}）。")
+        data = json.loads(response.read())["data"]
+    except (HTTPException, OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("无法读取左侧固件升级状态，请检查机器人服务。") from error
     finally:
-        primary_error = sys.exc_info()[1]
-        try:
-            _stop_worker(process)
-        except BaseException:
-            if primary_error is None:
-                raise
+        connection.close()
+    if (
+        not isinstance(data, dict)
+        or data.get("subsystem") != "pipette_left"
+        or not isinstance(data.get("id"), str)
+        or not re.fullmatch("[a-zA-Z0-9_-]+", data["id"])
+        or (update_id is not None and data["id"] != update_id)
+    ):
+        raise RuntimeError("固件升级状态与左侧任务不匹配。")
+    return data
 
 
-def _wait_for_written_identity(ctx: ProtocolContext, serial: str) -> None:
-    """Wait for live detection to recognize the written identity before run cleanup."""
+def _wait_for_update(ctx: ProtocolContext) -> bool:
+    """Follow one active left update by ID, including after it leaves current."""
+    state = _update_status()
+    if state is None:
+        return False
+    update_id = state["id"]
+    deadline = monotonic() + 180
+    while state and state.get("updateStatus") in ("queued", "updating"):
+        if monotonic() >= deadline:
+            raise TimeoutError("等待左侧固件升级超过 180 秒，请核对升级结果和条码。")
+        ctx.delay(seconds=2, msg="左侧固件升级中，等待完成后只读复核，请勿断电或拆卸。")
+        state = _update_status(update_id)
+    if not state or state.get("updateStatus") != "done":
+        raise RuntimeError("左侧固件升级失败或状态未知，请核对升级结果和条码。")
+    ctx.delay(seconds=4, msg="左侧固件已升级，等待应用启动并复核条码。")
+    return True
+
+
+def _verify_after_update(
+    ctx: ProtocolContext,
+    command: _WorkerSession,
+    inspected: Dict[str, Any],
+    recovery: bool,
+    *,
+    updated: bool = False,
+) -> None:
+    """Compare the full identity again after recovery or an observed update."""
+    serial = command.serial
+    updated = updated or _wait_for_update(ctx)
+    if not recovery and not updated:
+        return
+    try:
+        final = _invoke_worker(ctx, command, "inspect", TARGET_MOUNT, serial)
+    except _ApplicationUnavailable:
+        # The robot may have accepted an update between the status GET and CAN read.
+        if updated or not _wait_for_update(ctx):
+            raise
+        updated = True
+        final = _invoke_worker(ctx, command, "inspect", TARGET_MOUNT, serial)
+    previous = inspected["firmware"]
+    firmware = final.get("firmware")
+    if (
+        not isinstance(previous, dict)
+        or not isinstance(firmware, dict)
+        or (not updated and firmware != previous)
+        or any(
+            previous.get(key) is None or previous[key] != firmware.get(key)
+            for key in ("node_id", "revision", "subidentifier")
+        )
+        or _identity_hex(final, "before") != _target_hex(serial)
+    ):
+        raise RuntimeError("左侧固件、硬件类型或条码不符，暂勿校准或 QC。")
+
+
+def _wait_for_left_identity(
+    ctx: ProtocolContext,
+    serial: str,
+    command: _WorkerSession,
+    inspected: Dict[str, Any],
+) -> None:
+    """Confirm the left mount even if a previous run already wrote this serial."""
     from opentrons.hardware_control.errors import InvalidPipetteName
     from opentrons.types import Mount
 
     hardware = ctx._core.get_hardware()
     deadline = monotonic() + TOOL_CACHE_TIMEOUT_SECONDS
-    ctx.comment("EEPROM 已验证，正在等待机器人识别新条码，请保持移液器连接。")
+    ctx.comment("EEPROM 已核对，正在等待机器人识别左侧条码，请保持移液器连接。")
+    waited = False
     while monotonic() < deadline:
         # Enter the engine on every attempt so cancellation remains effective.
         ctx.delay(seconds=0.5, msg="等待工具检测更新移液器身份。")
+        if _wait_for_update(ctx):
+            if waited:
+                raise RuntimeError("左侧固件重复升级，请核对条码和设备状态。")
+            waited = True
+            _verify_after_update(ctx, command, inspected, False, updated=True)
+            deadline = monotonic() + TOOL_CACHE_TIMEOUT_SECONDS
         try:
             hardware.cache_instruments()
         except InvalidPipetteName:
@@ -385,10 +599,11 @@ def _wait_for_written_identity(ctx: ProtocolContext, serial: str) -> None:
             continue
         attached = hardware.attached_pipettes.get(Mount.LEFT) or {}
         if attached.get("pipette_id") == serial:
-            ctx.comment(f"机器人已识别左侧移液器新条码：{serial}。")
+            ctx.comment(f"机器人已识别左侧移液器条码 {serial}。")
             return
     raise TimeoutError(
-        f"EEPROM 已写入并读回验证为 {serial}，但机器人在 30 秒内未识别新身份。" "未再次写入或重启服务；请只读检查实际身份后再处理。"
+        f"左侧 EEPROM 已核对为 {serial}，但机器人在 30 秒内未识别该条码。"
+        "未重试写入或重启服务。请检查左侧仪器识别状态，暂勿进行校准或 QC。"
     )
 
 
@@ -398,23 +613,60 @@ def run(ctx: ProtocolContext) -> None:
         ctx.comment("运行时扫描左侧移液器的目标条码并自动核对身份。")
         return
 
-    command = _worker_command()
+    argv = _worker_command()
     serial = _scan_serial(ctx, prompt="请扫描要写入左侧移液器的目标条码。")
+    command = _WorkerSession(argv, serial)
+    try:
+        _provision(ctx, command, serial)
+    finally:
+        failed = sys.exc_info()[0] is not None
+        try:
+            command.close(failed)
+        except Exception:
+            if not failed:
+                raise
+
+
+def _provision(ctx: ProtocolContext, command: _WorkerSession, serial: str) -> None:
     target = _target_hex(serial)
+    _wait_for_update(ctx)
     inspected = _invoke_worker(ctx, command, "inspect", TARGET_MOUNT, serial)
     before = _identity_hex(inspected, "before")
+    updated = False
     if before == target:
-        return
-    if before not in ("00" * 20, "ff" * 20) and _stored_serial(before) is None:
-        raise RuntimeError(f"左侧 EEPROM 身份损坏，无法识别原条码。raw_hex={before}")
-
-    _invoke_worker(
-        ctx,
-        command,
-        "write",
-        TARGET_MOUNT,
-        serial,
-        expected_before=before,
-        refresh_tools_after_write=True,
-    )
-    _wait_for_written_identity(ctx, serial)
+        ctx.comment("左侧 EEPROM 与扫描条码一致，跳过写入。")
+    else:
+        if before == RECOVERY_IDENTITY:
+            _confirm_recovery(ctx, command, serial, inspected)
+        elif before not in ("00" * 20, "ff" * 20) and _stored_serial(before) is None:
+            raise RuntimeError(f"左侧 EEPROM 身份损坏，无法识别原条码。raw_hex={before}")
+        if _update_status() is not None:
+            raise RuntimeError("写入前检测到左侧固件升级，未写入。请在升级完成后重新扫码。")
+        try:
+            _invoke_worker(
+                ctx,
+                command,
+                "write",
+                TARGET_MOUNT,
+                serial,
+                expected_before=before,
+                refresh_tools_after_write=True,
+            )
+        except _ReadbackTimeout:
+            # A firmware update may start immediately after SetSerialNumber.
+            # Only a confirmed update allows another read. Never repeat the write.
+            if not _wait_for_update(ctx):
+                raise
+            updated = True
+        if before == RECOVERY_IDENTITY and not updated:
+            ctx.delay(
+                seconds=2 * STABILITY_INTERVAL_SECONDS,
+                msg="已写入并读回条码，正在确认左侧应用持续在线。",
+            )
+    try:
+        _verify_after_update(
+            ctx, command, inspected, before == RECOVERY_IDENTITY, updated=updated
+        )
+    except (RuntimeError, TimeoutError) as error:
+        raise RuntimeError(f"写后复核失败，请先核对左侧条码，勿重复写入。{error}") from error
+    _wait_for_left_identity(ctx, serial, command, inspected)

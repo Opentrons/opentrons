@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
@@ -18,6 +18,20 @@ from opentrons.hardware_control.types import InstrumentProbeType, OT3Mount
 from opentrons.types import Point
 from hardware_testing.data.csv_report import CSVReport, CSVResult, CSVSection
 from hardware_testing.production_qc_protocols import pipette_assembly_qc_ot3 as qc
+
+
+@pytest.mark.parametrize("pipette_type", list(qc.PIPETTE_TYPES))
+@pytest.mark.parametrize("run_assembly", [True, False])
+def test_analysis_declares_lpc_reference_before_dut(
+    pipette_type: str, run_assembly: bool
+) -> None:
+    """Keep the right P1000S first for LPC, including single-channel DUTs."""
+    ctx = MagicMock()
+    ctx.params.pipette_type = pipette_type
+    ctx.params.skip_liquid_probe = True
+    qc._load_analysis_pipettes(ctx, run_assembly=run_assembly)
+    expected = [call("flex_1channel_1000", "right")] if run_assembly else []
+    assert ctx.load_instrument.call_args_list == expected + [call(pipette_type, "left")]
 
 
 @dataclass

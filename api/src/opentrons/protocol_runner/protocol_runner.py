@@ -260,14 +260,22 @@ class PythonAndLegacyRunner(AbstractRunner):
         async def run_func() -> None:
             bootstrap = (
                 isinstance(protocol, PythonProtocol)
-                and getattr(run_time_parameters_with_overrides, "operation", "bootstrap")
+                and getattr(
+                    run_time_parameters_with_overrides, "operation", "bootstrap"
+                )
                 == "bootstrap"
                 and protocol.robot_type == "OT-3 Standard"
                 and (protocol.metadata or {}).get("maintenanceProtocol")
                 == "pipetteIdentityProvisioning"
-                and cast(
-                    OT3HardwareControlAPI, self._hardware_api
-                ).left_pipette_needs_provisioning
+                and (
+                    # The scan-only protocol has no motion commands, including
+                    # when recovering a nonblank or previously written identity.
+                    (protocol.metadata or {}).get("protocolName")
+                    == "provision_pipette_ot3"
+                    or cast(
+                        OT3HardwareControlAPI, self._hardware_api
+                    ).left_pipette_needs_provisioning
+                )
             )
             if not bootstrap:
                 await self._protocol_engine.add_and_execute_command(

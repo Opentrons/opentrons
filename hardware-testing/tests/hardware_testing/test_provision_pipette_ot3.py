@@ -1,7 +1,6 @@
 """Verify protocol guards and subprocess handling without a physical CAN bus."""
 
 import asyncio
-from itertools import count
 import json
 from pathlib import Path
 import struct
@@ -9,10 +8,11 @@ import subprocess
 import sys
 from types import ModuleType, SimpleNamespace
 from typing import Optional, cast
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 from opentrons.protocol_api import ProtocolContext
+from opentrons.types import Mount
 from opentrons.hardware_control.peripherals.barcode_scanner import BarcodeScanner
 from opentrons.util.pyro.pyro_client_async_adapter import _ACPO
 
@@ -72,8 +72,9 @@ def result(action: str = "inspect", before: str = BLANK, serial: str = SERIAL) -
 
 
 @pytest.fixture
-def context() -> SimpleNamespace:
+def context(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Provide only public protocol operations, with no hardware API."""
+    monkeypatch.setattr(protocol, "_update_status", Mock(return_value=None))
     return SimpleNamespace(
         is_simulating=lambda: False,
         comment=Mock(),
@@ -617,6 +618,7 @@ def test_result_rejects_inconsistent_blank_flag(blank_flag: object) -> None:
 
 
 def test_simulation_has_no_parameters_or_io(context: SimpleNamespace) -> None:
+    """Simulation needs no scanner or attached device."""
     assert not hasattr(protocol, "add_parameters")
     context.is_simulating = lambda: True
     protocol.run(cast(ProtocolContext, context))
@@ -628,13 +630,14 @@ def test_simulation_has_no_parameters_or_io(context: SimpleNamespace) -> None:
 def test_automatic_provisioning(
     context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, before: str
 ) -> None:
+    """Preserve the blank, valid, matching and unrecognized identity policies."""
     command = ["worker"]
     monkeypatch.setattr(protocol, "_worker_command", lambda: command)
     monkeypatch.setattr(protocol, "_scan_serial", Mock(return_value=SERIAL))
     worker = Mock(side_effect=[result(before=before), result("write", before)])
     monkeypatch.setattr(protocol, "_invoke_worker", worker)
     recognized = Mock()
-    monkeypatch.setattr(protocol, "_wait_for_written_identity", recognized)
+    monkeypatch.setattr(protocol, "_wait_for_left_identity", recognized)
 
     if before == UNKNOWN_IDENTITY:
         with pytest.raises(RuntimeError, match="损坏"):
@@ -643,220 +646,503 @@ def test_automatic_provisioning(
         protocol.run(cast(ProtocolContext, context))
     assert worker.call_args_list[0].args == (
         context,
-        command,
+        ANY,
         "inspect",
         "left",
         SERIAL,
     )
     context.pause.assert_not_called()
-    if before in (TARGET, UNKNOWN_IDENTITY):
+    if before == UNKNOWN_IDENTITY:
         assert worker.call_count == 1
         context.comment.assert_not_called()
         recognized.assert_not_called()
+    elif before == TARGET:
+        assert worker.call_count == 1
+        recognized.assert_called_once_with(context, SERIAL, ANY, ANY)
     else:
         assert worker.call_count == 2
         worker.assert_called_with(
             context,
-            command,
+            ANY,
             "write",
             "left",
             SERIAL,
             expected_before=before,
             refresh_tools_after_write=True,
         )
-        recognized.assert_called_once_with(context, SERIAL)
+        recognized.assert_called_once_with(context, SERIAL, ANY, ANY)
+
+
+@pytest.mark.parametrize("recognized", [False, True])
+def test_matching_identity_requires_left_detection_without_rewriting(
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, recognized: bool
+) -> None:
+    """The right serial and an outdated left cache cannot confirm the left DUT."""
+    hardware = SimpleNamespace(attached_pipettes={Mount.RIGHT: {"pipette_id": SERIAL}})
+    context._core = SimpleNamespace(get_hardware=lambda: hardware)
+    readings = iter([None, NEW_SERIAL, SERIAL if recognized else NEW_SERIAL])
+
+    def refresh() -> None:
+        left = next(readings)
+        if left:
+            hardware.attached_pipettes[Mount.LEFT] = {"pipette_id": left}
+
+    hardware.cache_instruments = Mock(side_effect=refresh)
+    monkeypatch.setattr(protocol, "monotonic", Mock(side_effect=[0, 1, 2, 3, 31]))
+    monkeypatch.setattr(protocol, "_worker_command", lambda: ["worker"])
+    monkeypatch.setattr(protocol, "_scan_serial", Mock(return_value=SERIAL))
+    worker = Mock(return_value=result(before=TARGET))
+    monkeypatch.setattr(protocol, "_invoke_worker", worker)
+    if recognized:
+        protocol.run(cast(ProtocolContext, context))
+    else:
+        with pytest.raises(TimeoutError, match="未识别该条码"):
+            protocol.run(cast(ProtocolContext, context))
+    worker.assert_called_once_with(context, ANY, "inspect", "left", SERIAL)
+    assert hardware.cache_instruments.call_count == 3
 
 
 def test_real_child_contract_keeps_results_in_memory(
     context: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Exercise real child launch/JSON capture with a harmless fixture program."""
+    """A single real child can handle repeated inspections over the same pipes."""
     child = tmp_path / "child.py"
-    child.write_text(f"print({json.dumps(result())!r})\n")
-    response = protocol._invoke_worker(
-        cast(ProtocolContext, context),
-        [sys.executable, str(child)],
-        "inspect",
-        "left",
-        SERIAL,
+    child.write_text(
+        "import json,sys\n"
+        f"reply = {result()!r}\n"
+        "for index,line in enumerate(sys.stdin,1):\n"
+        "    assert json.loads(line)['sequence'] == index\n"
+        "    print(json.dumps(dict(reply,sequence=index)),flush=True)\n"
     )
-    assert response["before"]["raw_hex"] == BLANK
+    session = protocol._WorkerSession([sys.executable, str(child)], SERIAL)
+    for _ in range(3):
+        response = session.exchange(cast(ProtocolContext, context), "inspect", None)
+        assert response["before"]["raw_hex"] == BLANK
+    session.close(False)
     assert list(tmp_path.iterdir()) == [child]
-
-
-@pytest.mark.parametrize("action", ["write"])
-def test_worker_output_uses_pipes_without_a_log_file(
-    action: str, context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Worker stdout and stderr are captured rather than redirected to persistent files."""
-    process = Mock()
-    before, after = (BLANK, TARGET) if action == "write" else (TARGET, BLANK)
-    process.communicate.return_value = (
-        json.dumps(result(action, before)),
-        "worker diagnostic",
-    )
-    process.returncode = 0
-    process.poll.return_value = 0
-    spawn = Mock(return_value=process)
-    monkeypatch.setattr(protocol.subprocess, "Popen", spawn)
-    response = protocol._invoke_worker(
-        cast(ProtocolContext, context), ["worker"], action, "left", SERIAL, before
-    )
-    assert response["after"]["raw_hex"] == after
-    argv = spawn.call_args.args[0]
-    assert argv[argv.index("--action") + 1] == action
-    assert argv[argv.index("--serial") + 1] == SERIAL
-    assert argv[argv.index("--expected-before-hex") + 1] == before
-    assert "--log-file" not in argv
-    assert "--allow-clear-without-original" not in argv
-    assert spawn.call_args.kwargs == {
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.PIPE,
-        "text": True,
-    }
 
 
 @pytest.mark.parametrize("action", ["inspect", "write"])
 def test_worker_rejects_right_mount_before_starting_a_process(
-    action: str,
-    context: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
+    action: str, context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An internal caller cannot override the protocol's fixed left target."""
-    spawn = Mock(side_effect=AssertionError("The right mount must never reach CAN"))
+    spawn = Mock(side_effect=AssertionError("No CAN"))
     monkeypatch.setattr(protocol.subprocess, "Popen", spawn)
     with pytest.raises(ValueError, match="左侧"):
         protocol._invoke_worker(
             cast(ProtocolContext, context),
-            ["worker"],
+            protocol._WorkerSession(["worker"], SERIAL),
             action,
             "right",
             SERIAL,
-            BLANK if action in ("write", "clear") else None,
         )
     spawn.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "output,reason",
+    [("SUCCESS", "JSON"), (json.dumps(dict(result(), sequence=2)), "序号")],
+)
 def test_bad_child_output_cannot_be_success(
-    context: SimpleNamespace, tmp_path: Path
+    context: SimpleNamespace, tmp_path: Path, output: str, reason: str
 ) -> None:
-    """Noisy output or a bare success message fails closed."""
+    """Malformed or out-of-order replies fail closed."""
     child = tmp_path / "child.py"
-    child.write_text("print('SUCCESS')\n")
-    with pytest.raises(RuntimeError, match="JSON"):
-        protocol._invoke_worker(
-            cast(ProtocolContext, context),
-            [sys.executable, str(child)],
-            "inspect",
-            "left",
-            SERIAL,
-        )
+    child.write_text(f"input()\nprint({output!r})\n")
+    session = protocol._WorkerSession([sys.executable, str(child)], SERIAL)
+    with pytest.raises(RuntimeError, match=reason):
+        session.exchange(cast(ProtocolContext, context), "inspect", None)
+    session.close(True)
 
 
-def test_worker_is_terminated_on_cancel(
-    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("failure", ["cancel", "deadline", "cancel_cleanup", "cleanup"])
+def test_worker_cleanup(
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    """Cancellation during polling still terminates and reaps the worker."""
+    """Reap on timeout and preserve cancellation even if cleanup also fails."""
     process = Mock()
     process.poll.return_value = None
-    process.communicate.side_effect = [
-        subprocess.TimeoutExpired("worker", 0.2),
-        ("", ""),
-    ]
+    process.wait.return_value = 0
     monkeypatch.setattr(protocol.subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(protocol, "_scan_serial", Mock(return_value=SERIAL))
+    monkeypatch.setattr(protocol, "_worker_command", lambda: ["worker"])
+    monkeypatch.setattr(protocol.select, "select", Mock(return_value=([], [], [])))
     context.delay.side_effect = asyncio.CancelledError
-    with pytest.raises(asyncio.CancelledError):
-        protocol._invoke_worker(
-            cast(ProtocolContext, context),
-            ["worker"],
-            "write",
-            "left",
-            SERIAL,
-            BLANK,
+    expected: type[BaseException] = asyncio.CancelledError
+    if failure == "deadline":
+        monkeypatch.setattr(protocol, "monotonic", Mock(side_effect=[0.0, 31.0]))
+        expected = TimeoutError
+    if "cleanup" in failure:
+        monkeypatch.setattr(
+            protocol, "_stop_worker", Mock(side_effect=OSError("cannot reap"))
         )
-    process.terminate.assert_called_once()
-
-
-def test_worker_deadline_is_enforced(
-    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A worker stuck before returning a result cannot run indefinitely."""
-    process = Mock()
-    process.poll.return_value = None
-    process.communicate.return_value = ("", "")
-    monkeypatch.setattr(protocol.subprocess, "Popen", Mock(return_value=process))
-    monkeypatch.setattr(protocol, "monotonic", Mock(side_effect=[0.0, 31.0]))
-    with pytest.raises(TimeoutError):
-        protocol._invoke_worker(
-            cast(ProtocolContext, context),
-            ["worker"],
-            "inspect",
-            "left",
-            SERIAL,
+    if failure == "cleanup":
+        expected = OSError
+        monkeypatch.setattr(protocol.select, "select", Mock(return_value=([1], [], [])))
+        monkeypatch.setattr(
+            protocol.os,
+            "read",
+            Mock(
+                return_value=(
+                    json.dumps(dict(result(before=TARGET), sequence=1)) + "\n"
+                ).encode()
+            ),
         )
-    process.terminate.assert_called_once()
+        monkeypatch.setattr(protocol, "_wait_for_left_identity", Mock())
+    with pytest.raises(expected):
+        protocol.run(cast(ProtocolContext, context))
+    if "cleanup" not in failure:
+        process.terminate.assert_called_once()
+    process.stdout.close.assert_called_once()
 
 
-def test_cleanup_failure_preserves_original_cancellation(
-    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Keep cancellation as the primary error if worker cleanup also fails."""
-    process = Mock()
-    process.communicate.side_effect = subprocess.TimeoutExpired("worker", 0.2)
-    monkeypatch.setattr(protocol.subprocess, "Popen", Mock(return_value=process))
-    monkeypatch.setattr(
-        protocol, "_stop_worker", Mock(side_effect=OSError("cannot reap worker"))
-    )
-    context.delay.side_effect = asyncio.CancelledError
-    with pytest.raises(asyncio.CancelledError):
-        protocol._invoke_worker(
-            cast(ProtocolContext, context),
-            ["worker"],
-            "write",
-            "left",
-            SERIAL,
-            BLANK,
-        )
-
-
-def test_cleanup_failure_cannot_report_success(
-    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A clean worker response does not hide failure to clean up the process."""
-    process = Mock()
-    process.communicate.return_value = (json.dumps(result()), "")
-    process.returncode = 0
-    monkeypatch.setattr(protocol.subprocess, "Popen", Mock(return_value=process))
-    monkeypatch.setattr(
-        protocol, "_stop_worker", Mock(side_effect=OSError("cannot reap worker"))
-    )
-    with pytest.raises(OSError, match="cannot reap"):
-        protocol._invoke_worker(
-            cast(ProtocolContext, context),
-            ["worker"],
-            "inspect",
-            "left",
-            SERIAL,
-        )
-
-
-@pytest.mark.parametrize("action", ["write"])
 def test_writer_result_must_match_confirmed_before(
-    action: str, context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Reject a worker response describing a different pre-write snapshot."""
-    process = Mock()
-    process.communicate.return_value = (json.dumps(result(action, TARGET)), "")
-    process.returncode = 0
-    process.poll.return_value = 0
-    monkeypatch.setattr(protocol.subprocess, "Popen", Mock(return_value=process))
+    worker = protocol._WorkerSession(["worker"], SERIAL)
+    monkeypatch.setattr(
+        worker,
+        "exchange",
+        Mock(return_value=dict(result("write", TARGET), tool_refresh_requested=True)),
+    )
     with pytest.raises(RuntimeError, match="原身份"):
         protocol._invoke_worker(
             cast(ProtocolContext, context),
-            ["worker"],
-            action,
+            worker,
+            "write",
             "left",
             SERIAL,
             BLANK,
+            refresh_tools_after_write=True,
         )
+
+
+ANOMALY = "aa" * 8 + "ff" * 12
+MULTI_SERIAL = "P1KMV3620251110A01"
+
+
+def recovery_inspection(raw: str = ANOMALY, **firmware: object) -> dict:
+    """Model the observed D1 multi application and its 20-byte reply."""
+    inspection = result(before=raw, serial=MULTI_SERIAL)
+    inspection["firmware"] = {
+        "node_id": 96,
+        "version": 68,
+        "shortsha": "540318cb",
+        "revision": "d1",
+        "subidentifier": 2,
+        **firmware,
+    }
+    return inspection
+
+
+@pytest.mark.parametrize("post", ["ok", "reset", "changed", "wrong_serial"])
+def test_recovery_writes_once_and_checks_after_restart_window(
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, post: str
+) -> None:
+    """Exercise the worker contract from both scans through delayed readback."""
+    target = protocol._target_hex(MULTI_SERIAL)
+    write = result("write", ANOMALY, MULTI_SERIAL)
+    write.update(
+        after=identity(target),
+        firmware=recovery_inspection()["firmware"],
+        tool_refresh_requested=True,
+    )
+    last = recovery_inspection(target)
+    if post == "reset":
+        last.update(success=False, status="failure", error="bootloader")
+    elif post == "changed":
+        last = recovery_inspection(target, version=69)
+    elif post == "wrong_serial":
+        last = recovery_inspection(NEW_TARGET)
+    responses = iter([recovery_inspection() for _ in range(3)] + [write, last])
+    process = Mock()
+    process.poll.return_value = 0
+    process.wait.return_value = 0
+    spawn = Mock(return_value=process)
+    monkeypatch.setattr(protocol.select, "select", Mock(return_value=([1], [], [])))
+
+    def read(fd: int, size: int) -> bytes:
+        response = next(responses)
+        return (
+            json.dumps(dict(response, sequence=process.stdin.write.call_count)) + "\n"
+        ).encode()
+
+    monkeypatch.setattr(protocol.os, "read", read)
+    scanner = Mock(side_effect=[MULTI_SERIAL, MULTI_SERIAL])
+    recognized = Mock()
+    monkeypatch.setattr(protocol, "_worker_command", lambda: ["worker"])
+    monkeypatch.setattr(protocol, "_scan_serial", scanner)
+    monkeypatch.setattr(protocol, "_wait_for_left_identity", recognized)
+    monkeypatch.setattr(protocol.subprocess, "Popen", spawn)
+    if post == "ok":
+        protocol.run(cast(ProtocolContext, context))
+        recognized.assert_called_once_with(context, MULTI_SERIAL, ANY, ANY)
+    else:
+        with pytest.raises(RuntimeError, match="写后复核失败"):
+            protocol.run(cast(ProtocolContext, context))
+        recognized.assert_not_called()
+    assert scanner.call_count == 2
+    spawn.assert_called_once()
+    argv = spawn.call_args.args[0]
+    assert argv[argv.index("--action") + 1] == "session"
+    assert argv[argv.index("--which") + 1] == "left"
+    assert argv[argv.index("--serial") + 1] == MULTI_SERIAL
+    assert argv[argv.index("--timeout") + 1] == "3.0"
+    assert spawn.call_args.kwargs["stdin"] == subprocess.PIPE
+    assert spawn.call_args.kwargs["stdout"] == subprocess.PIPE
+    requests = [json.loads(c.args[0]) for c in process.stdin.write.call_args_list]
+    assert [r["action"] for r in requests] == [
+        "inspect",
+        "inspect",
+        "inspect",
+        "write",
+        "inspect",
+    ]
+    assert requests[3]["expected_before_hex"] == ANOMALY
+    assert [c.kwargs["seconds"] for c in context.delay.call_args_list] == [2, 2, 4]
+
+
+@pytest.mark.parametrize(
+    "replies,second_scan,reason",
+    [
+        ([recovery_inspection()], NEW_SERIAL, "两次扫描"),
+        ([recovery_inspection(subidentifier=1)], None, "通道类型"),
+        ([recovery_inspection(node_id=111)], None, "应用固件"),
+        ([recovery_inspection(node_id=112)], None, "应用固件"),
+        ([recovery_inspection(shortsha="")], None, "应用固件"),
+        ([recovery_inspection("aa" * 7 + "ff" * 13)], None, "损坏"),
+        ([recovery_inspection("aa" * 8 + "ff" * 11 + "00")], None, "损坏"),
+        ([recovery_inspection(), recovery_inspection(BLANK)], MULTI_SERIAL, "变化"),
+        (
+            [recovery_inspection(), recovery_inspection(shortsha="83dda170")],
+            MULTI_SERIAL,
+            "变化",
+        ),
+        (
+            [recovery_inspection(), recovery_inspection(), RuntimeError("掉线")],
+            MULTI_SERIAL,
+            "掉线",
+        ),
+    ],
+)
+def test_recovery_stops_before_any_write(
+    context: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list,
+    second_scan: Optional[str],
+    reason: str,
+) -> None:
+    """Reject near matches, different scans, wrong devices and unstable replies."""
+    scanner = Mock(side_effect=[MULTI_SERIAL, second_scan])
+    worker = Mock(side_effect=replies)
+    monkeypatch.setattr(protocol, "_worker_command", lambda: ["worker"])
+    monkeypatch.setattr(protocol, "_scan_serial", scanner)
+    monkeypatch.setattr(protocol, "_invoke_worker", worker)
+    with pytest.raises(RuntimeError, match=reason):
+        protocol.run(cast(ProtocolContext, context))
+    assert scanner.call_count == (2 if second_scan else 1)
+    assert all(c.args[2] == "inspect" for c in worker.call_args_list)
+
+
+@pytest.mark.parametrize(
+    "diagnostic,reason",
+    [
+        ("bootloader also did not respond. No identity write was sent.", "均未响应"),
+        ("bootloader pipette_left_bootloader is responding.", "引导模式"),
+    ],
+)
+def test_failed_inspect_reports_left_communication_state(
+    diagnostic: str, reason: str
+) -> None:
+    """Distinguish no response from a reachable bootloader."""
+    reply = result()
+    reply.update(
+        before=None,
+        success=False,
+        status="failure",
+        error=f"Application pipette_left did not respond; {diagnostic}",
+    )
+    with pytest.raises(RuntimeError, match=reason):
+        protocol._validate_result(json.dumps(reply), 1, "inspect", "left", SERIAL)
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        "before_read",
+        "immediate_readback",
+        "during_read",
+        "during_cache",
+        "failed",
+        "wrong_identity",
+        "wrong_board",
+    ],
+)
+def test_update_after_write(
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, when: str
+) -> None:
+    """A06-style upgrade may change firmware but must not cause a rewrite."""
+    target = protocol._target_hex(MULTI_SERIAL)
+    initial = recovery_inspection(version=69, shortsha="83dda170")
+    final = recovery_inspection(BLANK if when == "wrong_identity" else target)
+    if when == "wrong_board":
+        final["firmware"]["revision"] = "c2"
+    responses: list[object] = [initial] * 3 + [result("write", ANOMALY, MULTI_SERIAL)]
+    states: list[Optional[dict]] = [None, None]
+    if when == "immediate_readback":
+        responses[-1] = protocol._ReadbackTimeout("Readback timed out.")
+    if when == "during_read":
+        responses.append(protocol._ApplicationUnavailable("bootloader"))
+        states.append(None)
+    if when == "during_cache":
+        responses.append(recovery_inspection(target, version=69, shortsha="83dda170"))
+        states.append(None)
+    responses.append(final)
+    states.extend(
+        [
+            dict(id="abc", updateStatus="updating"),
+            dict(id="abc", updateStatus="failed" if when == "failed" else "done"),
+            None,
+        ]
+    )
+    status = Mock(side_effect=states)
+    monkeypatch.setattr(protocol, "_update_status", status)
+    worker = Mock(side_effect=responses)
+    monkeypatch.setattr(protocol, "_invoke_worker", worker)
+    monkeypatch.setattr(protocol, "_scan_serial", Mock(return_value=MULTI_SERIAL))
+    monkeypatch.setattr(protocol, "_worker_command", lambda: ["worker"])
+    hardware = SimpleNamespace(
+        cache_instruments=Mock(),
+        attached_pipettes={Mount.LEFT: {"pipette_id": MULTI_SERIAL}},
+    )
+    context._core = SimpleNamespace(get_hardware=lambda: hardware)
+    if when in {"failed", "wrong_identity", "wrong_board"}:
+        with pytest.raises(RuntimeError, match="复核失败"):
+            protocol.run(cast(ProtocolContext, context))
+        hardware.cache_instruments.assert_not_called()
+    else:
+        protocol.run(cast(ProtocolContext, context))
+        hardware.cache_instruments.assert_called_once()
+        assert worker.call_args.args[2] == "inspect"
+    status.assert_any_call("abc")
+    assert sum(c.args[2] == "write" for c in worker.call_args_list) == 1
+
+
+def test_update_timeout(
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stuck update cannot cause another write or an endless wait."""
+    monkeypatch.setattr(
+        protocol,
+        "_update_status",
+        Mock(return_value=dict(id="abc", updateStatus="queued")),
+    )
+    monkeypatch.setattr(protocol, "monotonic", Mock(side_effect=[0, 181]))
+    with pytest.raises(TimeoutError, match="180"):
+        protocol._wait_for_update(cast(ProtocolContext, context))
+
+
+def test_update_api_is_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Follow only the left update and reject unrelated responses."""
+    import http.client
+
+    connection = Mock()
+    response = connection.getresponse.return_value
+    monkeypatch.setattr(http.client, "HTTPConnection", Mock(return_value=connection))
+    response.status = 404
+    assert protocol._update_status() is None
+    connection.request.assert_called_with(
+        "GET", "/subsystems/updates/current/pipette_left", headers=ANY
+    )
+    response.status = 200
+    response.read.return_value = json.dumps(
+        {"data": {"id": "abc", "subsystem": "pipette_left", "updateStatus": "done"}}
+    )
+    assert protocol._update_status("abc")
+    connection.request.assert_called_with(
+        "GET", "/subsystems/updates/all/abc", headers=ANY
+    )
+    with pytest.raises(RuntimeError, match="不匹配"):
+        protocol._update_status("other")
+
+
+def test_actual_session_entrypoint_with_fake_can(
+    context: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Use real pipes, CLI, event loop and request handling without opening CAN."""
+    child = tmp_path / "fake_can.py"
+    reports = [recovery_inspection() for _ in range(3)]
+    target = protocol._target_hex(MULTI_SERIAL)
+    reports.append(dict(result("write", ANOMALY, MULTI_SERIAL), after=identity(target)))
+    reports.append(recovery_inspection(target))
+    child.write_text(
+        "from unittest.mock import MagicMock, AsyncMock\n"
+        "from hardware_testing.drivers import provision_pipette_protocol as w\n"
+        "w.build.driver = MagicMock()\n"
+        "w.CanMessenger = MagicMock()\n"
+        "w.CanMessenger.return_value.__aenter__.return_value.send = AsyncMock()\n"
+        f"w.provision = AsyncMock(side_effect={reports!r})\n"
+        "status=w.main()\n"
+        "assert w.build.driver.call_count == w.CanMessenger.call_count == 1\n"
+        "assert [c.kwargs['action'] for c in w.provision.call_args_list] == ['inspect']*3+['write','inspect']\n"
+        "raise SystemExit(status)\n"
+    )
+    monkeypatch.setattr(protocol, "_scan_serial", Mock(return_value=MULTI_SERIAL))
+    monkeypatch.setattr(
+        protocol, "_worker_command", lambda: [sys.executable, str(child)]
+    )
+    recognized = Mock()
+    monkeypatch.setattr(protocol, "_wait_for_left_identity", recognized)
+    protocol.run(cast(ProtocolContext, context))
+    recognized.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "violation", ["double_write", "changed", "uninspected", "clear", "replay"]
+)
+def test_driver_rejects_invalid_session_commands(
+    monkeypatch: pytest.MonkeyPatch, violation: str
+) -> None:
+    """Enforce the driver-side snapshot, sequence and one-write limits."""
+    from io import StringIO
+    from unittest.mock import AsyncMock
+    from hardware_testing.drivers import provision_pipette_protocol as driver
+
+    requests = []
+    if violation != "uninspected":
+        requests.append(dict(sequence=1, action="inspect"))
+    if violation == "double_write":
+        requests.extend(
+            [
+                dict(sequence=2, action="write", expected_before_hex=ANOMALY),
+                dict(sequence=3, action="inspect"),
+            ]
+        )
+    requests.append(
+        dict(
+            sequence=1 if violation == "replay" else len(requests) + 1,
+            action="clear" if violation == "clear" else "write",
+            expected_before_hex=BLANK if violation == "changed" else ANOMALY,
+        )
+    )
+    monkeypatch.setattr(
+        sys, "stdin", StringIO("".join(json.dumps(r) + "\n" for r in requests))
+    )
+    provision = AsyncMock(
+        side_effect=[
+            recovery_inspection(),
+            result("write", ANOMALY, MULTI_SERIAL),
+            recovery_inspection(),
+        ]
+    )
+    monkeypatch.setattr(driver, "provision", provision)
+    args = driver.build_parser().parse_args(
+        ["--action", "session", "--which", "left", "--serial", MULTI_SERIAL]
+    )
+    with pytest.raises(ValueError):
+        asyncio.run(driver._serve_requests(AsyncMock(), args, StringIO()))
+    assert sum(c.kwargs["action"] == "write" for c in provision.call_args_list) == int(
+        violation == "double_write"
+    )

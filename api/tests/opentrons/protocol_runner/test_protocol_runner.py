@@ -731,6 +731,15 @@ async def test_load_legacy_python(
     "robot_type,metadata,initial_home_count",
     [
         ("OT-3 Standard", {"maintenanceProtocol": "pipetteIdentityProvisioning"}, 0),
+        (
+            "OT-3 Standard",
+            {
+                "maintenanceProtocol": "pipetteIdentityProvisioning",
+                "protocolName": "provision_pipette_ot3",
+            },
+            0,
+        ),
+        ("OT-3 Standard", {"protocolName": "provision_pipette_ot3"}, 1),
         ("OT-3 Standard", None, 1),
         ("OT-3 Standard", {}, 1),
         ("OT-3 Standard", {"maintenanceProtocol": ""}, 1),
@@ -830,7 +839,10 @@ async def test_load_python_with_pe_papi_core(
         await protocol_engine.add_and_execute_command(
             request=pe_commands.HomeCreate(params=pe_commands.HomeParams(axes=None))
         ),
-        times=initial_home_count if pending and operation in (None, "bootstrap") else 1,
+        times=initial_home_count
+        if (pending or (metadata or {}).get("protocolName") == "provision_pipette_ot3")
+        and operation in (None, "bootstrap")
+        else 1,
     )
     decoy.verify(
         await python_protocol_executor.execute(

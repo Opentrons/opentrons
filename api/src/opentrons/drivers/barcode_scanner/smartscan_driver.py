@@ -102,15 +102,15 @@ class SmartScanner(AbstractBarcodeScannerDriver):
 
     async def scan_barcode(self) -> Optional[str]:
         """Search for a barcode and return if found else None."""
+        buffered = self._barcode_from_receive_buffer()
+        if buffered is not None:
+            return buffered
         command = (len(scan_trigger) + 1).to_bytes(1) + bytes(scan_trigger)
         await self._conn.write(command + self.calculate_checksum(command))
         read_timeout = self._timeout_ms / 1000
         idle_deadline = monotonic() + read_timeout
         hard_deadline = monotonic() + 2 * read_timeout
         while True:
-            barcode = self._barcode_from_receive_buffer()
-            if barcode is not None:
-                return barcode
             remaining = min(idle_deadline, hard_deadline) - monotonic()
             if remaining <= 0:
                 return None
@@ -119,10 +119,14 @@ class SmartScanner(AbstractBarcodeScannerDriver):
             if not chunk:
                 return None
             self._receive_buffer += chunk
-            # A response frame or a fragmented barcode may consume the initial
-            # timeout. Give newly received data time to complete, within the
-            # hard limit for one scan attempt.
-            idle_deadline = monotonic() + read_timeout
+            # A complete binary reply (e.g. 05 D1 00 00 06 FF 24) often
+            # arrives only when read_until times out. Don't spend another
+            # full timeout on it. Only extend for a partial frame or barcode.
+            barcode = self._barcode_from_receive_buffer()
+            if barcode is not None:
+                return barcode
+            if self._receive_buffer:
+                idle_deadline = monotonic() + read_timeout
 
     def _barcode_from_receive_buffer(self) -> Optional[str]:
         """Remove scanner responses and return the first complete barcode."""
