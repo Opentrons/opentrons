@@ -46,3 +46,6 @@ allowBuilds:
   esbuild: true
   styled-components: true
   usb: true
+
+minimumReleaseAgeExclude:
+  - vite@8.4.5
