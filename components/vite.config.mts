@@ -5,7 +5,7 @@ import postCssApply from 'postcss-apply'
 import postColorModFunction from 'postcss-color-mod-function'
 import postCssImport from 'postcss-import'
 import postCssPresetEnv from 'postcss-preset-env'
-import { defineConfig } from 'vite'
+import { defineConfig, esmExternalRequirePlugin } from 'vite'
 
 import { cssModuleSideEffect } from './cssModuleSideEffect'
 
@@ -33,7 +33,6 @@ export default defineConfig({
       // Externalize React runtime so consuming app supplies single instance
       external: [
         '@opentrons/shared-data',
-        'react',
         'react-dom',
         'react/jsx-runtime',
         'react-dom/client',
@@ -60,6 +59,7 @@ export default defineConfig({
       },
     }),
     cssModuleSideEffect(),
+    esmExternalRequirePlugin({ external: ['react'] }),
   ],
   optimizeDeps: {
     esbuildOptions: {
