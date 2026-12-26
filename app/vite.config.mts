@@ -73,6 +73,9 @@ export default defineConfig(async (): Promise<UserConfig> => {
         ],
       },
     },
+    server: {
+      warmup: { clientFiles: ['./src/index.tsx'] },
+    },
     define: {
       // NOTE: For security, only include environment variables here if they're explicitly allowlisted.
       global: 'globalThis',

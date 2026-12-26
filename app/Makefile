@@ -77,7 +77,7 @@ dev-odd:
 .PHONY: dev-server
 dev-server: export OPENTRONS_PROJECT := $(OPENTRONS_PROJECT)
 dev-server:
-	vite serve
+	vite serve --port $(PORT) --strictPort
 
 .PHONY: dev-dist
 dev-dist: export NODE_ENV := development
