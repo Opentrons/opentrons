@@ -89,6 +89,9 @@ app
     await startUp()
 
     if (config.devtools) {
+      if (mainWindow != null && !mainWindow.isDestroyed()) {
+        await waitForUiLoad(mainWindow)
+      }
       await installDevtools()
 
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -255,6 +258,21 @@ function createRendererLogger(): Logger {
   ipcMain.on('log', (_, info) => logger.log(info as LogEntry))
 
   return logger
+}
+
+function waitForUiLoad(window: BrowserWindow): Promise<void> {
+  const { webContents } = window
+
+  if (window.isDestroyed() || !webContents.isLoading()) {
+    return Promise.resolve()
+  }
+
+  return new Promise(resolve => {
+    const done = (): void => resolve()
+    webContents.once('did-finish-load', done)
+    webContents.once('did-fail-load', done)
+    window.once('closed', done)
+  })
 }
 
 async function installDevtools(): Promise<void> {
