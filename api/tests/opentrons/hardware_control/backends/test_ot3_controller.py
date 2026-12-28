@@ -63,6 +63,7 @@ from opentrons_shared_data.errors.exceptions import (
     EStopNotPresentError,
     FailedGripperPickupError,
     FirmwareUpdateRequiredError,
+    UnsupportedHardwareCommand,
     PipetteLiquidNotFoundError,
 )
 
@@ -302,6 +303,7 @@ def mock_subsystem_manager(
     with mock.patch.object(
         controller, "_subsystem_manager", decoy.mock(cls=SubsystemManager)
     ) as mock_subsystem:
+        decoy.when(mock_subsystem.tools).then_return(ToolSummary(None, None, None))
         yield mock_subsystem
 
 
@@ -582,6 +584,26 @@ async def test_get_attached_instruments_handles_unknown_name(
     )
     with pytest.raises(InvalidPipetteName):
         await controller.get_attached_instruments({})
+
+
+async def test_left_blank_blocks_motion_until_redetected(
+    controller: OT3Controller, mock_subsystem_manager: SubsystemManager, decoy: Decoy
+) -> None:
+    blank = PipetteInformation(
+        "0.0", "", FirmwarePipetteName.p1000_single, 0, identity_blank=True
+    )
+    valid = PipetteInformation("3.3", "hello", FirmwarePipetteName.p1000_single, 0)
+    decoy.when(mock_subsystem_manager.tools).then_return(
+        ToolSummary(blank, valid, None)
+    )
+    assert list(await controller.get_attached_instruments({})) == [OT3Mount.RIGHT]
+    with pytest.raises(UnsupportedHardwareCommand, match="identity is blank"):
+        await controller.touch_probe(Axis.Z_L, 1, 1)
+    decoy.when(mock_subsystem_manager.tools).then_return(
+        ToolSummary(valid, valid, None)
+    )
+    assert not controller.left_pipette_needs_provisioning
+    assert OT3Mount.LEFT in await controller.get_attached_instruments({})
 
 
 async def test_get_attached_instruments_handles_unknown_model(

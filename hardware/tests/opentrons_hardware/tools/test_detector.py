@@ -236,7 +236,21 @@ async def test_resolve_waits_only_needed(
         assert result.gripper is None
 
 
+@pytest.mark.parametrize(
+    "name,model,serial,blank",
+    [
+        (0, 34, b"leftserial", False),
+        (0, 0, bytes(16), True),
+        (65535, 65535, b"\xff" * 16, True),
+        (0, 0, bytes(15) + b"X", False),
+        (65535, 65535, b"\xff" * 15 + b"X", False),
+    ],
+)
 async def test_resolve_handles_ok(
+    name: int,
+    model: int,
+    serial: bytes,
+    blank: bool,
     subject: ToolDetector,
     mock_messenger: CanMessenger,
     message_send_loopback: CanLoopback,
@@ -251,9 +265,9 @@ async def test_resolve_handles_ok(
                 NodeId.host,
                 message_definitions.PipetteInfoResponse(
                     payload=payloads.PipetteInfoResponsePayload(
-                        name=fields.PipetteNameField(PipetteName.p1000_single.value),
-                        model=UInt16Field(34),
-                        serial=fields.SerialDataCodeField(b"leftserial"),
+                        name=fields.PipetteNameField(name),
+                        model=UInt16Field(model),
+                        serial=fields.SerialDataCodeField(serial),
                     ),
                 ),
                 NodeId.pipette_left,
@@ -288,10 +302,11 @@ async def test_resolve_handles_ok(
         )
     )
     assert resolved.left == PipetteInformation(
-        name=PipetteName.p1000_single,
-        name_int=PipetteName.p1000_single.value,
-        model="3.4",
-        serial="leftserial",
+        name=PipetteName(name),
+        name_int=name,
+        model=f"{model // 10}.{model % 10}",
+        serial=serial.decode(errors="replace").split("\x00")[0],
+        identity_blank=blank,
     )
     assert resolved.right == PipetteInformation(
         name=PipetteName.p50_multi,

@@ -175,6 +175,10 @@ async def _get_pipette_instrument_data(
     status = hardware.attached_subsystems.get(subsys)
     if status and (status.fw_update_needed or not status.ok):
         return _bad_pipette_response(SubSystem.from_hw(subsys))
+    # The touchscreen treats ok=False as a request to start a firmware update.
+    # A blank identity is physically present but has no usable instrument model.
+    if mount == Mount.LEFT and hardware.left_pipette_needs_provisioning:
+        return None
     if pipette_dict:
         offset = cast(
             Optional[PipetteOffsetSummary],

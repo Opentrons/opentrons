@@ -39,6 +39,7 @@ class PipetteInformation(BaseToolInformation):
 
     name: PipetteName
     name_int: int
+    identity_blank: bool = False
 
 
 @dataclass(frozen=True)

@@ -234,6 +234,7 @@ async def test_hardware_stopping_sequence_with_gripper(
         ]
     )
     decoy.when(state_store.config.use_virtual_gripper).then_return(False)
+    decoy.when(ot3_hardware_api.left_pipette_needs_provisioning).then_return(False)
     decoy.when(ot3_hardware_api.has_gripper()).then_return(True)
     decoy.when(subject._hardware_api.attached_modules).then_return([])
 
@@ -278,6 +279,7 @@ async def test_hardware_stopping_sequence_with_fixed_trash(
     )
     decoy.when(state_store.labware.get_fixed_trash_id()).then_return("fixedTrash")
     decoy.when(state_store.config.use_virtual_gripper).then_return(False)
+    decoy.when(ot3_hardware_api.left_pipette_needs_provisioning).then_return(False)
     decoy.when(ot3_hardware_api.has_gripper()).then_return(True)
     decoy.when(subject._hardware_api.attached_modules).then_return([])
 
