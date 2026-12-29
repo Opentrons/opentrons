@@ -161,9 +161,10 @@ def is_plunger_position_fault(exc: Exception, motion: PlungerRecorder) -> bool:
     return type(exc) is RuntimeError and str(exc).startswith("Plunger position error:")
 
 
-async def _save_motion_fault(
+async def save_motion_fault(
     api: OT3API, motion: PlungerRecorder, exc: Exception
 ) -> bool:
+    """Halt the failed motion and archive its feedback."""
     result = motion.result
     result["fault_count"] = result.get("fault_count", 0) + 1
     halted = True
@@ -341,7 +342,7 @@ async def pause_for_recovery(
     result = motion.result
     while True:
         if not fault_recorded:
-            await _save_motion_fault(api, motion, exc)
+            await save_motion_fault(api, motion, exc)
         fault_recorded = False
         token = uuid4().hex
         result.update(
@@ -406,7 +407,7 @@ async def _handle_cycle_fault(
         if eligible and attempts >= args.max_auto_recoveries:
             record_event(motion, "auto_recovery_limit", attempts=attempts)
         return await pause_for_recovery(api, motion, exc, recover, save), 0
-    halted = await _save_motion_fault(api, motion, exc)
+    halted = await save_motion_fault(api, motion, exc)
     if not halted:
         return (
             await pause_for_recovery(
@@ -499,6 +500,8 @@ async def run_cycles(
     save: Callable[[], None],
     auto_recover: Callable[[], Awaitable[None]] | None = None,
     periodic_home: Callable[[], Awaitable[None]] | None = None,
+    recover_collision: Callable[[StallOrCollisionDetectedError], Awaitable[None]]
+    | None = None,
 ) -> bool:
     """Count complete cycles and bound automatic recovery of identified P_L faults."""
     result = motion.result
@@ -517,6 +520,12 @@ async def run_cycles(
             task = asyncio.current_task()
             if task is not None and task.cancelling():
                 raise asyncio.CancelledError() from exc
+            if (
+                isinstance(exc, StallOrCollisionDetectedError)
+                and recover_collision is not None
+            ):
+                await recover_collision(exc)
+                continue
             if args.fault_policy == "stop":
                 raise
             proceed, automatic_attempts = await _handle_cycle_fault(

@@ -20,7 +20,8 @@ Aspirate volume is per channel and defaults to the selected pipette's maximum
 capacity. Liquid is only aspirated if the fixture puts
 liquid at the tips; motion completion alone does not verify liquid transfer.
 Use --check-tip to record physical tip attachment/removal with the tip sensor;
-state mismatches warn and continue.
+state mismatches warn and continue. During aging, stall detection is disabled
+and valid Z/plunger feedback outside the position tolerance warns and continues.
 On hardware, optional sampling timeouts warn and continue by default. Known
 plunger faults trigger bounded recovery; uncertain motion faults pause for review.
 Repeated pickup requires the rack to remain aligned with all nozzles.
@@ -41,6 +42,7 @@ import json
 import logging
 import math
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -66,7 +68,9 @@ from hardware_testing.scripts.rail_lifetime_recovery import (
     install_read_retries,
     observe_tip,
     pause_for_recovery,
+    record_event,
     record_exit,
+    save_motion_fault,
     run_cycles,
     tip_action,
     warn_read,
@@ -76,7 +80,10 @@ from opentrons.hardware_control.backends.ot3simulator import OT3Simulator
 from opentrons.hardware_control.instruments.ot3.pipette_handler import LiquidActionSpec
 from opentrons.hardware_control.ot3api import OT3API
 from opentrons.hardware_control.types import Axis, OT3Mount, TipStateType
-from opentrons_shared_data.errors.exceptions import CommandTimedOutError
+from opentrons_shared_data.errors.exceptions import (
+    CommandTimedOutError,
+    StallOrCollisionDetectedError,
+)
 
 
 MOUNT = OT3Mount.LEFT
@@ -174,7 +181,7 @@ def _parser() -> argparse.ArgumentParser:
         "--position-tolerance",
         type=_positive,
         default=0.5,
-        help="Motion stop threshold in mm; not a validated rail acceptance limit",
+        help="Warn when Z or plunger position error exceeds this many mm",
     )
     parser.add_argument("--action-timeout", type=_positive, default=60, help="Seconds")
     parser.add_argument(
@@ -271,7 +278,9 @@ def _validate_fixture(api: OT3API, args: argparse.Namespace) -> dict[str, float]
 
 async def _fixture_z(api: OT3API, args: argparse.Namespace, target: float) -> None:
     """Move the fixture lift without involving gantry positioning APIs."""
-    await _move_z(api, target, args.z_speed, args.position_tolerance)
+    await _move_z(
+        api, target, args.z_speed, args.position_tolerance, warn_on_position_error=True
+    )
 
 
 async def _move_plunger(
@@ -378,14 +387,24 @@ async def _pickup(
     ):
         motion.result["pickup_substep"] = step
         await _move_z(
-            api, target, speed, args.position_tolerance, evidence=motion.result
+            api,
+            target,
+            speed,
+            args.position_tolerance,
+            evidence=motion.result,
+            warn_on_position_error=True,
         )
     motion.result["pickup_substep"] = "Q"
     async with api._motion_lock:
         await tip_action(api, spec.tip_action_moves, motion)
     motion.result["pickup_substep"] = "Retract"
     await _move_z(
-        api, liquid, args.z_speed, args.position_tolerance, evidence=motion.result
+        api,
+        liquid,
+        args.z_speed,
+        args.position_tolerance,
+        evidence=motion.result,
+        warn_on_position_error=True,
     )
     motion.result.pop("pickup_substep")
     if isinstance(api._backend, OT3Simulator):
@@ -430,7 +449,11 @@ async def _recover_fixture(api: OT3API, args: argparse.Namespace) -> None:
 
 
 async def _auto_recover_fixture(
-    api: OT3API, args: argparse.Namespace, motion: PlungerRecorder
+    api: OT3API,
+    args: argparse.Namespace,
+    motion: PlungerRecorder,
+    *,
+    check_attachment: bool = False,
 ) -> None:
     """Home with known tip attachment, then release tips only at their rack height."""
     instrument = api._pipette_handler.get_pipette(MOUNT)
@@ -443,9 +466,48 @@ async def _auto_recover_fixture(
     )
     instrument.set_current_volume(0)
     instrument.ready_to_aspirate = False
+    if check_attachment:
+        attached = await asyncio.wait_for(
+            api.get_tip_presence_status(MOUNT), args.action_timeout
+        )
+        if attached == TipStateType.PRESENT and not instrument.has_tip:
+            api.add_tip(MOUNT, args.effective_tip_length)
+        elif attached == TipStateType.ABSENT and instrument.has_tip:
+            api.remove_tip(MOUNT)
     if instrument.has_tip:
         await asyncio.wait_for(_eject(api, args, motion), args.action_timeout)
     await asyncio.wait_for(_park(api, args, motion), args.action_timeout)
+
+
+async def _recover_collision(
+    api: OT3API,
+    args: argparse.Namespace,
+    motion: PlungerRecorder,
+    exc: StallOrCollisionDetectedError,
+) -> None:
+    """Reestablish fixture state if firmware aborts a move despite the stall flag."""
+    result = motion.result
+    while True:
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            raise asyncio.CancelledError() from exc
+        if not await save_motion_fault(api, motion, exc):
+            raise RuntimeError("Could not halt the interrupted move") from exc
+        record_event(motion, "collision_recovery", error=error_details(exc))
+        result.update(status="recovering", phase="AutoRecovery", error=str(exc))
+        result["auto_recovery_attempts"] += 1
+        _save(motion.path / "summary.json", result)
+        await asyncio.sleep(args.recovery_delay)
+        try:
+            await _auto_recover_fixture(api, args, motion, check_attachment=True)
+        except StallOrCollisionDetectedError as recovery_collision:
+            exc = recovery_collision
+            continue
+        result["auto_recovery_count"] += 1
+        result["recovery_count"] += 1
+        result.update(status="running", error="")
+        record_event(motion, "auto_recovered")
+        return
 
 
 async def _periodic_home(api: OT3API, args: argparse.Namespace) -> None:
@@ -512,6 +574,8 @@ async def _initial_home(
             _fixture_z(api, args, args.safe_height),
             args.action_timeout,
         )
+    except StallOrCollisionDetectedError as exc:
+        await _recover_collision(api, args, motion, exc)
     except Exception as exc:
         if args.fault_policy != "continue":
             raise
@@ -526,12 +590,15 @@ async def _initial_home(
 
 
 async def _build_api(args: argparse.Namespace) -> OT3API:
-    return await helpers_ot3.build_async_ot3_hardware_api(
+    api = await helpers_ot3.build_async_ot3_hardware_api(
         is_simulating=args.simulate,
         use_defaults=False,
-        stall_detection_enable=True,
         pipette_left="p1000_96_v3.4" if args.pipette == 1000 else "p200_96_v3.1",
     )
+    api.hardware_feature_flags = replace(
+        api.hardware_feature_flags, stall_detection_enabled=args.current_test_only
+    )
+    return api
 
 
 def _check_pipette(api: OT3API, args: argparse.Namespace) -> None:
@@ -610,7 +677,9 @@ async def _main(args: argparse.Namespace) -> None:
     try:
         with (run_path / "samples.csv").open(
             "w", newline="", encoding="utf-8"
-        ) as output, PlungerRecorder(run_path, started, result) as motion:
+        ) as output, PlungerRecorder(
+            run_path, started, result, warn_on_position_error=True
+        ) as motion:
             writer = csv.writer(output)
             writer.writerow(HEADER)
             api = await _build_api(args)
@@ -712,6 +781,12 @@ async def _main(args: argparse.Namespace) -> None:
                     output.flush()
                     _save(summary, result)
 
+            async def periodic_home() -> None:
+                try:
+                    await _periodic_home(api, args)
+                except StallOrCollisionDetectedError as exc:
+                    await _recover_collision(api, args, motion, exc)
+
             completed = await run_cycles(
                 api,
                 args,
@@ -720,7 +795,10 @@ async def _main(args: argparse.Namespace) -> None:
                 lambda: _recover_fixture(api, args),
                 lambda: _save(summary, result),
                 auto_recover=lambda: _auto_recover_fixture(api, args, motion),
-                periodic_home=lambda: _periodic_home(api, args),
+                periodic_home=periodic_home,
+                recover_collision=lambda exc: _recover_collision(
+                    api, args, motion, exc
+                ),
             )
             if completed:
                 result["status"] = "completed"
@@ -732,6 +810,9 @@ async def _main(args: argparse.Namespace) -> None:
             result["elapsed_s"] = round(time.monotonic() - started, 3)
             _save(summary, result)
             aging_finalized = True
+            api.hardware_feature_flags = replace(
+                api.hardware_feature_flags, stall_detection_enabled=True
+            )
             api.refresh_positions = refresh_positions  # type: ignore[method-assign]
             api._backend.get_tip_status = get_tip_status  # type: ignore[method-assign]
             await run_current_test(api, run_path / "current_test", args)

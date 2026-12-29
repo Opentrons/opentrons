@@ -354,6 +354,44 @@ def test_auto_home_preserves_attached_tips_until_rack_ejection(
     asyncio.run(run())
 
 
+def test_collision_after_q_engagement_retries_incomplete_pickup(tmp_path: Path) -> None:
+    """Recover an attached tip even when the interrupted pickup never registered it."""
+    tip_action = script.tip_action
+    injected = False
+    recovered_tips = []
+
+    async def interrupt_pickup(api: Any, moves: Any, motion: PlungerRecorder) -> None:
+        nonlocal injected
+        await tip_action(api, moves, motion)
+        if motion.result["phase"] == "PickUp" and not injected:
+            injected = True
+            api._backend._update_tip_state(script.MOUNT, True)
+            assert not api._pipette_handler.get_pipette(script.MOUNT).has_tip
+            raise StallOrCollisionDetectedError(detail={"node": "pipette_left"})
+        if motion.result["phase"] == "AutoRecovery":
+            recovered_tips.append(
+                api._pipette_handler.get_pipette(script.MOUNT).has_tip
+            )
+
+    args = script._parser().parse_args(
+        [
+            "--simulate",
+            "--cycles",
+            "2",
+            "--recovery-delay",
+            "0",
+            "--skip-current-test",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+    with patch.object(script, "tip_action", interrupt_pickup):
+        asyncio.run(asyncio.wait_for(script._main(args), 5))
+    summary = json.loads(next(tmp_path.glob("*/summary.json")).read_text())
+    assert summary["completed_cycles"] == 2 and summary["cycle_attempts"] == 3
+    assert recovered_tips == [True]
+
+
 def test_failed_auto_home_pauses_without_repeating_homing(tmp_path: Path) -> None:
     """A failed home has uncertain state and must not loop through more motion."""
 

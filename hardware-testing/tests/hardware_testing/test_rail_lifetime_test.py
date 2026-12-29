@@ -739,9 +739,14 @@ def test_tip_checks_warn_without_failing_motion(
     assert not any(row["status"] == "FAIL" for row in rows)
 
 
-@pytest.mark.parametrize("stem", ["eight_channel", "ninety_six"])
 @pytest.mark.parametrize(
-    "failure", ["position", "driver", "timeout", "invalid_encoder"]
+    "stem,failure",
+    [
+        (stem, failure)
+        for stem in ("eight_channel", "ninety_six")
+        for failure in ("timeout", "invalid_encoder")
+    ]
+    + [("eight_channel", "position"), ("eight_channel", "driver")],
 )
 def test_fault_preserves_feedback_and_stops_at_first_failed_cycle(
     stem: str, failure: str, tmp_path: Path
@@ -868,6 +873,37 @@ def test_fault_preserves_feedback_and_stops_at_first_failed_cycle(
         else:
             assert fault["error_details"]["type"] == "TimeoutError"
             assert json.loads(row["error_details_json"])["type"] == "CancelledError"
+
+
+def test_ninety_six_aging_continues_with_position_error(tmp_path: Path) -> None:
+    """Valid encoder offsets on Z and P warn throughout three full cycles."""
+    from hardware_testing.scripts import ninety_six_rail_lifetime_test as module
+
+    original_build = helpers_ot3.build_async_ot3_hardware_api
+
+    async def build(**kwargs: Any) -> Any:
+        api = await original_build(**kwargs)
+        read_encoder = api._backend.update_encoder_position
+
+        async def encoder() -> dict[Axis, float]:
+            assert not api.hardware_feature_flags.stall_detection_enabled
+            positions = dict(await read_encoder())
+            positions[Axis.Z_L] += 1
+            positions[Axis.P_L] += 1
+            return positions
+
+        api._backend.update_encoder_position = encoder
+        return api
+
+    args = _args(module, "ninety_six", 1000, tmp_path)
+    args.skip_current_test = True
+    with patch.object(helpers_ot3, "build_async_ot3_hardware_api", build):
+        asyncio.run(module._main(args))
+    run = next(tmp_path.iterdir())
+    summary = json.loads((run / "summary.json").read_text())
+    assert summary["completed_cycles"] == 3
+    assert summary["fault_count"] == 0
+    assert all(row["status"] == "WARN" for row in _rows(run / "plunger_moves.csv"))
 
 
 def test_pickup_height_uses_offsets_and_rejects_unknown_xy_for_tilt(

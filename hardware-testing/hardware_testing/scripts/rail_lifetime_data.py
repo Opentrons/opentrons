@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import logging
 import math
 import time
 import traceback
@@ -323,6 +324,7 @@ async def move_z(
     mount: OT3Mount = OT3Mount.LEFT,
     *,
     evidence: dict[str, Any] | None = None,
+    warn_on_position_error: bool = False,
 ) -> None:
     """Move only the selected lift in machine coordinates with position checks."""
     z_axis = Axis.by_mount(mount)
@@ -363,9 +365,12 @@ async def move_z(
             and max(abs(motor - encoder), abs(target - encoder), abs(target - motor))
             > tolerance
         ):
-            raise RuntimeError(
+            message = (
                 f"Z position error: target={target}, motor={motor}, encoder={encoder}"
             )
+            if not warn_on_position_error:
+                raise RuntimeError(message)
+            logging.getLogger(__name__).warning(message)
 
 
 class PlungerRecorder:
@@ -377,11 +382,14 @@ class PlungerRecorder:
         started: float,
         result: dict[str, Any],
         mount: OT3Mount = OT3Mount.LEFT,
+        *,
+        warn_on_position_error: bool = False,
     ) -> None:
         """Initialize run-local references and travel counters."""
         self.path = path
         self.started = started
         self.result = result
+        self.warn_on_position_error = warn_on_position_error
         self.mount = mount
         self.plunger_axis = Axis.of_main_tool_actuator(mount)
         result["mount"] = mount.name.lower()
@@ -395,7 +403,11 @@ class PlungerRecorder:
         self.stats: dict[str, Any] = {
             "scope": f"{self.plunger_axis.name} commanded submoves; excludes homing, Z and Q",
             "reference_kind": "first successful issued move per step; not a validated healthy baseline",
-            "position_tolerance_kind": "motion stop threshold; not a validated rail acceptance limit",
+            "position_tolerance_kind": (
+                "motion warning threshold"
+                if warn_on_position_error
+                else "motion stop threshold; not a validated rail acceptance limit"
+            ),
             "commanded_travel_mm": 0.0,
             "observed_encoder_travel_mm": 0.0,
             "moves_without_valid_travel_feedback": 0,
@@ -539,12 +551,15 @@ class PlungerRecorder:
                     abs(motor - encoder), abs(target - encoder), abs(target - motor)
                 )
                 row["end_max_position_error_mm"] = error
-                if error > tolerance:
-                    raise RuntimeError(
-                        f"Plunger position error: target={target}, motor={motor}, encoder={encoder}"
-                    )
                 row["status"] = "OK" if row["move_issued"] else "SKIPPED"
+                if error > tolerance:
+                    message = f"Plunger position error: target={target}, motor={motor}, encoder={encoder}"
+                    if not self.warn_on_position_error:
+                        raise RuntimeError(message)
+                    row.update(status="WARN", error=message)
+                    logging.getLogger(__name__).warning(message)
         except BaseException as exc:
+            row["status"] = "FAIL"
             row["error"] = f"{type(exc).__name__}: {exc}"
             details = error_details(exc)
             raise
@@ -602,6 +617,8 @@ class PlungerRecorder:
             )
         if row["status"] == "FAIL":
             stats["failed_moves"] += 1
+        elif row["status"] == "WARN":
+            stats["warning_moves"] = stats.get("warning_moves", 0) + 1
         elif row["status"] == "SKIPPED":
             stats["skipped_moves"] += 1
         else:
