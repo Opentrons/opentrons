@@ -884,6 +884,14 @@ def _migrate45to46(previous: SettingsMap) -> SettingsMap:
     return newmap
 
 
+def _migrate46to47(previous: SettingsMap) -> SettingsMap:
+    """Migrate to version 47 of the feature flags file."""
+    newmap = {k: v for k, v in previous.items()}
+    newmap["enableProtocolSubprocess"] = True
+    newmap["enableHardwareSubprocess"] = True
+    return newmap
+
+
 _MIGRATIONS = [
     _migrate0to1,
     _migrate1to2,
@@ -931,6 +939,7 @@ _MIGRATIONS = [
     _migrate43to44,
     _migrate44to45,
     _migrate45to46,
+    _migrate46to47,
 ]
 """
 List of all migrations to apply, indexed by (version - 1). See _migrate below
