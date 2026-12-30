@@ -1,0 +1,47 @@
+Cycle,Plate,Rack Source,Rack Source Index,Rack Destination,Rack Destination Index,Elapsed Time (s),X Total (mm),Z Total (mm),L Total (deg),Slot Retrieval Status,Arm Retrieval Status,Arm Placement Status,Slot Store Status
+1,Labware_7,1,7,2,7,1.23,0.0,0.0,90.0,0,0,0,0
+1,Labware_7,1,7,2,7,5.33,0.0,156.0,90.0,"('Presence Check', True, 'before retrieval step')",0,0,0
+1,Labware_7,1,7,2,7,8.81,170.0,156.0,90.0,0,0,0,0
+1,Labware_7,1,7,2,7,9.48,170.0,171.0,90.0,0,0,0,0
+1,Labware_7,1,7,2,7,13.48,335.0,171.0,90.0,0,"('Presence Check', True, 'after retrieval step')",0,0
+1,Labware_7,1,7,2,7,14.76,340.0,171.0,135.0,0,0,0,0
+1,Labware_7,1,7,2,7,15.96,340.0,186.0,135.0,0,0,"('Presence Check', True, 'before placement step')",0
+1,Labware_7,1,7,2,7,19.99,510.0,186.0,135.0,0,0,0,"('Presence Check', True, 'after placement step')"
+1,Labware_7,1,7,2,7,20.65,510.0,201.0,135.0,0,0,0,0
+1,Labware_8,1,8,2,10,25.31,680.0,201.0,180.0,0,0,0,0
+1,Labware_8,1,8,2,10,27.26,680.0,242.0,180.0,"('Presence Check', True, 'before retrieval step')",0,0,0
+1,Labware_8,1,8,2,10,30.74,850.0,242.0,180.0,0,0,0,0
+1,Labware_8,1,8,2,10,31.41,850.0,257.0,180.0,0,0,0,0
+1,Labware_8,1,8,2,10,35.35,1015.0,257.0,180.0,0,"('Presence Check', True, 'after retrieval step')",0,0
+1,Labware_8,1,8,2,10,36.63,1020.0,257.0,225.0,0,0,0,0
+1,Labware_8,1,8,2,10,38.28,1020.0,294.0,225.0,0,0,"('Presence Check', True, 'before placement step')",0
+1,Labware_8,1,8,2,10,42.33,1190.0,294.0,225.0,0,0,0,"('Presence Check', True, 'after placement step')"
+1,Labware_8,1,8,2,10,42.99,1190.0,309.0,225.0,0,0,0,0
+1,Labware_10,1,10,2,2,47.65,1360.0,309.0,270.0,0,0,0,0
+1,Labware_10,1,10,2,2,48.9,1360.0,324.0,270.0,"('Presence Check', True, 'before retrieval step')",0,0,0
+1,Labware_10,1,10,2,2,52.39,1530.0,324.0,270.0,0,0,0,0
+1,Labware_10,1,10,2,2,53.05,1530.0,339.0,270.0,0,0,0,0
+1,Labware_10,1,10,2,2,57.05,1695.0,339.0,270.0,0,"('Presence Check', True, 'after retrieval step')",0,0
+1,Labware_10,1,10,2,2,58.33,1700.0,339.0,315.0,0,0,0,0
+1,Labware_10,1,10,2,2,63.75,1700.0,562.0,315.0,0,0,"('Presence Check', True, 'before placement step')",0
+1,Labware_10,1,10,2,2,67.8,1870.0,562.0,315.0,0,0,0,"('Presence Check', True, 'after placement step')"
+1,Labware_10,1,10,2,2,68.46,1870.0,577.0,315.0,0,0,0,0
+1,Labware_11,1,11,2,4,73.12,2040.0,577.0,360.0,0,0,0,0
+1,Labware_11,1,11,2,4,79.06,2040.0,826.0,360.0,"('Presence Check', True, 'before retrieval step')",0,0,0
+1,Labware_11,1,11,2,4,82.55,2210.0,826.0,360.0,0,0,0,0
+1,Labware_11,1,11,2,4,83.21,2210.0,841.0,360.0,0,0,0,0
+1,Labware_11,1,11,2,4,87.24,2375.0,841.0,360.0,0,"('Presence Check', True, 'after retrieval step')",0,0
+1,Labware_11,1,11,2,4,88.52,2380.0,841.0,405.0,0,0,0,0
+1,Labware_11,1,11,2,4,93.37,2380.0,1038.0,405.0,0,0,"('Presence Check', True, 'before placement step')",0
+1,Labware_11,1,11,2,4,97.48,2550.0,1038.0,405.0,0,0,0,"('Presence Check', True, 'after placement step')"
+1,Labware_11,1,11,2,4,98.14,2550.0,1053.0,405.0,0,0,0,0
+1,Labware_6,1,6,2,1,102.8,2720.0,1053.0,450.0,0,0,0,0
+1,Labware_6,1,6,2,1,105.07,2720.0,1120.0,450.0,"('Presence Check', True, 'before retrieval step')",0,0,0
+1,Labware_6,1,6,2,1,108.55,2890.0,1120.0,450.0,0,0,0,0
+1,Labware_6,1,6,2,1,109.21,2890.0,1135.0,450.0,0,0,0,0
+1,Labware_6,1,6,2,1,113.22,3055.0,1135.0,450.0,0,"('Presence Check', True, 'after retrieval step')",0,0
+1,Labware_6,1,6,2,1,114.5,3060.0,1135.0,495.0,0,0,0,0
+1,Labware_6,1,6,2,1,118.31,3060.0,1280.0,495.0,0,0,"('Presence Check', True, 'before placement step')",0
+1,Labware_6,1,6,2,1,122.35,3230.0,1280.0,495.0,0,0,0,"('Presence Check', True, 'after placement step')"
+1,Labware_6,1,6,2,1,123.02,3230.0,1295.0,495.0,0,0,0,0
+1,Labware_13,1,13,2,11,127.68,3400.0,1295.0,540.0,0,0,0,0

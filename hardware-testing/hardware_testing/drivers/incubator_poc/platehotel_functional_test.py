@@ -414,7 +414,7 @@ async def main(settings: PlateHotelSettings, settings_path: str, mode: str) -> N
             await run_functional_test(driver, scanner, writer)
         if mode in ("all", "calibration"):
             await run_calibration(driver, scanner, settings, settings_path, writer)
-
+        
         # Park at home, then release the motors so the axes can be moved by hand.
         await home(driver, ALL_AXES)
         await driver.disable_motors(

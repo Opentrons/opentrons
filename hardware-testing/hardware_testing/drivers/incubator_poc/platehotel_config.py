@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Union
+from typing import Dict, Union, List, Tuple
 
 from .types import IncubatorPocAxis
 
@@ -50,10 +50,15 @@ class PlateHotelSettings:
 
     axes: Dict[IncubatorPocAxis, AxisSettings]
     rack_location_angular_degrees: Dict[str, float]  # rack "1"-"3" -> theta deg
+    rack_barcode_locations: Dict[
+        str, Tuple[float, float, float]
+    ]  # rack "1"-"3" -> barcode x,y,z mm
     rack_plate_locations: Dict[str, float]  # slot "1"-"14" -> Z mm
+    slot_barcode_locations: Dict[str, float]  # slot "1"-"14" -> barcode x,y,z mm
     shuttle_max_extension_mm: float
     shuttle_lift_clearance_mm: float
     retract_distance_mm: float
+    test_distances_mm: List[float]
 
     @property
     def slots(self) -> int:
@@ -81,12 +86,19 @@ def load_settings(path: Union[str, Path] = DEFAULT_SETTINGS_FILE) -> PlateHotelS
         rack_location_angular_degrees={
             k: float(v) for k, v in config["rack_location_angular_degrees"].items()
         },
+        rack_barcode_locations={
+            k: list(v) for k, v in config["rack_barcode_locations"].items()
+        },
         rack_plate_locations={
             k: float(v) for k, v in config["rack_plate_locations"].items()
+        },
+        slot_barcode_locations={
+            k: float(v) for k, v in config["slot_barcode_locations"].items()
         },
         shuttle_max_extension_mm=float(config["shuttle_max_extension_mm"]),
         shuttle_lift_clearance_mm=float(config["shuttle_lift_clearance_mm"]),
         retract_distance_mm=float(config["retract_distance_mm"]),
+        test_distances_mm=list(config["test_distances_mm"]),
     )
     for rack, angle in settings.rack_location_angular_degrees.items():
         # 0 deg is exactly where the L home switch triggers; moving onto it
