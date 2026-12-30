@@ -6,7 +6,8 @@ jogs the barcode scanner onto each rack barcode and each slot barcode and saves
 those positions back into the settings JSON. Results are logged to a
 timestamped CSV file.
 
-Windows only (uses msvcrt for keyboard input). Run from the ``hardware-testing`` folder:
+Runs on Windows and macOS. Keyboard jogging uses msvcrt on Windows and
+termios on macOS. Run from the ``hardware-testing`` folder:
 
     python -m hardware_testing.drivers.incubator_poc.platehotel_functional_test --mode all
 
@@ -19,16 +20,16 @@ import asyncio
 import csv
 import datetime
 import json
-import msvcrt
 import os
+import sys
 import time
 import traceback
-from typing import Any, Optional
+from contextlib import contextmanager
+from typing import Any, Iterator, Optional
 
 import serial.tools.list_ports
 
 from opentrons.drivers.barcode_scanner.rtscanner_driver import RTScanner
-from hardware_testing.drivers.barcode_scanner import barcode_scanner_helpers
 from hardware_testing.drivers.incubator_poc import IncubatorPocDriver
 from hardware_testing.drivers.incubator_poc.types import IncubatorPocAxis, Direction
 from hardware_testing.drivers.incubator_poc.platehotel_config import (
@@ -36,11 +37,19 @@ from hardware_testing.drivers.incubator_poc.platehotel_config import (
     PlateHotelSettings,
 )
 
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import select
+    import termios
+    import tty
+
 # USB IDs used to find the Plate Hotel and barcode scanner serial ports.
 PLATEHOTEL_PID = 61220
 PLATEHOTEL_VID = 1155
-BARCODE_SCANNER_PID = 61220
 BARCODE_SCANNER_VID = 7851
+# Hotel CDC scanners use 0xEF24; Newland NLS-EM2596 enumerates as 0x2C06.
+BARCODE_SCANNER_PIDS = (61220, 0x2C06)
 
 # Axes to configure, home and jog. Homing runs in this order.
 ALL_AXES = [IncubatorPocAxis.X, IncubatorPocAxis.L, IncubatorPocAxis.Z]
@@ -49,18 +58,34 @@ ALL_AXES = [IncubatorPocAxis.X, IncubatorPocAxis.L, IncubatorPocAxis.Z]
 STEP_OPTIONS = [0.1, 0.5, 1.0, 5.0, 10.0, 20.0]
 DEFAULT_STEP_INDEX = 3
 
-# Key -> (axis, direction sign). Arrow keys arrive from msvcrt as a prefix byte
-# followed by one of H/P/K/M, which is why those letters appear here.
+# Normalized key -> (axis, direction sign).
 JOG_KEYS = {
-    b"H": (IncubatorPocAxis.X, -1),  # up arrow: X forward (into the rack)
-    b"P": (IncubatorPocAxis.X, +1),  # down arrow: X backward
-    b"M": (IncubatorPocAxis.L, -1),  # right arrow: theta negative
-    b"K": (IncubatorPocAxis.L, +1),  # left arrow: theta positive
-    b"q": (IncubatorPocAxis.Z, +1),  # Z up
-    b"a": (IncubatorPocAxis.Z, -1),  # Z down
+    "UP": (IncubatorPocAxis.X, -1),  # X forward (into the rack)
+    "DOWN": (IncubatorPocAxis.X, +1),  # X backward
+    "RIGHT": (IncubatorPocAxis.L, -1),  # theta negative
+    "LEFT": (IncubatorPocAxis.L, +1),  # theta positive
+    "q": (IncubatorPocAxis.Z, +1),  # Z up
+    "a": (IncubatorPocAxis.Z, -1),  # Z down
 }
-# First byte msvcrt returns for arrow/function keys; the real key code follows.
-ARROW_PREFIXES = (b"\x00", b"\xe0")
+# Windows msvcrt arrow codes after the 0x00/0xE0 prefix.
+WIN_ARROW_KEYS = {
+    b"H": "UP",
+    b"P": "DOWN",
+    b"M": "RIGHT",
+    b"K": "LEFT",
+}
+WIN_ARROW_PREFIXES = (b"\x00", b"\xe0")
+# macOS/Linux terminals send ANSI or application-mode arrow sequences.
+UNIX_ARROW_KEYS = {
+    b"\x1b[A": "UP",
+    b"\x1b[B": "DOWN",
+    b"\x1b[C": "RIGHT",
+    b"\x1b[D": "LEFT",
+    b"\x1bOA": "UP",
+    b"\x1bOB": "DOWN",
+    b"\x1bOC": "RIGHT",
+    b"\x1bOD": "LEFT",
+}
 
 # Printed when jogging starts.
 
@@ -74,10 +99,72 @@ JOG_HELP = """
 """
 
 
+@contextmanager
+def raw_keyboard() -> Iterator[None]:
+    """Put stdin in cbreak mode on macOS so jog keys arrive without Enter."""
+    if sys.platform == "win32" or not sys.stdin.isatty():
+        yield
+        return
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+
 def clear_kb_buffer() -> None:
     """Drop any queued key presses so held keys don't queue up extra moves."""
-    while msvcrt.kbhit():
-        msvcrt.getch()
+    if sys.platform == "win32":
+        while msvcrt.kbhit():
+            msvcrt.getch()
+        return
+    if not sys.stdin.isatty():
+        return
+    fd = sys.stdin.fileno()
+    while select.select([fd], [], [], 0)[0]:
+        os.read(fd, 1)
+
+
+def _read_unix_key() -> bytes:
+    """Read one key or ANSI escape sequence from a cbreak-mode terminal."""
+    fd = sys.stdin.fileno()
+    first = os.read(fd, 1)
+    if first != b"\x1b":
+        return first
+    # A lone Esc has no following bytes; arrows arrive as ESC [ A / ESC O A.
+    if not select.select([fd], [], [], 0.05)[0]:
+        return first
+    second = os.read(fd, 1)
+    sequence = first + second
+    if second in (b"[", b"O") and select.select([fd], [], [], 0.05)[0]:
+        sequence += os.read(fd, 1)
+    return sequence
+
+
+def read_jog_key() -> str:
+    """Block until a jog key is pressed and return a normalized key name."""
+    if sys.platform == "win32":
+        key = msvcrt.getch()
+        if key in WIN_ARROW_PREFIXES:
+            return WIN_ARROW_KEYS.get(msvcrt.getch(), "")
+        if key == b"\r":
+            return "ENTER"
+        if key == b"\x1b":
+            return "ESC"
+        return key.decode("latin1")
+
+    raw = _read_unix_key()
+    if raw in UNIX_ARROW_KEYS:
+        return UNIX_ARROW_KEYS[raw]
+    if raw in (b"\r", b"\n"):
+        return "ENTER"
+    if raw == b"\x1b":
+        return "ESC"
+    if raw == b"\x03":
+        raise KeyboardInterrupt
+    return raw.decode("latin1")
 
 
 # Home the axes. Homing sets each axis's tracked position to 0, which every
@@ -120,6 +207,9 @@ async def check_barcode_presence(
     """
     barcode = await scanner.scan_barcode()
     print(f"Barcode: {barcode}")
+    # Imported here so the functional test can start without OpenCV.
+    from hardware_testing.drivers.barcode_scanner import barcode_scanner_helpers
+
     label, present = barcode_scanner_helpers.evaluate_barcode(barcode, rack_number)
     if present:
         print(f"Labware present in rack {rack_number} in {step}")
@@ -156,38 +246,35 @@ async def jog_axes(driver: IncubatorPocDriver) -> Optional[dict]:
     step_index = DEFAULT_STEP_INDEX
     print(JOG_HELP)
     print(f"Step size: {STEP_OPTIONS[step_index]}")
-    while True:
-        # Blocks until a key is pressed. Arrow keys send two bytes; read the
-        # second one to get the actual key code.
-        key = msvcrt.getch()
-        if key in ARROW_PREFIXES:
-            key = msvcrt.getch()
+    with raw_keyboard():
+        while True:
+            key = read_jog_key()
 
-        if key == b"\r":  # Enter
+            if key == "ENTER":
+                clear_kb_buffer()
+                print("\nThe location has been saved!\n")
+                return positions
+            elif key == "ESC":
+                clear_kb_buffer()
+                print("Jog cancelled")
+                return None
+            elif key == "+":
+                step_index = min(step_index + 1, len(STEP_OPTIONS) - 1)
+            elif key == "-":
+                step_index = max(step_index - 1, 0)
+            elif key in JOG_KEYS:
+                axis, sign = JOG_KEYS[key]
+                positions[axis] += sign * STEP_OPTIONS[step_index]
+                await driver.move_to_position(axis, positions[axis])
+            # Ignore keys pressed during the move so a held key doesn't keep jogging.
             clear_kb_buffer()
-            print("\nThe location has been saved!\n")
-            return positions
-        elif key == b"\x1b":  # Esc
-            clear_kb_buffer()
-            print("Jog cancelled")
-            return None
-        elif key == b"+":
-            step_index = min(step_index + 1, len(STEP_OPTIONS) - 1)
-        elif key == b"-":
-            step_index = max(step_index - 1, 0)
-        elif key in JOG_KEYS:
-            axis, sign = JOG_KEYS[key]
-            positions[axis] += sign * STEP_OPTIONS[step_index]
-            await driver.move_to_position(axis, positions[axis])
-        # Ignore keys pressed during the move so a held key doesn't keep jogging.
-        clear_kb_buffer()
 
-        print(
-            f"X: {positions[IncubatorPocAxis.X]:.2f}  "
-            f"Z: {positions[IncubatorPocAxis.Z]:.2f}  "
-            f"L: {positions[IncubatorPocAxis.L]:.2f}  "
-            f"Step size: {STEP_OPTIONS[step_index]}"
-        )
+            print(
+                f"X: {positions[IncubatorPocAxis.X]:.2f}  "
+                f"Z: {positions[IncubatorPocAxis.Z]:.2f}  "
+                f"L: {positions[IncubatorPocAxis.L]:.2f}  "
+                f"Step size: {STEP_OPTIONS[step_index]}"
+            )
 
 
 def save_calibration(settings_path: str, section: str, key: str, value: Any) -> None:
@@ -292,12 +379,38 @@ async def calibrate_slot_barcodes(
     return results
 
 
-def scan_port(vid: int, pid: int) -> Optional[str]:
-    """Return the serial port of the first USB device matching vid/pid, else None."""
+def scan_port(vid: int, pid: Optional[int] = None) -> Optional[str]:
+    """Return the serial port of the first USB device matching vid/pid, else None.
+
+    If pid is omitted, the first device with the given vid is returned.
+    """
     for port in serial.tools.list_ports.comports():
-        if port.vid == vid and port.pid == pid:
+        if port.vid == vid and (pid is None or port.pid == pid):
             return port.device
     return None
+
+
+def scan_barcode_scanner_port() -> Optional[str]:
+    """Find the barcode scanner, accepting either known Newland/hotel PID."""
+    for pid in BARCODE_SCANNER_PIDS:
+        port = scan_port(vid=BARCODE_SCANNER_VID, pid=pid)
+        if port is not None:
+            return port
+    # Last resort: any device with the Newland VID used by RTScanner.
+    return scan_port(vid=BARCODE_SCANNER_VID)
+
+
+def require_port(port: Optional[str], device_name: str) -> str:
+    """Return a discovered serial port, or raise with the currently visible ports."""
+    if port is not None:
+        return port
+    visible = [
+        f"{p.device} vid={p.vid} pid={p.pid} desc={p.description}"
+        for p in serial.tools.list_ports.comports()
+        if p.vid is not None
+    ]
+    details = "\n".join(visible) if visible else "(no USB serial devices found)"
+    raise RuntimeError(f"{device_name} not found. Visible USB serial ports:\n{details}")
 
 
 async def check_barcode_scanner(scanner: RTScanner) -> tuple[bool, bool, Optional[str]]:
@@ -395,9 +508,17 @@ async def run_calibration(
 
 
 async def main(settings: PlateHotelSettings, settings_path: str, mode: str) -> None:
+    if not sys.stdin.isatty():
+        raise RuntimeError(
+            "This test needs an interactive terminal for prompts and keyboard jogging."
+        )
     # Find and connect to the Plate Hotel and barcode scanner over USB serial
-    port = scan_port(vid=PLATEHOTEL_VID, pid=PLATEHOTEL_PID)
-    scanner_port = scan_port(vid=BARCODE_SCANNER_VID, pid=BARCODE_SCANNER_PID)
+    port = require_port(
+        scan_port(vid=PLATEHOTEL_VID, pid=PLATEHOTEL_PID), "Plate Hotel"
+    )
+    scanner_port = require_port(scan_barcode_scanner_port(), "Barcode scanner")
+    print(f"Plate Hotel port: {port}")
+    print(f"Barcode scanner port: {scanner_port}")
     scanner = await RTScanner.create(scanner_port)
     print("Connected to Barcode Scanner")
     driver = await IncubatorPocDriver.create(port=port, loop=asyncio.get_event_loop())
@@ -414,7 +535,7 @@ async def main(settings: PlateHotelSettings, settings_path: str, mode: str) -> N
             await run_functional_test(driver, scanner, writer)
         if mode in ("all", "calibration"):
             await run_calibration(driver, scanner, settings, settings_path, writer)
-        
+
         # Park at home, then release the motors so the axes can be moved by hand.
         await home(driver, ALL_AXES)
         await driver.disable_motors(
